@@ -72,12 +72,11 @@ This makes spatial database functionality available as part of a regular Swift P
 
 ## Supported Platforms
 
-| Platform | Minimum version |
-| -------- | --------------- |
-| iOS      | 16.0+           |
-| macOS    | 13.0+           |
-| tvOS     | 16.0+           |
-| watchOS  | 9.0+            |
+| Platform | Minimum version | Architectures                 |
+| -------- | --------------- | ----------------------------- |
+| iOS      | 16.0+           | arm64 (device), arm64 (simulator) |
+
+The bundled native library only contains iOS slices. macOS, tvOS, watchOS and the Intel simulator are not supported yet.
 
 ### Toolchain
 
@@ -142,18 +141,74 @@ Import the package:
 import SpatiaLiteData
 ```
 
-SpatiaLiteData provides a Swift-facing layer for working with SQLite and SpatiaLite.
+### Add SpatiaLite to your database
+
+SQLite on Apple platforms cannot load extensions at runtime, so SpatiaLite is linked statically and installed on each connection when it is opened.
+
+If you already create your database with GRDB or SQLiteData, install SpatiaLite in the configuration. Every connection of a `DatabasePool`, readers included, gets it:
+
+```swift
+import SpatiaLiteData
+import SQLiteData
+
+var configuration = Configuration()
+configuration.installSpatiaLite()
+
+let database = try defaultDatabase(
+    path: path,
+    configuration: configuration
+)
+```
+
+Create the spatial metadata tables once, for example in a migration:
+
+```swift
+migrator.registerMigration("spatialMetadata") { db in
+    try db.initializeSpatialMetadata()
+}
+```
+
+`initializeSpatialMetadata()` does nothing when the metadata already exists. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
+
+If you do not need to control the database, `SpatialDatabase` opens a `DatabaseQueue` with SpatiaLite already installed:
+
+```swift
+let database = try SpatialDatabase(path: path)
+```
+
+### Run spatial SQL
 
 Spatial operations can be expressed using SQL:
 
 ```sql
 SELECT ST_Distance(
     MakePoint(-0.1276, 51.5072, 4326),
-    MakePoint(2.3522, 48.8566, 4326)
+    MakePoint(2.3522, 48.8566, 4326),
+    1
 );
 ```
 
+The last argument asks for a geodesic distance in meters.
+
 The main advantage of this approach is that geographic operations can be performed close to the data rather than requiring geometries to be transferred to application-level Swift code.
+
+### Coordinate transformations
+
+The package bundles the PROJ database (`proj.db`, PROJ 9.5.1) and points SpatiaLite to it, so `ST_Transform` works out of the box:
+
+```sql
+SELECT ST_Buffer(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831), 25);
+```
+
+---
+
+## What Is Included
+
+* SpatiaLite 5.1.0, GEOS 3.13.1 and PROJ 9.5.1, linked statically.
+* SQLite is the one provided by the operating system.
+* The virtual tables `VirtualNetwork` (routing), `VirtualKNN2` (nearest neighbours) and `VirtualSpatialIndex`.
+
+SpatiaLite was built without libxml2 and FreeXL, so `VirtualGPX` and `VirtualXL` are not available. Read GPX files in Swift and insert the geometries instead.
 
 ---
 
@@ -325,16 +380,12 @@ git clone https://github.com/agescura/spatialite-data.git
 cd spatialite-data
 ```
 
-Build the package:
+The native library only has iOS slices, so `swift build` and `swift test` on macOS do not work. Build and test with Xcode for an iOS destination:
 
 ```bash
-swift build
-```
-
-Run the tests:
-
-```bash
-swift test
+xcodebuild test \
+    -scheme spatialite-data \
+    -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
 ---
@@ -347,10 +398,18 @@ spatialite-data/
 ├── Package.swift
 ├── Sources/
 │   ├── SpatiaLiteData/
+│   │   └── Resources/proj.db
 │   └── Internals/
+│       └── SpatiaGIS.xcframework
 │
 ├── Tests/
+│   └── SpatiaLiteDataTests/
 │
+├── Examples/
+│   └── CaseStudies/
+│
+├── LICENSE
+├── THIRD_PARTY_NOTICES.md
 └── README.md
 ```
 
@@ -378,7 +437,7 @@ Potential future improvements include:
 * [ ] More spatial convenience APIs
 * [ ] Improved database lifecycle management
 * [ ] More comprehensive test coverage
-* [ ] Example iOS application
+* [x] Example iOS application
 * [ ] Swift Package Index documentation
 * [ ] Additional Apple platforms and architectures where appropriate
 * [ ] Stable `1.0.0` API
@@ -411,6 +470,8 @@ SpatiaLiteData is released under the **MIT License**.
 See [LICENSE](LICENSE) for details.
 
 ### Third-Party Software
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the licenses of the bundled components.
 
 SpatiaLiteData builds on open-source projects including:
 

@@ -35,9 +35,7 @@ extension DependencyValues {
         var migrator = DatabaseMigrator()
 
         migrator.registerMigration("spatialMetadata") { db in
-            try db.execute(
-                sql: "SELECT InitSpatialMetaData()"
-            )
+            try db.initializeSpatialMetadata()
         }
 
         try migrator.migrate(database.writer)
