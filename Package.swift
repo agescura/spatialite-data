@@ -6,9 +6,6 @@ let package = Package(
     name: "spatialite-data",
     platforms: [
         .iOS(.v16),
-        .macOS(.v13),
-        .tvOS(.v16),
-        .watchOS(.v9),
     ],
     products: [
         .library(
@@ -82,9 +79,22 @@ let package = Package(
                     package: "sqlite-data"
                 )
             ],
+            resources: [
+                .copy("Resources/proj.db")
+            ],
             linkerSettings: [
                 .linkedLibrary("z"),
                 .linkedLibrary("iconv")
+            ]
+        ),
+        .testTarget(
+            name: "SpatiaLiteDataTests",
+            dependencies: [
+                "SpatiaLiteData",
+                .product(
+                    name: "SQLiteData",
+                    package: "sqlite-data"
+                ),
             ]
         ),
         .binaryTarget(
