@@ -1,0 +1,448 @@
+import StructuredQueriesCore
+
+public protocol _GeometryCoding {
+    associatedtype Coordinates: Equatable & Sendable
+    static var _wkbType: UInt32 { get }
+    static var _geoJSONType: String { get }
+    static func _accepts(_ type: UInt32) -> Bool
+    static func _write(_ coordinates: Coordinates, into writer: inout _WKBWriter)
+    static func _read(from reader: inout _WKBReader) throws -> Coordinates
+    static func _geoJSONCoordinates(_ coordinates: Coordinates, precision: Int) -> String
+    static func _geoJSON(_ coordinates: Coordinates, precision: Int) -> String
+    static func _wkbType(of coordinates: Coordinates) -> UInt32
+    static func _queryFragment(for coordinates: Coordinates, srid: SRID) -> QueryFragment
+}
+
+public protocol GeometryShape: _GeometryCoding, Sendable {}
+public protocol Lineal: GeometryShape {}
+public protocol Areal: GeometryShape {}
+
+extension _GeometryCoding {
+    public static func _accepts(_ type: UInt32) -> Bool {
+        type == _wkbType
+    }
+
+    public static func _geoJSON(_ coordinates: Coordinates, precision: Int) -> String {
+        #"{"type":"\#(_geoJSONType)","coordinates":\#(_geoJSONCoordinates(coordinates, precision: precision))}"#
+    }
+
+    public static func _wkbType(of coordinates: Coordinates) -> UInt32 {
+        _wkbType
+    }
+
+    public static func _queryFragment(for coordinates: Coordinates, srid: SRID) -> QueryFragment {
+        "GeomFromWKB(\(QueryBinding.blob(_wkb(coordinates))), \(raw: srid.rawValue))"
+    }
+
+    static func _wkb(_ coordinates: Coordinates) -> [UInt8] {
+        var writer = _WKBWriter()
+        writer.writeHeader(type: _wkbType(of: coordinates))
+        _write(coordinates, into: &writer)
+        return writer.bytes
+    }
+}
+
+public enum Point: GeometryShape {
+    public static let _wkbType: UInt32 = 1
+    public static let _geoJSONType = "Point"
+
+    public static func _write(_ coordinates: Coordinate, into writer: inout _WKBWriter) {
+        writer.write(coordinates)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> Coordinate {
+        try reader.readCoordinate()
+    }
+
+    public static func _geoJSONCoordinates(_ coordinates: Coordinate, precision: Int) -> String {
+        GeoJSONText.position(coordinates, precision: precision)
+    }
+
+    public static func _queryFragment(for coordinates: Coordinate, srid: SRID) -> QueryFragment {
+        "MakePoint(\(coordinates.longitude), \(coordinates.latitude), \(raw: srid.rawValue))"
+    }
+}
+
+public enum LineString: Lineal {
+    public static let _wkbType: UInt32 = 2
+    public static let _geoJSONType = "LineString"
+
+    public static func _write(_ coordinates: [Coordinate], into writer: inout _WKBWriter) {
+        writer.write(coordinates)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [Coordinate] {
+        try reader.readCoordinates()
+    }
+
+    public static func _geoJSONCoordinates(_ coordinates: [Coordinate], precision: Int) -> String {
+        GeoJSONText.positions(coordinates, precision: precision)
+    }
+}
+
+public enum Polygon: Areal {
+    public static let _wkbType: UInt32 = 3
+    public static let _geoJSONType = "Polygon"
+
+    public static func _write(_ rings: [[Coordinate]], into writer: inout _WKBWriter) {
+        writer.write(UInt32(rings.count))
+        for ring in rings {
+            writer.write(ring)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[Coordinate]] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readCoordinates() }
+    }
+
+    public static func _geoJSONCoordinates(_ rings: [[Coordinate]], precision: Int) -> String {
+        GeoJSONText.list(rings) { GeoJSONText.positions($0, precision: precision) }
+    }
+}
+
+public enum MultiPoint: GeometryShape {
+    public static let _wkbType: UInt32 = 4
+    public static let _geoJSONType = "MultiPoint"
+
+    public static func _write(_ points: [Coordinate], into writer: inout _WKBWriter) {
+        writer.write(UInt32(points.count))
+        for point in points {
+            writer.writeHeader(Point.self)
+            Point._write(point, into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [Coordinate] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readGeometry(Point.self) }
+    }
+
+    public static func _geoJSONCoordinates(_ points: [Coordinate], precision: Int) -> String {
+        GeoJSONText.positions(points, precision: precision)
+    }
+}
+
+public enum MultiLineString: Lineal {
+    public static let _wkbType: UInt32 = 5
+    public static let _geoJSONType = "MultiLineString"
+
+    public static func _write(_ lines: [[Coordinate]], into writer: inout _WKBWriter) {
+        writer.write(UInt32(lines.count))
+        for line in lines {
+            writer.writeHeader(LineString.self)
+            LineString._write(line, into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[Coordinate]] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readGeometry(LineString.self) }
+    }
+
+    public static func _geoJSONCoordinates(_ lines: [[Coordinate]], precision: Int) -> String {
+        GeoJSONText.list(lines) { GeoJSONText.positions($0, precision: precision) }
+    }
+}
+
+public enum MultiPolygon: Areal {
+    public static let _wkbType: UInt32 = 6
+    public static let _geoJSONType = "MultiPolygon"
+
+    public static func _write(_ polygons: [[[Coordinate]]], into writer: inout _WKBWriter) {
+        writer.write(UInt32(polygons.count))
+        for polygon in polygons {
+            writer.writeHeader(Polygon.self)
+            Polygon._write(polygon, into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[[Coordinate]]] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readGeometry(Polygon.self) }
+    }
+
+    public static func _geoJSONCoordinates(_ polygons: [[[Coordinate]]], precision: Int) -> String {
+        GeoJSONText.list(polygons) { Polygon._geoJSONCoordinates($0, precision: precision) }
+    }
+}
+
+public enum Curves: Lineal {
+    public static let _wkbType = MultiLineString._wkbType
+    public static let _geoJSONType = MultiLineString._geoJSONType
+
+    public static func _accepts(_ type: UInt32) -> Bool {
+        type == LineString._wkbType || type == MultiLineString._wkbType
+    }
+
+    public static func _write(_ lines: [[Coordinate]], into writer: inout _WKBWriter) {
+        MultiLineString._write(lines, into: &writer)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[Coordinate]] {
+        reader.geometryType == LineString._wkbType
+            ? [try LineString._read(from: &reader)]
+            : try MultiLineString._read(from: &reader)
+    }
+
+    public static func _geoJSONCoordinates(_ lines: [[Coordinate]], precision: Int) -> String {
+        MultiLineString._geoJSONCoordinates(lines, precision: precision)
+    }
+}
+
+public enum Surface: Areal {
+    public static let _wkbType = MultiPolygon._wkbType
+    public static let _geoJSONType = MultiPolygon._geoJSONType
+
+    public static func _accepts(_ type: UInt32) -> Bool {
+        type == Polygon._wkbType || type == MultiPolygon._wkbType
+    }
+
+    public static func _write(_ polygons: [[[Coordinate]]], into writer: inout _WKBWriter) {
+        MultiPolygon._write(polygons, into: &writer)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[[Coordinate]]] {
+        reader.geometryType == Polygon._wkbType
+            ? [try Polygon._read(from: &reader)]
+            : try MultiPolygon._read(from: &reader)
+    }
+
+    public static func _geoJSONCoordinates(_ polygons: [[[Coordinate]]], precision: Int) -> String {
+        MultiPolygon._geoJSONCoordinates(polygons, precision: precision)
+    }
+}
+
+public struct ElevatedCoordinate: Equatable, Sendable {
+    public var coordinate: Coordinate
+    public var elevation: Double
+
+    public init(_ coordinate: Coordinate, elevation: Double) {
+        self.coordinate = coordinate
+        self.elevation = elevation
+    }
+}
+
+public enum LineStringZ: GeometryShape {
+    public static let _wkbType: UInt32 = 1002
+    public static let _geoJSONType = "LineString"
+
+    public static func _write(_ positions: [ElevatedCoordinate], into writer: inout _WKBWriter) {
+        writer.write(positions)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [ElevatedCoordinate] {
+        try reader.readElevatedCoordinates()
+    }
+
+    public static func _geoJSONCoordinates(_ positions: [ElevatedCoordinate], precision: Int) -> String {
+        GeoJSONText.positions(positions, precision: precision)
+    }
+}
+
+public enum MultiLineStringZ: GeometryShape {
+    public static let _wkbType: UInt32 = 1005
+    public static let _geoJSONType = "MultiLineString"
+
+    public static func _write(_ lines: [[ElevatedCoordinate]], into writer: inout _WKBWriter) {
+        writer.write(UInt32(lines.count))
+        for line in lines {
+            writer.writeHeader(LineStringZ.self)
+            LineStringZ._write(line, into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[ElevatedCoordinate]] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readGeometry(LineStringZ.self) }
+    }
+
+    public static func _geoJSONCoordinates(_ lines: [[ElevatedCoordinate]], precision: Int) -> String {
+        GeoJSONText.list(lines) { GeoJSONText.positions($0, precision: precision) }
+    }
+}
+
+public enum PointZ: GeometryShape {
+    public static let _wkbType: UInt32 = 1001
+    public static let _geoJSONType = "Point"
+
+    public static func _write(_ position: ElevatedCoordinate, into writer: inout _WKBWriter) {
+        writer.write(position.coordinate)
+        writer.write(position.elevation)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> ElevatedCoordinate {
+        ElevatedCoordinate(try reader.readCoordinate(), elevation: try reader.readElevation())
+    }
+
+    public static func _geoJSONCoordinates(_ position: ElevatedCoordinate, precision: Int) -> String {
+        GeoJSONText.position(position, precision: precision)
+    }
+
+    public static func _queryFragment(for position: ElevatedCoordinate, srid: SRID) -> QueryFragment {
+        """
+        MakePointZ(\(position.coordinate.longitude), \(position.coordinate.latitude), \(position.elevation), \(raw: srid.rawValue))
+        """
+    }
+}
+
+public enum PolygonZ: GeometryShape {
+    public static let _wkbType: UInt32 = 1003
+    public static let _geoJSONType = "Polygon"
+
+    public static func _write(_ rings: [[ElevatedCoordinate]], into writer: inout _WKBWriter) {
+        writer.write(UInt32(rings.count))
+        for ring in rings {
+            writer.write(ring)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[ElevatedCoordinate]] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readElevatedCoordinates() }
+    }
+
+    public static func _geoJSONCoordinates(_ rings: [[ElevatedCoordinate]], precision: Int) -> String {
+        GeoJSONText.list(rings) { GeoJSONText.positions($0, precision: precision) }
+    }
+}
+
+public enum GeometryMember: Equatable, Sendable {
+    case point(Coordinate)
+    case pointZ(ElevatedCoordinate)
+    case lineString([Coordinate])
+    case lineStringZ([ElevatedCoordinate])
+    case polygon([[Coordinate]])
+    case polygonZ([[ElevatedCoordinate]])
+
+    var isElevated: Bool {
+        switch self {
+        case .pointZ, .lineStringZ, .polygonZ: true
+        case .point, .lineString, .polygon: false
+        }
+    }
+
+    func write(into writer: inout _WKBWriter) {
+        switch self {
+        case .point(let point):
+            writer.writeHeader(Point.self)
+            Point._write(point, into: &writer)
+        case .pointZ(let point):
+            writer.writeHeader(PointZ.self)
+            PointZ._write(point, into: &writer)
+        case .lineString(let line):
+            writer.writeHeader(LineString.self)
+            LineString._write(line, into: &writer)
+        case .lineStringZ(let line):
+            writer.writeHeader(LineStringZ.self)
+            LineStringZ._write(line, into: &writer)
+        case .polygon(let rings):
+            writer.writeHeader(Polygon.self)
+            Polygon._write(rings, into: &writer)
+        case .polygonZ(let rings):
+            writer.writeHeader(PolygonZ.self)
+            PolygonZ._write(rings, into: &writer)
+        }
+    }
+
+    static func read(from reader: inout _WKBReader) throws -> GeometryMember {
+        let type = try reader.readMemberHeader()
+        switch type {
+        case Point._wkbType: return .point(try Point._read(from: &reader))
+        case PointZ._wkbType: return .pointZ(try PointZ._read(from: &reader))
+        case LineString._wkbType: return .lineString(try LineString._read(from: &reader))
+        case LineStringZ._wkbType: return .lineStringZ(try LineStringZ._read(from: &reader))
+        case Polygon._wkbType: return .polygon(try Polygon._read(from: &reader))
+        case PolygonZ._wkbType: return .polygonZ(try PolygonZ._read(from: &reader))
+        default: throw GeometryDecodingError.unexpectedType(expected: GeometryCollection._wkbType, found: type)
+        }
+    }
+
+    func geoJSON(precision: Int) -> String {
+        switch self {
+        case .point(let point): Point._geoJSON(point, precision: precision)
+        case .pointZ(let point): PointZ._geoJSON(point, precision: precision)
+        case .lineString(let line): LineString._geoJSON(line, precision: precision)
+        case .lineStringZ(let line): LineStringZ._geoJSON(line, precision: precision)
+        case .polygon(let rings): Polygon._geoJSON(rings, precision: precision)
+        case .polygonZ(let rings): PolygonZ._geoJSON(rings, precision: precision)
+        }
+    }
+}
+
+public enum GeometryCollection: GeometryShape {
+    public static let _wkbType: UInt32 = 7
+    public static let _elevatedWKBType: UInt32 = 1007
+    public static let _geoJSONType = "GeometryCollection"
+
+    public static func _accepts(_ type: UInt32) -> Bool {
+        type == _wkbType || type == _elevatedWKBType
+    }
+
+    public static func _wkbType(of members: [GeometryMember]) -> UInt32 {
+        members.contains(where: \.isElevated) ? _elevatedWKBType : _wkbType
+    }
+
+    public static func _write(_ members: [GeometryMember], into writer: inout _WKBWriter) {
+        writer.write(UInt32(members.count))
+        for member in members {
+            member.write(into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [GeometryMember] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try GeometryMember.read(from: &reader) }
+    }
+
+    public static func _geoJSONCoordinates(_ members: [GeometryMember], precision: Int) -> String {
+        GeoJSONText.list(members) { $0.geoJSON(precision: precision) }
+    }
+
+    public static func _geoJSON(_ members: [GeometryMember], precision: Int) -> String {
+        #"{"type":"GeometryCollection","geometries":\#(_geoJSONCoordinates(members, precision: precision))}"#
+    }
+}
+
+public protocol ColumnShape: GeometryShape {
+    static var _columnType: String { get }
+    static var _dimension: String { get }
+}
+
+extension ColumnShape {
+    public static var _dimension: String { "XY" }
+}
+
+extension Point: ColumnShape {
+    public static let _columnType = "POINT"
+}
+
+extension LineString: ColumnShape {
+    public static let _columnType = "LINESTRING"
+}
+
+extension Polygon: ColumnShape {
+    public static let _columnType = "POLYGON"
+}
+
+extension MultiPoint: ColumnShape {
+    public static let _columnType = "MULTIPOINT"
+}
+
+extension MultiLineString: ColumnShape {
+    public static let _columnType = "MULTILINESTRING"
+}
+
+extension MultiPolygon: ColumnShape {
+    public static let _columnType = "MULTIPOLYGON"
+}
+
+extension LineStringZ: ColumnShape {
+    public static let _columnType = "LINESTRING"
+    public static let _dimension = "XYZ"
+}
+
+extension MultiLineStringZ: ColumnShape {
+    public static let _columnType = "MULTILINESTRING"
+    public static let _dimension = "XYZ"
+}

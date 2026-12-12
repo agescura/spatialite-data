@@ -1,0 +1,328 @@
+import StructuredQueriesCore
+
+extension QueryExpression where QueryValue: SpatialValue {
+    public func intersects<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Intersects(\(self), \(other))")
+    }
+
+    public func within<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Within(\(self), \(other))")
+    }
+
+    public func touches<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Touches(\(self), \(other))")
+    }
+
+    public func isCovered<Other: QueryExpression>(
+        by other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_CoveredBy(\(self), \(other))")
+    }
+
+    public func closestPoint<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_ClosestPoint(\(self), \(other))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue {
+    public func ifNull<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, Other.QueryValue.Nullability>>
+    where
+        Other.QueryValue: SpatialValue,
+        Other.QueryValue.Shape == QueryValue.Shape,
+        Other.QueryValue.Reference == QueryValue.Reference
+    {
+        SQLQueryExpression("COALESCE(\(self), \(other))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Point {
+    public func collect() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_Collect(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    public func collect() -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_Collect(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == MultiPoint {
+    public func concaveHull(factor: Double = 3) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ConcaveHull(\(self), \(factor))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
+    public func intersection<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Intersection(\(self), \(other))")
+    }
+
+    public func difference<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Difference(\(self), \(other))")
+    }
+
+    public func contains<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Contains(\(self), \(other))")
+    }
+
+    public func covers<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Covers(\(self), \(other))")
+    }
+
+    public func union() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_Union(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Polygon {
+    public func exteriorRing() -> SQLQueryExpression<Spatial<LineString, QueryValue.Reference, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_ExteriorRing(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    public func intersection<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Intersection(\(self), \(other))")
+    }
+
+    public func difference<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Difference(\(self), \(other))")
+    }
+
+    public func union() -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_Union(\(self))")
+    }
+
+    public func dissolvePoints() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_DissolvePoints(\(self))")
+    }
+
+    public func reverse() -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_Reverse(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == LineString {
+    public func startPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_StartPoint(\(self))")
+    }
+
+    public func endPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_EndPoint(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    public func startPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_StartPoint(ST_GeometryN(\(self), 1))")
+    }
+
+    public func endPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_EndPoint(ST_GeometryN(\(self), ST_NumGeometries(\(self))))")
+    }
+}
+
+extension Geometry where Shape == Point {
+    public static func make(
+        latitude: some QueryExpression<Double>,
+        longitude: some QueryExpression<Double>
+    ) -> SQLQueryExpression<Geometry<Point>> {
+        SQLQueryExpression("MakePoint(\(longitude), \(latitude), \(raw: SRID.wgs84.rawValue))")
+    }
+}
+
+extension Geometry where Shape == MultiLineString {
+    public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<MultiLineString>?> {
+        SQLQueryExpression(
+            "CastToMultiLineString(CastToXY(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue))))"
+        )
+    }
+}
+
+extension Geometry where Shape == GeometryCollection {
+    public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<GeometryCollection>?> {
+        SQLQueryExpression(
+            "CastToGeometryCollection(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue)))"
+        )
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
+    public func transform(
+        to srid: ProjectedSRID
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape, Projected, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_Transform(\(self), \(srid.rawValue))")
+    }
+
+    public func distance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
+        SQLQueryExpression("ST_Distance(\(self), \(other), 1)")
+    }
+
+    public func geoJSON(precision: Int = 6) -> SQLQueryExpression<QueryValue.Nullability.Text> {
+        SQLQueryExpression("AsGeoJSON(\(self), \(precision))")
+    }
+
+    public func wkt() -> SQLQueryExpression<QueryValue.Nullability.Text> {
+        SQLQueryExpression("AsText(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Nullability == NotNull {
+    public func byteCount() -> SQLQueryExpression<Int> {
+        SQLQueryExpression("length(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference, QueryValue.Nullability == NotNull {
+    public func asGeometry() -> SQLQueryExpression<SpatialGeometry<QueryValue.Shape, QueryValue.Reference>> {
+        SQLQueryExpression(queryFragment)
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference, QueryValue.Nullability == Nullable {
+    public func asGeometry() -> SQLQueryExpression<SpatialGeometry<QueryValue.Shape, QueryValue.Reference>?> {
+        SQLQueryExpression(queryFragment)
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Lineal {
+    public func length() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("ST_Length(\(self), 1)")
+    }
+
+    public func length<Area: QueryExpression>(
+        within area: Area
+    ) -> SQLQueryExpression<Double?>
+    where Area.QueryValue: SpatialValue, Area.QueryValue.Shape: Areal, Area.QueryValue.Reference == WGS84 {
+        SQLQueryExpression(
+            """
+            CASE WHEN ST_CoveredBy(\(self), \(area)) THEN ST_Length(\(self), 1) \
+            ELSE ST_Length(ST_Intersection(\(self), \(area)), 1) END
+            """
+        )
+    }
+
+    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<Curves, WGS84, Nullable>> {
+        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue {
+    public func compressed() -> SQLQueryExpression<QueryValue> {
+        SQLQueryExpression("CompressGeometry(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
+    public func buffer(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_Buffer(\(self), \(degrees))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Areal {
+    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
+        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected {
+    public func transformToWGS84() -> SQLQueryExpression<Spatial<QueryValue.Shape, WGS84, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_Transform(\(self), \(raw: SRID.wgs84.rawValue))")
+    }
+
+    public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_Buffer(\(self), \(meters))")
+    }
+
+    public func distance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
+        SQLQueryExpression("ST_Distance(\(self), \(other))")
+    }
+
+    public func hausdorffDistance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Double?>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
+        SQLQueryExpression("ST_HausdorffDistance(\(self), \(other))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Lineal {
+    public func length() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("ST_Length(\(self))")
+    }
+
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Curves, Projected, Nullable>> {
+        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Areal {
+    public func area() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("ST_Area(\(self))")
+    }
+
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, Nullable>> {
+        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape == LineString {
+    public func points(every meters: Double) -> SQLQueryExpression<Spatial<MultiPoint, Projected, Nullable>> {
+        SQLQueryExpression("CastToXY(Line_Interpolate_Equidistant_Points(\(self), \(meters)))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Lineal {
+    public func fraction<Other: QueryExpression>(
+        closestTo point: Other
+    ) -> SQLQueryExpression<Double?>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == Projected {
+        SQLQueryExpression("Line_Locate_Point(\(self), \(point))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
+    public func pointOnSurface() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_PointOnSurface(\(self))")
+    }
+}

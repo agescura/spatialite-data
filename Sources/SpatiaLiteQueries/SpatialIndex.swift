@@ -1,0 +1,80 @@
+import Foundation
+import StructuredQueriesCore
+
+public struct SearchFrame: Sendable {
+    let queryFragment: QueryFragment
+
+    public static func circle(center: Coordinate, meters: Double) -> Self {
+        let degrees = meters / 111_320 / max(cos(center.latitude * .pi / 180), 0.1)
+        return Self(queryFragment: "BuildCircleMbr(\(center.longitude), \(center.latitude), \(degrees), \(raw: SRID.wgs84.rawValue))")
+    }
+
+    public static func box(southWest: Coordinate, northEast: Coordinate) -> Self {
+        Self(queryFragment: "BuildMbr(\(southWest.longitude), \(southWest.latitude), \(northEast.longitude), \(northEast.latitude), \(raw: SRID.wgs84.rawValue))")
+    }
+
+    public static func bounds<Frame: QueryExpression>(
+        of geometry: Frame
+    ) -> Self where Frame.QueryValue: SpatialValue, Frame.QueryValue.Reference == WGS84 {
+        Self(queryFragment: geometry.queryFragment)
+    }
+}
+
+extension TableColumn where Value: SpatialValue {
+    public func spatialIndexIntersects(_ frame: SearchFrame) -> SQLQueryExpression<Bool> {
+        SQLQueryExpression(
+            """
+            \(Root.self)."rowid" IN (\
+            SELECT "rowid" FROM "SpatialIndex" \
+            WHERE "f_table_name" = \(bind: Root.tableName) \
+            AND "f_geometry_column" = \(bind: name) \
+            AND "search_frame" = \(frame.queryFragment))
+            """
+        )
+    }
+}
+
+extension TableColumn where Value: SpatialValue {
+    public func isInSpatialIndex() -> SQLQueryExpression<Bool> {
+        SQLQueryExpression(
+            """
+            \(Root.self)."rowid" IN (SELECT "pkid" FROM \(quote: "idx_\(Root.tableName)_\(name)"))
+            """
+        )
+    }
+}
+
+extension TableColumn where Value: SpatialValue, Value.Reference == WGS84 {
+    public func isWithin(meters: Double, of center: Coordinate) -> SQLQueryExpression<Bool> {
+        let srid = SRID.utm(around: center)
+        return SQLQueryExpression(
+            spatialIndexIntersects(.circle(center: center, meters: meters))
+                && transform(to: srid)
+                    .intersects(Geometry<Point>(center).transform(to: srid).buffer(meters: meters))
+        )
+    }
+}
+
+extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value.Shape == Point {
+    public func isWithin(meters: Double, of center: Coordinate) -> SQLQueryExpression<Bool> {
+        SQLQueryExpression(
+            spatialIndexIntersects(.circle(center: center, meters: meters))
+                && SQLQueryExpression<Bool>("PtDistWithin(\(self), \(Geometry<Point>(center)), \(meters), 1)")
+        )
+    }
+
+    public func isNearest(_ limit: Int, to center: Coordinate, within meters: Double) -> SQLQueryExpression<Bool> {
+        let degrees = meters / 111_320 / max(cos(center.latitude * .pi / 180), 0.1)
+        return SQLQueryExpression(
+            """
+            \(Root.self)."rowid" IN (\
+            SELECT "fid" FROM "KNN2" \
+            WHERE "f_table_name" = \(bind: Root.tableName) \
+            AND "f_geometry_column" = \(bind: name) \
+            AND "ref_geometry" = \(Geometry<Point>(center)) \
+            AND "radius" = \(degrees) \
+            AND "max_items" = \(limit))
+            """
+        )
+    }
+}

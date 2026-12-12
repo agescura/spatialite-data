@@ -4,7 +4,10 @@
 /Packages
 xcuserdata/
 DerivedData/
-.swiftpm
+.swiftpm/*
+!.swiftpm/xcode/
+.swiftpm/xcode/*
+!.swiftpm/xcode/xcshareddata/
 .netrc
 *.orig
 *.sqlite
