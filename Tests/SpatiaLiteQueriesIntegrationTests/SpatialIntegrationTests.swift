@@ -1,0 +1,601 @@
+import Combine
+import Dependencies
+import DependenciesTestSupport
+import SpatiaLiteData
+import SpatiaLiteQueries
+import SQLiteData
+import Testing
+
+@MainActor
+@Suite(
+    .dependencies {
+        $0.defaultDatabase = try spatialDatabase()
+    }
+)
+struct SpatialIntegrationTests {
+    @Dependency(\.defaultDatabase) var database
+
+    let gracia = Track(
+        id: 1,
+        name: "Por Gràcia",
+        geometry: Geometry([[
+            Coordinate(latitude: 41.3870, longitude: 2.1650),
+            Coordinate(latitude: 41.3900, longitude: 2.1650),
+            Coordinate(latitude: 41.3930, longitude: 2.1650),
+        ]])
+    )
+    let seafront = Track(
+        id: 2,
+        name: "Al mar",
+        geometry: Geometry([[
+            Coordinate(latitude: 41.3870, longitude: 2.1700),
+            Coordinate(latitude: 41.3800, longitude: 2.1700),
+        ]])
+    )
+
+    static func tracks(passingWithin meters: Double, of center: Coordinate) -> some SelectStatementOf<Track> {
+        Track
+            .where { $0.geometry.isWithin(meters: meters, of: center) }
+            .order(by: \.id)
+    }
+
+    @Test func insertsAndReadsBackGeometries() throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+
+        let tracks = try database.read { try Track.all.fetchAll($0) }
+
+        #expect(tracks == [gracia])
+    }
+
+    @Test func findsTheTracksThatPassThroughAPlace() throws {
+        try database.write { db in
+            try Track.insert {
+                gracia
+                seafront
+            }
+            .execute(db)
+        }
+
+        let nearGracia = try database.read {
+            try Self.tracks(passingWithin: 100, of: Coordinate(latitude: 41.3900, longitude: 2.1660)).fetchAll($0)
+        }
+        let nearBoth = try database.read {
+            try Self.tracks(passingWithin: 500, of: Coordinate(latitude: 41.3870, longitude: 2.1675)).fetchAll($0)
+        }
+        let nowhere = try database.read {
+            try Self.tracks(passingWithin: 100, of: Coordinate(latitude: 41.4000, longitude: 2.2000)).fetchAll($0)
+        }
+
+        #expect(nearGracia.map(\.id) == [1])
+        #expect(nearBoth.map(\.id) == [1, 2])
+        #expect(nowhere.isEmpty)
+    }
+
+    @Test func aggregatesTheTracksIntoOneWalkedArea() async throws {
+        try await database.write { db in
+            try Track.insert {
+                gracia
+                seafront
+            }
+            .execute(db)
+        }
+        let srid = SRID.utm(around: Coordinate(latitude: 41.39, longitude: 2.17))
+
+        @FetchOne(
+            Track.select {
+                $0.geometry.transform(to: srid).union().buffer(meters: 15).transformToWGS84().asGeometry()
+            }
+        )
+        var area: Geometry<Surface>? = nil
+        try await $area.load()
+        @FetchAll(Track.select { $0.geometry.dissolvePoints().asGeometry() })
+        var points: [Geometry<MultiPoint>?]
+        try await $points.load()
+
+        let polygons = try #require(area?.coordinates)
+        #expect(polygons.count == 2)
+        #expect(points.map { $0?.coordinates.count } == [3, 2])
+    }
+
+    @Test func anEmptyAggregateIsNil() async throws {
+        let srid = SRID.utm(around: Coordinate(latitude: 41.39, longitude: 2.17))
+
+        @FetchOne(Track.select { $0.geometry.transform(to: srid).union().transformToWGS84().wkt() })
+        var area: String? = "unset"
+        try await $area.load()
+
+        #expect(area == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func fetchAllObservesASpatialQuery() async throws {
+        try await database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+        @FetchAll(Self.tracks(passingWithin: 500, of: Coordinate(latitude: 41.3870, longitude: 2.1675)))
+        var nearby: [Track]
+        try await $nearby.load()
+        #expect(nearby.map(\.id) == [1])
+
+        try await database.write { db in
+            try Track.insert { seafront }.execute(db)
+        }
+
+        for await tracks in $nearby.publisher.values where tracks.count == 2 {
+            break
+        }
+        #expect(nearby.map(\.id) == [1, 2])
+    }
+
+    @Test func fetchOneReadsAProjectedValue() async throws {
+        try await database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+
+        @FetchOne(Track.select { $0.geometry.length() }.where { $0.id.eq(1) })
+        var length = 0.0
+        try await $length.load()
+
+        #expect(abs(length - 666) < 5)
+    }
+
+    @Test func selectsGeoJSONForTheMap() async throws {
+        try await database.write { db in
+            try Track.insert { seafront }.execute(db)
+        }
+
+        @FetchAll(Track.select { TrackShape.Columns(id: $0.id, geoJSON: $0.geometry.geoJSON(precision: 4)) })
+        var shapes: [TrackShape]
+        try await $shapes.load()
+
+        #expect(shapes == [
+            TrackShape(id: 2, geoJSON: #"{"type":"MultiLineString","coordinates":[[[2.17,41.387],[2.17,41.38]]]}"#)
+        ])
+        #expect(seafront.geometry.geoJSONString(precision: 4) == shapes.first?.geoJSON)
+    }
+
+    @Test func readsTheStartOfATrack() async throws {
+        try await database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+
+        @FetchOne(Track.select { $0.geometry.startPoint().asGeometry() })
+        var start: Geometry<Point>?? = nil
+        try await $start.load()
+
+        #expect(start == .some(Geometry(Coordinate(latitude: 41.3870, longitude: 2.1650))))
+    }
+}
+
+extension SpatialIntegrationTests {
+    @Test func spatiaLiteReadsAndWritesLinesWithElevation() throws {
+        let lines = Geometry<MultiLineStringZ>([[
+            ElevatedCoordinate(Coordinate(latitude: 41.387, longitude: 2.17), elevation: 12),
+            ElevatedCoordinate(Coordinate(latitude: 41.39, longitude: 2.171), elevation: 14.5),
+        ]])
+
+        let roundTrip = try database.read { db in
+            try #sql("SELECT \(lines)", as: Geometry<MultiLineStringZ>.self).fetchOne(db)
+        }
+        let geoJSON = try database.read { db in
+            try #sql("SELECT \(lines.geoJSON(precision: 7))", as: String.self).fetchOne(db)
+        }
+
+        #expect(roundTrip == lines)
+        #expect(geoJSON == lines.geoJSONString(precision: 7))
+    }
+
+    @Test func readsCompressedGeometries() throws {
+        let a = Coordinate(latitude: 41.3870, longitude: 2.1650)
+        let b = Coordinate(latitude: 41.3901, longitude: 2.1652)
+        let c = Coordinate(latitude: 41.3933, longitude: 2.1680)
+        let d = Coordinate(latitude: 41.3950, longitude: 2.1710)
+
+        let (line, lines, polygon) = try database.read { db in
+            (
+                try #sql("SELECT CompressGeometry(\(Geometry<LineString>([a, b, c, d])))", as: Geometry<LineString>.self).fetchOne(db),
+                try #sql("SELECT CompressGeometry(\(Geometry<MultiLineString>([[a, b, c], [c, d]])))", as: Geometry<Curves>.self).fetchOne(db),
+                try #sql("SELECT CompressGeometry(\(Geometry<Polygon>([[a, b, c, d, a]])))", as: Geometry<Polygon>.self).fetchOne(db)
+            )
+        }
+
+        let blob = try database.read { db in
+            try #sql("SELECT CompressGeometry(\(Geometry<LineString>([a, b, c, d])))", as: [UInt8].self).fetchOne(db)
+        }
+        #expect(blob.map { Array($0[39..<43]) } == [0x42, 0x42, 0x0F, 0x00])
+        #expect(line.map { isClose($0.coordinates, [a, b, c, d]) } == true)
+        #expect(lines.map { zip($0.coordinates, [[a, b, c], [c, d]]).allSatisfy(isClose) } == true)
+        #expect(polygon.map { isClose($0.coordinates[0], [a, b, c, d, a]) } == true)
+    }
+
+    @Test func readsCompressedGeometriesWithElevation() throws {
+        let line = [
+            ElevatedCoordinate(Coordinate(latitude: 41.3870, longitude: 2.1650), elevation: 12.5),
+            ElevatedCoordinate(Coordinate(latitude: 41.3901, longitude: 2.1652), elevation: 18.25),
+            ElevatedCoordinate(Coordinate(latitude: 41.3933, longitude: 2.1680), elevation: 31),
+            ElevatedCoordinate(Coordinate(latitude: 41.3950, longitude: 2.1710), elevation: 27.75),
+        ]
+        let lines = Geometry<MultiLineStringZ>([line, Array(line.prefix(2))])
+
+        let (plain, blob, compressed) = try database.read { db in
+            (
+                try #sql("SELECT \(lines)", as: [UInt8].self).fetchOne(db),
+                try #sql("SELECT \(lines.compressed())", as: [UInt8].self).fetchOne(db),
+                try #sql("SELECT \(lines.compressed())", as: Geometry<MultiLineStringZ>.self).fetchOne(db)
+            )
+        }
+
+        #expect(blob.map { Array($0[48..<52]) } == [0x2A, 0x46, 0x0F, 0x00])
+        #expect(blob.map(\.count) ?? .max < plain.map(\.count) ?? 0)
+        let read = try #require(compressed?.coordinates)
+        #expect(read.map(\.count) == [4, 2])
+        for (got, expected) in zip(read.joined(), lines.coordinates.joined()) {
+            #expect(abs(got.coordinate.latitude - expected.coordinate.latitude) < 1e-6)
+            #expect(abs(got.coordinate.longitude - expected.coordinate.longitude) < 1e-6)
+            #expect(abs(got.elevation - expected.elevation) < 1e-3)
+        }
+    }
+
+    @Test func pointsKeepTheirAltitude() throws {
+        let top = ElevatedCoordinate(Coordinate(latitude: 41.4137, longitude: 2.153), elevation: 152.5)
+
+        let (made, bound, geoJSON) = try database.read { db in
+            (
+                try #sql("SELECT MakePointZ(2.153, 41.4137, 152.5, 4326)", as: Geometry<PointZ>.self).fetchOne(db),
+                try #sql("SELECT \(Geometry<PointZ>(top))", as: Geometry<PointZ>.self).fetchOne(db),
+                try #sql("SELECT AsGeoJSON(\(Geometry<PointZ>(top)))", as: String.self).fetchOne(db)
+            )
+        }
+
+        #expect(made?.coordinates == top)
+        #expect(bound?.coordinates == top)
+        #expect(Array(Geometry<PointZ>(top).wkb.prefix(5)) == [0x01, 0xE9, 0x03, 0x00, 0x00])
+        #expect(geoJSON == Geometry<PointZ>(top).geoJSONString(precision: 4))
+    }
+
+    @Test func readsEveryPieceOfAGeoJSONGeometry() throws {
+        let mixed = #"{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[2.17,41.387]},{"type":"LineString","coordinates":[[2.17,41.387],[2.17,41.39]]},{"type":"Polygon","coordinates":[[[2.17,41.38],[2.18,41.38],[2.18,41.39],[2.17,41.38]]]}]}"#
+        let elevated = #"{"type":"MultiLineString","coordinates":[[[2.17,41.387,12],[2.17,41.39,20]],[[2.18,41.387,30],[2.18,41.39,25]]]}"#
+        let point = #"{"type":"Point","coordinates":[2.17,41.387,15]}"#
+
+        let (pieces, lines, single) = try database.read { db in
+            (
+                try Select<Geometry<GeometryCollection>?, _, _>(Geometry.fromGeoJSON(mixed)).fetchOne(db) ?? nil,
+                try Select<Geometry<GeometryCollection>?, _, _>(Geometry.fromGeoJSON(elevated)).fetchOne(db) ?? nil,
+                try Select<Geometry<GeometryCollection>?, _, _>(Geometry.fromGeoJSON(point)).fetchOne(db) ?? nil
+            )
+        }
+
+        let a = Coordinate(latitude: 41.387, longitude: 2.17)
+        let b = Coordinate(latitude: 41.39, longitude: 2.17)
+        #expect(pieces?.coordinates.count == 3)
+        #expect(pieces?.coordinates.first == .point(a))
+        #expect(pieces?.coordinates.dropFirst().first == .lineString([a, b]))
+        #expect(lines?.coordinates == [
+            .lineStringZ([ElevatedCoordinate(a, elevation: 12), ElevatedCoordinate(b, elevation: 20)]),
+            .lineStringZ([
+                ElevatedCoordinate(Coordinate(latitude: 41.387, longitude: 2.18), elevation: 30),
+                ElevatedCoordinate(Coordinate(latitude: 41.39, longitude: 2.18), elevation: 25),
+            ]),
+        ])
+        #expect(single?.coordinates == [.pointZ(ElevatedCoordinate(a, elevation: 15))])
+    }
+
+    @Test func aGeometryCollectionSurvivesTheDatabaseAndWritesItsGeoJSON() throws {
+        let a = Coordinate(latitude: 41.387, longitude: 2.17)
+        let b = Coordinate(latitude: 41.39, longitude: 2.17)
+        let walk = Geometry<GeometryCollection>([
+            .pointZ(ElevatedCoordinate(b, elevation: 20)),
+            .lineStringZ([ElevatedCoordinate(a, elevation: 12), ElevatedCoordinate(b, elevation: 20)]),
+        ])
+        let flat = Geometry<GeometryCollection>([.lineString([a, b]), .point(a)])
+
+        let (elevated, plain, text, type) = try database.read { db in
+            (
+                try #sql("SELECT \(walk)", as: Geometry<GeometryCollection>.self).fetchOne(db),
+                try #sql("SELECT \(flat)", as: Geometry<GeometryCollection>.self).fetchOne(db),
+                try #sql("SELECT AsGeoJSON(\(walk))", as: String.self).fetchOne(db),
+                try #sql("SELECT GeometryType(\(walk))", as: String.self).fetchOne(db)
+            )
+        }
+
+        #expect(elevated == walk)
+        #expect(plain?.coordinates == [.point(a), .lineString([a, b])])
+        #expect(type == "GEOMETRYCOLLECTION Z")
+        #expect(text == walk.geoJSONString(precision: 3))
+        #expect(walk.geoJSONString(precision: 3) == #"{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[2.17,41.39,20]},{"type":"LineString","coordinates":[[2.17,41.387,12],[2.17,41.39,20]]}]}"#)
+    }
+
+    @Test func readsTheLinesOfAnyGeoJSONGeometry() throws {
+        let lines = try database.read { db in
+            try [
+                #"{"type":"LineString","coordinates":[[2.17,41.387,10],[2.17,41.39,20]]}"#,
+                #"{"type":"MultiLineString","coordinates":[[[2.17,41.387],[2.17,41.39]],[[2.18,41.387],[2.18,41.39]]]}"#,
+                #"{"type":"Point","coordinates":[2.17,41.387]}"#,
+            ]
+            .map { try Select<Geometry<MultiLineString>?, _, _>(Geometry.fromGeoJSON($0)).fetchOne(db) ?? nil }
+        }
+
+        #expect(lines.map { $0?.coordinates } == [
+            [[Coordinate(latitude: 41.387, longitude: 2.17), Coordinate(latitude: 41.39, longitude: 2.17)]],
+            [
+                [Coordinate(latitude: 41.387, longitude: 2.17), Coordinate(latitude: 41.39, longitude: 2.17)],
+                [Coordinate(latitude: 41.387, longitude: 2.18), Coordinate(latitude: 41.39, longitude: 2.18)],
+            ],
+            nil,
+        ])
+    }
+}
+
+extension SpatialIntegrationTests {
+    static func box(south: Double, west: Double, north: Double, east: Double) -> Geometry<Polygon> {
+        Geometry([[
+            Coordinate(latitude: south, longitude: west),
+            Coordinate(latitude: south, longitude: east),
+            Coordinate(latitude: north, longitude: east),
+            Coordinate(latitude: north, longitude: west),
+            Coordinate(latitude: south, longitude: west),
+        ]])
+    }
+
+    @Test func findsTheTracksInsideAnArea() throws {
+        try database.write { db in
+            try Track.insert {
+                gracia
+                seafront
+            }
+            .execute(db)
+        }
+        let area = Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166)
+
+        let inside = try database.read { db in
+            try Track.where { $0.geometry.within(area) }.select(\.id).fetchAll(db)
+        }
+        let framed = try database.read { db in
+            try Track.where { $0.geometry.spatialIndexIntersects(.bounds(of: area)) }.select(\.id).fetchAll(db)
+        }
+
+        #expect(inside == [1])
+        #expect(framed == [1])
+    }
+
+    @Test func measuresTheLengthOfATrackInsideAnArea() throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+        let half = Self.box(south: 41.386, west: 2.164, north: 41.390, east: 2.166)
+        let whole = Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166)
+
+        let (inHalf, inWhole) = try database.read { db in
+            (
+                try Track.select { $0.geometry.length(within: half) }.fetchOne(db) ?? nil,
+                try Track.select { $0.geometry.length(within: whole) }.fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(abs((inHalf ?? 0) - 333) < 5)
+        #expect(abs((inWhole ?? 0) - 666) < 5)
+    }
+
+    @Test func clipsProjectedGeometries() throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+        let srid = SRID.utm(around: Coordinate(latitude: 41.39, longitude: 2.165))
+        let half = Self.box(south: 41.386, west: 2.164, north: 41.390, east: 2.166)
+        let quarter = Self.box(south: 41.386, west: 2.164, north: 41.388, east: 2.166)
+
+        let (line, area) = try database.read { db in
+            (
+                try Track.select {
+                    $0.geometry.transform(to: srid).intersection(half.transform(to: srid)).length()
+                }
+                .fetchOne(db) ?? nil,
+                try Select<Double?, _, _>(
+                    half.transform(to: srid).intersection(quarter.transform(to: srid)).area()
+                )
+                .fetchOne(db) ?? nil
+            )
+        }
+        let expectedArea = try database.read { db in
+            try Select<Double, _, _>(quarter.transform(to: srid).area()).fetchOne(db)
+        }
+
+        #expect(abs((line ?? 0) - 333) < 5)
+        #expect(abs((area ?? 0) - (expectedArea ?? 0)) < 1)
+    }
+
+    @Test func keepsThePartOfATrackOutsideAnArea() throws {
+        try database.write { db in
+            try Track.insert { seafront }.execute(db)
+        }
+        let area = Self.box(south: 41.383, west: 2.169, north: 41.390, east: 2.171)
+
+        let rest = try database.read { db in
+            try Track.select { $0.geometry.difference(area).asGeometry() }.fetchOne(db) ?? nil
+        }
+
+        let line = try #require(rest?.coordinates.first)
+        #expect(rest?.coordinates.count == 1)
+        #expect(isClose(line, [
+            Coordinate(latitude: 41.383, longitude: 2.17),
+            Coordinate(latitude: 41.380, longitude: 2.17),
+        ]))
+    }
+
+    @Test func keepsThePartOfAnAreaOutsideAnother() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let cut = Self.box(south: 41.385, west: 2.150, north: 41.395, east: 2.180)
+
+        let rest = try database.read { db in
+            try Select<Geometry<Surface>?, _, _>(area.difference(cut).asGeometry()).fetchOne(db) ?? nil
+        }
+
+        let polygons = try #require(rest?.coordinates)
+        #expect(polygons.count == 1)
+        #expect(polygons[0][0].allSatisfy { $0.latitude <= 41.385 + 1e-9 })
+    }
+
+    @Test func clipsWithTheResultOfAnotherQuery() throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+        let srid = SRID.utm(around: Coordinate(latitude: 41.39, longitude: 2.165))
+        let firstHalf = Geometry<LineString>([
+            Coordinate(latitude: 41.3870, longitude: 2.1650),
+            Coordinate(latitude: 41.3900, longitude: 2.1650),
+        ])
+        let walked = Track.select { $0.geometry.transform(to: srid).buffer(meters: 15).union().blob() }
+
+        let (outside, blob) = try database.read { db in
+            (
+                try Select<Double?, _, _>(
+                    Geometry<LineString>([
+                        Coordinate(latitude: 41.3900, longitude: 2.1650),
+                        Coordinate(latitude: 41.3960, longitude: 2.1650),
+                    ])
+                    .transform(to: srid)
+                    .difference(walked)
+                    .length()
+                )
+                .fetchOne(db) ?? nil,
+                try Track.select { $0.geometry.transform(to: srid).blob() }.fetchOne(db)
+            )
+        }
+        let inside = try database.read { db in
+            try Select<Double?, _, _>(firstHalf.transform(to: srid).difference(walked).length()).fetchOne(db) ?? nil
+        }
+
+        #expect(abs((outside ?? 0) - (333 - 15)) < 5)
+        #expect(inside == nil)
+        #expect(blob?.bytes.first == 0x00)
+    }
+
+    @Test func countsWhatLiesOnTheEdgeAsCovered() throws {
+        let area = Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166)
+        let onTheEdge = Geometry<Point>(Coordinate(latitude: 41.390, longitude: 2.166))
+        let alongTheEdge = Geometry<LineString>([
+            Coordinate(latitude: 41.387, longitude: 2.166),
+            Coordinate(latitude: 41.393, longitude: 2.166),
+        ])
+
+        let (contains, covers, within, coveredBy) = try database.read { db in
+            try Select(
+                area.contains(onTheEdge),
+                area.covers(onTheEdge),
+                alongTheEdge.within(area),
+                alongTheEdge.isCovered(by: area)
+            )
+            .fetchOne(db) ?? (true, false, true, false)
+        }
+
+        #expect(!contains)
+        #expect(covers)
+        #expect(!within)
+        #expect(coveredBy)
+    }
+
+    @Test func findsTheNearestSavedSpotsInMetres() throws {
+        let center = Coordinate(latitude: 41.39, longitude: 2.17)
+        try database.write { db in
+            try SavedSpot.insert {
+                for index in 0..<10 {
+                    SavedSpot(
+                        id: index,
+                        name: "Punt \(index)",
+                        geometry: Geometry(Coordinate(latitude: 41.39, longitude: 2.17 + Double(index) * 0.0002))
+                    )
+                }
+            }
+            .execute(db)
+        }
+
+        let indexed = try database.read { db in
+            try SavedSpot.where { $0.geometry.isInSpatialIndex() }.fetchCount(db)
+        }
+        #expect(indexed == 10)
+
+        let within = try database.read { db in
+            try SavedSpot
+                .where { $0.geometry.isWithin(meters: 40, of: center) }
+                .order(by: \.id)
+                .select(\.id)
+                .fetchAll(db)
+        }
+        #expect(within == [0, 1, 2])
+
+        let nearest = try database.read { db in
+            try SavedSpot
+                .where { $0.geometry.isNearest(2, to: Coordinate(latitude: 41.39, longitude: 2.1711), within: 100) }
+                .order { $0.geometry.distance(to: Geometry<Point>(Coordinate(latitude: 41.39, longitude: 2.1711))) }
+                .select(\.id)
+                .fetchAll(db)
+        }
+        #expect(Set(nearest) == [5, 6])
+
+        let nothingClose = try database.read { db in
+            try SavedSpot
+                .where { $0.geometry.isNearest(2, to: Coordinate(latitude: 41.40, longitude: 2.17), within: 50) }
+                .fetchCount(db)
+        }
+        #expect(nothingClose == 0)
+    }
+
+    @Test func collectsTheLinesOfManyTracks() throws {
+        try database.write { db in
+            try Track.insert {
+                gracia
+                seafront
+            }
+            .execute(db)
+        }
+
+        let lines = try database.read { db in
+            try Track.select { $0.geometry.collect().asGeometry() }.fetchOne(db) ?? nil
+        }
+
+        #expect(lines?.coordinates.count == 2)
+    }
+}
+
+private func isClose(_ lhs: [Coordinate], _ rhs: [Coordinate]) -> Bool {
+    lhs.count == rhs.count && zip(lhs, rhs).allSatisfy {
+        abs($0.latitude - $1.latitude) < 1e-7 && abs($0.longitude - $1.longitude) < 1e-7
+    }
+}
+
+private func spatialDatabase() throws -> any DatabaseWriter {
+    var configuration = Configuration()
+    configuration.installSpatiaLite()
+    let database = try DatabaseQueue(configuration: configuration)
+    try database.writeWithoutTransaction { db in
+        try db.execute(sql: "SELECT InitSpatialMetaData(1)")
+    }
+    try database.write { db in
+        try #sql(
+            """
+            CREATE TABLE "tracks" (
+                "id" INTEGER PRIMARY KEY NOT NULL,
+                "name" TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        .execute(db)
+        try #require(try Track.addGeometryColumn(\.geometry).fetchOne(db) == true)
+        try #require(try Track.createSpatialIndex(\.geometry).fetchOne(db) == true)
+        try #sql(
+            """
+            CREATE TABLE "savedSpots" (
+                "id" INTEGER PRIMARY KEY NOT NULL,
+                "name" TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        .execute(db)
+        try #require(try SavedSpot.addGeometryColumn(\.geometry).fetchOne(db) == true)
+        try #require(try SavedSpot.createSpatialIndex(\.geometry).fetchOne(db) == true)
+    }
+    return database
+}

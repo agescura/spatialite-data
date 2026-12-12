@@ -11,7 +11,11 @@ let package = Package(
         .library(
             name: "SpatiaLiteData",
             targets: ["SpatiaLiteData"]
-        )
+        ),
+        .library(
+            name: "SpatiaLiteQueries",
+            targets: ["SpatiaLiteQueries"]
+        ),
     ],
     traits: [
         .trait(
@@ -68,6 +72,9 @@ let package = Package(
                 .trait(name: "Tagged", condition: .when(traits: ["Tagged"])),
             ]
         ),
+        .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.17.2"),
+        .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", from: "1.19.7"),
+        .package(url: "https://github.com/pointfreeco/swift-structured-queries", from: "0.39.2"),
     ],
     targets: [
         .target(
@@ -95,6 +102,30 @@ let package = Package(
                     name: "SQLiteData",
                     package: "sqlite-data"
                 ),
+            ]
+        ),
+        .target(
+            name: "SpatiaLiteQueries",
+            dependencies: [
+                .product(name: "StructuredQueriesCore", package: "swift-structured-queries"),
+            ]
+        ),
+        .testTarget(
+            name: "SpatiaLiteQueriesTests",
+            dependencies: [
+                "SpatiaLiteQueries",
+                .product(name: "InlineSnapshotTesting", package: "swift-snapshot-testing"),
+                .product(name: "StructuredQueries", package: "swift-structured-queries"),
+                .product(name: "StructuredQueriesTestSupport", package: "swift-structured-queries"),
+            ]
+        ),
+        .testTarget(
+            name: "SpatiaLiteQueriesIntegrationTests",
+            dependencies: [
+                "SpatiaLiteData",
+                "SpatiaLiteQueries",
+                .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
+                .product(name: "SQLiteData", package: "sqlite-data"),
             ]
         ),
         .binaryTarget(

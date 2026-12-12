@@ -353,15 +353,58 @@ This allows an application to keep its existing Swift data model while using spa
 
 ---
 
+## Typed Spatial Queries
+
+The `SpatiaLiteQueries` product adds typed geometries and spatial functions to
+[StructuredQueries](https://github.com/pointfreeco/swift-structured-queries), so spatial SQL is written
+in Swift instead of strings. It only depends on `StructuredQueriesCore`, not on the native library.
+
+```swift
+import SpatiaLiteQueries
+import SQLiteData
+
+@Table struct Track {
+    let id: Int
+    var geometry: Geometry<MultiLineString>
+}
+
+try Track.addGeometryColumn(\.geometry).fetchOne(db)
+let nearby = try Track
+    .where { $0.geometry.isWithin(meters: 500, of: Coordinate(latitude: 41.387, longitude: 2.17)) }
+    .fetchAll(db)
+```
+
+`Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
+its own `StoredReference`:
+
+```swift
+enum ETRS89UTM31N: StoredReference {
+    static let srid: SRID = 25831
+}
+
+@Table struct Parcel {
+    let id: Int
+    var geometry: SpatialGeometry<Polygon, ETRS89UTM31N>
+}
+```
+
+`Parcel.addGeometryColumn(\.geometry)` then creates the column with SRID 25831, and decoding a geometry
+in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
+
+---
+
 ## Package Architecture
 
 The package separates the public Swift API from the underlying native spatial implementation:
 
 ```text
-SpatiaLiteData
+spatialite-data
 │
 ├── SpatiaLiteData
 │   └── Public Swift API
+│
+├── SpatiaLiteQueries
+│   └── Typed spatial queries for StructuredQueries
 │
 └── Internals
     └── Native spatial implementation
@@ -384,7 +427,15 @@ The native library only has iOS slices, so `swift build` and `swift test` on mac
 
 ```bash
 xcodebuild test \
-    -scheme spatialite-data \
+    -scheme spatialite-data-Package \
+    -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+The `SpatiaLiteQueries` scheme only runs the SQL and WKB tests, which build without the native library:
+
+```bash
+xcodebuild test \
+    -scheme SpatiaLiteQueries \
     -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
@@ -399,11 +450,14 @@ spatialite-data/
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
+│   ├── SpatiaLiteQueries/
 │   └── Internals/
 │       └── SpatiaGIS.xcframework
 │
 ├── Tests/
-│   └── SpatiaLiteDataTests/
+│   ├── SpatiaLiteDataTests/
+│   ├── SpatiaLiteQueriesTests/
+│   └── SpatiaLiteQueriesIntegrationTests/
 │
 ├── Examples/
 │   └── CaseStudies/
