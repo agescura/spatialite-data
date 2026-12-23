@@ -41,6 +41,9 @@ struct RootView: View {
                     NavigationLink("The area you have walked") {
                         BufferAndUnionView()
                     }
+                    NavigationLink("Clip a route with a district") {
+                        ClippingView()
+                    }
                 }
             }
             .formStyle(.grouped)

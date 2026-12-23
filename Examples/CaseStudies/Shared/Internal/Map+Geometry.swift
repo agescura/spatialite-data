@@ -26,10 +26,10 @@ extension CGFloat {
     }
 }
 
-struct Ring: Hashable {
+struct MapCoordinates: Hashable {
     var coordinates: [CLLocationCoordinate2D]
 
-    static func == (lhs: Ring, rhs: Ring) -> Bool {
+    static func == (lhs: MapCoordinates, rhs: MapCoordinates) -> Bool {
         lhs.coordinates.elementsEqual(rhs.coordinates) {
             $0.latitude == $1.latitude && $0.longitude == $1.longitude
         }
@@ -43,9 +43,27 @@ struct Ring: Hashable {
     }
 }
 
+extension MapCoordinates {
+    init(_ coordinates: [Coordinate]) {
+        self.init(coordinates: coordinates.map { CLLocationCoordinate2D($0) })
+    }
+}
+
+extension Geometry<Curves> {
+    var lines: [MapCoordinates] {
+        coordinates.map { MapCoordinates($0) }
+    }
+}
+
+// The areas of these case studies have no holes.
+extension Geometry<SpatiaLiteQueries.Polygon> {
+    var outerRing: MapCoordinates {
+        MapCoordinates(coordinates.first ?? [])
+    }
+}
+
 extension Geometry<Surface> {
-    // The areas of these case studies have no holes.
-    var outerRings: [Ring] {
-        coordinates.compactMap(\.first).map { Ring(coordinates: $0.map { CLLocationCoordinate2D($0) }) }
+    var outerRings: [MapCoordinates] {
+        coordinates.compactMap(\.first).map { MapCoordinates($0) }
     }
 }
