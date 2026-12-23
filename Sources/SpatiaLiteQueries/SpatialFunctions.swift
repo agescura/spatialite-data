@@ -194,9 +194,23 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Transform(\(self), \(srid.rawValue))")
     }
 
+    // A type cannot combine the nullability of two geometries, so every distance is declared twice.
     public func distance<Other: QueryExpression>(
         to point: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where
+        Other.QueryValue: SpatialValue,
+        Other.QueryValue.Shape == Point,
+        Other.QueryValue.Reference == WGS84,
+        Other.QueryValue.Nullability == NotNull
+    {
+        SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
+    }
+
+    @_disfavoredOverload
+    public func distance<Other: QueryExpression>(
+        to point: Other
+    ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
         SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
     }
@@ -223,6 +237,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84, Other.QueryValue.Nullability == NotNull {
+        fatalError()
+    }
+
+    @available(*, unavailable, message: "One of the two has to be a point. Project both with 'transform(to:)' first.")
+    public func distance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
         fatalError()
     }
@@ -248,6 +270,19 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     public func distance<Other: QueryExpression>(
         to point: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where
+        Other.QueryValue: SpatialValue,
+        Other.QueryValue.Shape == Point,
+        Other.QueryValue.Reference == WGS84,
+        Other.QueryValue.Nullability == NotNull
+    {
+        SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
+    }
+
+    @_disfavoredOverload
+    public func distance<Other: QueryExpression>(
+        to point: Other
+    ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
         SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
     }
@@ -255,6 +290,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84, Other.QueryValue.Nullability == NotNull {
+        SQLQueryExpression(other.distance(to: self).queryFragment)
+    }
+
+    @_disfavoredOverload
+    public func distance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
         SQLQueryExpression(other.distance(to: self).queryFragment)
     }
@@ -307,7 +350,7 @@ extension QueryExpression where QueryValue: SpatialValue {
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
-    public func buffer(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, QueryValue.Nullability>> {
+    public func buffer(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
         SQLQueryExpression("ST_Buffer(\(self), \(degrees))")
     }
 }
@@ -323,13 +366,21 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Transform(\(self), \(raw: SRID.wgs84.rawValue))")
     }
 
-    public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, QueryValue.Nullability>> {
+    public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, Nullable>> {
         SQLQueryExpression("ST_Buffer(\(self), \(meters))")
     }
 
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected, Other.QueryValue.Nullability == NotNull {
+        SQLQueryExpression("ST_Distance(\(self), \(other))")
+    }
+
+    @_disfavoredOverload
+    public func distance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
         SQLQueryExpression("ST_Distance(\(self), \(other))")
     }
@@ -350,7 +401,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Lineal {
-    public func length() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+    public func length() -> SQLQueryExpression<Double?> {
         SQLQueryExpression("ST_Length(\(self))")
     }
 
@@ -360,7 +411,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Areal {
-    public func area() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+    public func area() -> SQLQueryExpression<Double?> {
         SQLQueryExpression("ST_Area(\(self))")
     }
 

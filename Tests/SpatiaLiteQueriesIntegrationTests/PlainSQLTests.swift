@@ -106,14 +106,16 @@ struct PlainSQLTests {
                 (
                     $0.geometry.transform(to: utm).area(),
                     $0.geometry.transform(to: utm).simplify(tolerance: 50).area(),
-                    $0.geometry.transform(to: utm).buffer(meters: 100).area()
+                    $0.geometry.transform(to: utm).buffer(meters: 100).area(),
+                    $0.geometry.transform(to: utm).buffer(meters: -300).area()
                 )
             },
             """
             SELECT
                 ST_Area(ST_Transform(geometry, 32631)),
                 ST_Area(ST_SimplifyPreserveTopology(ST_Transform(geometry, 32631), 50)),
-                ST_Area(ST_Buffer(ST_Transform(geometry, 32631), 100))
+                ST_Area(ST_Buffer(ST_Transform(geometry, 32631), 100)),
+                ST_Area(ST_Buffer(ST_Transform(geometry, 32631), -300))
             FROM zones ORDER BY id
             """
         )
@@ -190,7 +192,8 @@ struct PlainSQLTests {
                     $0.geometry.difference(square).wkt(),
                     $0.geometry.difference(square).ifNull($0.geometry.intersection(square)).wkt(),
                     $0.geometry.simplify(degrees: 0.001).wkt(),
-                    $0.geometry.buffer(degrees: 0.001).wkt()
+                    $0.geometry.buffer(degrees: 0.001).wkt(),
+                    $0.geometry.buffer(degrees: -0.004).wkt()
                 )
             },
             """
@@ -201,7 +204,8 @@ struct PlainSQLTests {
                 ST_AsText(ST_Difference(geometry, \(plainSquare))),
                 ST_AsText(ifnull(ST_Difference(geometry, \(plainSquare)), common)),
                 ST_AsText(ST_SimplifyPreserveTopology(geometry, 0.001)),
-                ST_AsText(ST_Buffer(geometry, 0.001))
+                ST_AsText(ST_Buffer(geometry, 0.001)),
+                ST_AsText(ST_Buffer(geometry, -0.004))
             FROM (SELECT id, geometry, ST_Intersection(geometry, \(plainSquare)) AS common FROM zones) ORDER BY id
             """
         )

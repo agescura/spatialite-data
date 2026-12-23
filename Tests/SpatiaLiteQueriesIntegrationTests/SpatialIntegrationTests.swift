@@ -399,7 +399,7 @@ extension SpatialIntegrationTests {
             )
         }
         let expectedArea = try database.read { db in
-            try Select<Double, _, _>(quarter.transform(to: srid).area()).fetchOne(db)
+            try Select<Double?, _, _>(quarter.transform(to: srid).area()).fetchOne(db) ?? nil
         }
 
         #expect(abs((line ?? 0) - 333) < 5)
@@ -531,6 +531,110 @@ extension SpatialIntegrationTests {
 
         #expect(inside == [])
         #expect(length == nil)
+    }
+
+    @Test func aMissingGeometryHasNoDistance() throws {
+        let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+            try SavedSpot.insert {
+                SavedSpot(id: 1, geometry: spot)
+                SavedSpot(id: 2, geometry: spot)
+            }
+            .execute(db)
+        }
+        let area = Self.box(south: 41.388, west: 2.168, north: 41.389, east: 2.172)
+        let srid = SRID.utm(around: spot.coordinates)
+
+        let distances = try database.read { db in
+            try SavedSpot
+                .order(by: \.id)
+                .leftJoin(Track.all) { $0.id.eq($1.id) }
+                .select { spots, tracks in
+                    (
+                        spots.geometry.distance(to: tracks.geometry),
+                        spots.geometry.distance(to: tracks.geometry.startPoint()),
+                        area.distance(to: tracks.geometry.startPoint()),
+                        spots.geometry.transform(to: srid).distance(to: tracks.geometry.transform(to: srid))
+                    )
+                }
+                .fetchAll(db)
+        }
+
+        #expect(distances.map { rounded($0, $1, $2, $3) } == [[418, 418, 274, 418], [nil, nil, nil, nil]])
+    }
+
+    @Test func thereIsADistanceIfNoGeometryIsMissing() throws {
+        let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+        let srid = SRID.utm(around: spot.coordinates)
+        let distances: [SQLQueryExpression<Double>] = [
+            spot.distance(to: gracia.geometry),
+            spot.distance(to: Geometry<Point>(gracia.geometry.coordinates[0][0])),
+            gracia.geometry.distance(to: spot),
+            spot.transform(to: srid).distance(to: gracia.geometry.transform(to: srid)),
+        ]
+
+        let meters = try database.read { db in
+            try distances.map { try Select($0).fetchOne(db) }
+        }
+
+        #expect(meters.map { rounded($0) } == [[418], [418], [418], [418]])
+    }
+
+    @Test func aBufferWithNothingInsideIsNil() throws {
+        let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.387, east: 2.170)
+        let srid = SRID.utm(around: spot.coordinates)
+
+        let buffers = [
+            spot.transform(to: srid).buffer(meters: 0).transformToWGS84(),
+            area.transform(to: srid).buffer(meters: -2_000).transformToWGS84(),
+            spot.buffer(degrees: 0),
+            area.buffer(degrees: -0.02),
+        ]
+
+        let geometries = try database.read { db in
+            try buffers.map { try Select<Geometry<Surface>?, _, _>($0.asGeometry()).fetchOne(db) }
+        }
+
+        #expect(geometries == Array(repeating: .some(nil), count: buffers.count))
+    }
+
+    @Test func whatCannotBeProjectedHasNoLengthOrArea() throws {
+        try database.write { db in
+            try Track.insert {
+                gracia
+                Track(
+                    id: 2,
+                    name: "Quito",
+                    geometry: Geometry([[
+                        Coordinate(latitude: -0.18, longitude: -78.47),
+                        Coordinate(latitude: -0.18, longitude: -78.48),
+                    ]])
+                )
+                Track(
+                    id: 3,
+                    name: "Only one point",
+                    geometry: Geometry([[Coordinate(latitude: 41.387, longitude: 2.165)]])
+                )
+            }
+            .execute(db)
+        }
+        let srid = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.165))
+        let areas = [
+            Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166),
+            Self.box(south: -0.19, west: -78.48, north: -0.18, east: -78.47),
+        ]
+
+        let lengths = try database.read { db in
+            try Track.order(by: \.id).select { $0.geometry.transform(to: srid).length() }.fetchAll(db)
+        }
+        let squareMeters = try database.read { db in
+            try areas.map { try Select<Double?, _, _>($0.transform(to: srid).area()).fetchOne(db) ?? nil }
+        }
+
+        #expect(lengths.map { $0?.rounded() } == [666, nil, nil])
+        #expect(squareMeters.map { $0?.rounded() } == [148_521, nil])
     }
 
     @Test func areasThatOnlyTouchHaveNoAreaInCommon() throws {
@@ -725,6 +829,10 @@ extension SpatialIntegrationTests {
 
         #expect(lines?.coordinates.count == 2)
     }
+}
+
+private func rounded(_ meters: Double?...) -> [Double?] {
+    meters.map { $0?.rounded() }
 }
 
 private func isClose(_ lhs: [Coordinate], _ rhs: [Coordinate]) -> Bool {
