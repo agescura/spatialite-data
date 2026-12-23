@@ -75,6 +75,9 @@ struct RootView: View {
                         NavigationLink("Follow a route") {
                             FollowRouteView()
                         }
+                        NavigationLink("Geofences without the limit of 20") {
+                            GeofencesView()
+                        }
                     }
                 #endif
             }

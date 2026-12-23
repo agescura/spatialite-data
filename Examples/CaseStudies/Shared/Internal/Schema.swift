@@ -199,6 +199,9 @@ extension DependencyValues {
             migrator.registerMigration("Create tracks") { db in
                 try Track.createTable(db)
             }
+            migrator.registerMigration("Create bus stops") { db in
+                try BusStop.createTable(db)
+            }
         #endif
         try migrator.migrate(database)
 
