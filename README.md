@@ -82,6 +82,13 @@ This makes spatial database functionality available as part of a regular Swift P
 
 The simulators of Intel Macs are not supported.
 
+Building for **Any iOS Simulator Device**, or the same destination on another platform, fails with
+"Undefined symbols for architecture x86_64". To fix it, add this build setting to your app:
+
+```text
+EXCLUDED_ARCHS[sdk=*simulator*] = x86_64
+```
+
 ### Toolchain
 
 | Requirement           | Version             |

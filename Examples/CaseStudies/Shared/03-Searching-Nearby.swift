@@ -7,8 +7,11 @@ import SwiftUI
 private let readMe = """
     This case study demonstrates how to find the places around you, with a radius in meters.
 
-    `isWithin(meters:of:)` first asks the spatial index for the places in the area, and then \
-    measures the real distance only for those.
+    Use the pickers to change the starting point and the radius. The list shows the places inside \
+    the radius, the closest first.
+
+    To accomplish this, `isWithin(meters:of:)` first asks the spatial index for the places in the \
+    area, and then measures the real distance only for those.
     """
 
 @Selection
@@ -19,6 +22,19 @@ struct NearbyPlace: Identifiable, Equatable {
 }
 
 extension Place {
+    // The SQL for 500 meters around Plaça de Catalunya:
+    //
+    // SELECT "places"."id" AS "id", "places"."name" AS "name",
+    //   ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
+    // FROM "places"
+    // WHERE (("places"."rowid" IN (
+    //   SELECT "rowid" FROM "SpatialIndex"
+    //   WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location'
+    //   AND "search_frame" = BuildCircleMbr(2.17, 41.387, 0.006027031974909526, 4326)
+    // )) AND (
+    //   PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 500.0, 1)
+    // ))
+    // ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)
     static func nearby(
         _ center: Coordinate,
         meters: Double
@@ -76,18 +92,6 @@ struct NearbyView: View {
     private func queryChanged() async {
         await withErrorReporting {
             _ = try await $places.load(query, animation: .default)
-        }
-    }
-}
-
-enum Center: String, CaseIterable {
-    case catalunya = "Plaça de Catalunya"
-    case sagradaFamilia = "Sagrada Família"
-
-    var coordinate: Coordinate {
-        switch self {
-        case .catalunya: Coordinate(latitude: 41.3870, longitude: 2.1700)
-        case .sagradaFamilia: Coordinate(latitude: 41.4036, longitude: 2.1744)
         }
     }
 }

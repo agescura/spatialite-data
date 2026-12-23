@@ -11,6 +11,20 @@ struct Place: Identifiable, Equatable {
     var location: Geometry<SpatiaLiteQueries.Point>
 }
 
+@Table
+struct Route: Identifiable, Equatable {
+    let id: Int
+    var name = ""
+    var path: Geometry<LineString>
+}
+
+@Table
+struct District: Identifiable, Equatable {
+    let id: Int
+    var name = ""
+    var boundary: Geometry<SpatiaLiteQueries.Polygon>
+}
+
 extension DependencyValues {
     mutating func bootstrapDatabase() throws {
         var configuration = Configuration()
@@ -49,6 +63,124 @@ extension DependencyValues {
                 Place(id: 8, name: "Plaça de les Glòries", latitude: 41.4036, longitude: 2.1870)
             }
             .execute(db)
+        }
+        migrator.registerMigration("Create saved places") { db in
+            try SavedPlace.createTable(db)
+        }
+        migrator.registerMigration("Create routes") { db in
+            try #sql(
+                """
+                CREATE TABLE "routes" (
+                    "id" INTEGER PRIMARY KEY NOT NULL,
+                    "name" TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            .execute(db)
+            _ = try Route.addGeometryColumn(\.path).fetchOne(db)
+            _ = try Route.createSpatialIndex(\.path).fetchOne(db)
+        }
+        migrator.registerMigration("Seed routes") { db in
+            try Route.insert {
+                Route(
+                    id: 1,
+                    name: "Avinguda del Paral·lel",
+                    path: Geometry([
+                        Coordinate(latitude: 41.3750, longitude: 2.1490),
+                        Coordinate(latitude: 41.3750, longitude: 2.1745),
+                    ])
+                )
+                Route(
+                    id: 2,
+                    name: "Avinguda Meridiana",
+                    path: Geometry([
+                        Coordinate(latitude: 41.4036, longitude: 2.1870),
+                        Coordinate(latitude: 41.4291, longitude: 2.1870),
+                    ])
+                )
+                Route(
+                    id: 3,
+                    name: "La Rambla and the port",
+                    path: Geometry([
+                        Coordinate(latitude: 41.3870, longitude: 2.1700),
+                        Coordinate(latitude: 41.3806, longitude: 2.1735),
+                        Coordinate(latitude: 41.3758, longitude: 2.1777),
+                        Coordinate(latitude: 41.3817, longitude: 2.1853),
+                    ])
+                )
+            }
+            .execute(db)
+        }
+        migrator.registerMigration("Create districts") { db in
+            try #sql(
+                """
+                CREATE TABLE "districts" (
+                    "id" INTEGER PRIMARY KEY NOT NULL,
+                    "name" TEXT NOT NULL DEFAULT ''
+                )
+                """
+            )
+            .execute(db)
+            _ = try District.addGeometryColumn(\.boundary).fetchOne(db)
+            _ = try District.createSpatialIndex(\.boundary).fetchOne(db)
+        }
+        migrator.registerMigration("Seed districts") { db in
+            try District.insert {
+                District(
+                    id: 1,
+                    name: "Ciutat Vella",
+                    boundary: Geometry([
+                        [
+                            Coordinate(latitude: 41.3855, longitude: 2.1640),
+                            Coordinate(latitude: 41.3752, longitude: 2.1700),
+                            Coordinate(latitude: 41.3745, longitude: 2.1760),
+                            Coordinate(latitude: 41.3725, longitude: 2.1890),
+                            Coordinate(latitude: 41.3850, longitude: 2.1965),
+                            Coordinate(latitude: 41.3910, longitude: 2.1805),
+                            Coordinate(latitude: 41.3870, longitude: 2.1700),
+                            Coordinate(latitude: 41.3855, longitude: 2.1640),
+                        ]
+                    ])
+                )
+                District(
+                    id: 2,
+                    name: "Eixample",
+                    boundary: Geometry([
+                        [
+                            Coordinate(latitude: 41.3750, longitude: 2.1490),
+                            Coordinate(latitude: 41.3925, longitude: 2.1435),
+                            Coordinate(latitude: 41.3965, longitude: 2.1580),
+                            Coordinate(latitude: 41.4030, longitude: 2.1700),
+                            Coordinate(latitude: 41.4114, longitude: 2.1744),
+                            Coordinate(latitude: 41.4036, longitude: 2.1870),
+                            Coordinate(latitude: 41.3910, longitude: 2.1805),
+                            Coordinate(latitude: 41.3870, longitude: 2.1700),
+                            Coordinate(latitude: 41.3855, longitude: 2.1640),
+                            Coordinate(latitude: 41.3752, longitude: 2.1700),
+                            Coordinate(latitude: 41.3750, longitude: 2.1490),
+                        ]
+                    ])
+                )
+                District(
+                    id: 3,
+                    name: "Gràcia",
+                    boundary: Geometry([
+                        [
+                            Coordinate(latitude: 41.3965, longitude: 2.1580),
+                            Coordinate(latitude: 41.4000, longitude: 2.1470),
+                            Coordinate(latitude: 41.4100, longitude: 2.1400),
+                            Coordinate(latitude: 41.4200, longitude: 2.1480),
+                            Coordinate(latitude: 41.4145, longitude: 2.1580),
+                            Coordinate(latitude: 41.4030, longitude: 2.1700),
+                            Coordinate(latitude: 41.3965, longitude: 2.1580),
+                        ]
+                    ])
+                )
+            }
+            .execute(db)
+        }
+        migrator.registerMigration("Create projected districts") { db in
+            try ProjectedDistrict.createTable(db)
         }
         try migrator.migrate(database)
 

@@ -5,9 +5,31 @@ struct RootView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Getting Started") {
+                    NavigationLink("Set up a spatial database") {
+                        SetupView()
+                    }
+                    NavigationLink("Store geometries") {
+                        GeometryColumnsView()
+                    }
+                }
+                Section("Measuring") {
+                    NavigationLink("Distances and lengths") {
+                        DistanceAndLengthView()
+                    }
+                    NavigationLink("Areas and coordinate systems") {
+                        AreaAndProjectionView()
+                    }
+                }
                 Section("Searching") {
                     NavigationLink("What is near me?") {
                         NearbyView()
+                    }
+                    NavigationLink("Nearest neighbours") {
+                        NearestView()
+                    }
+                    NavigationLink("Only what the map shows") {
+                        VisibleRegionView()
                     }
                 }
             }
