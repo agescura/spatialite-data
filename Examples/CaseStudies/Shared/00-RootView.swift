@@ -85,6 +85,9 @@ struct RootView: View {
                         NavigationLink("Around me") {
                             AroundMeView()
                         }
+                        NavigationLink("Compass to the next place") {
+                            WristCompassView()
+                        }
                     }
                 #endif
             }
