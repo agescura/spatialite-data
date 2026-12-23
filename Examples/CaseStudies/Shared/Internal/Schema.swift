@@ -208,6 +208,11 @@ extension DependencyValues {
                 try RecordedHike.createTable(db)
             }
         #endif
+        #if os(macOS)
+            migrator.registerMigration("Create imported shapes") { db in
+                try ImportedShape.createTable(db)
+            }
+        #endif
         try migrator.migrate(database)
 
         defaultDatabase = database

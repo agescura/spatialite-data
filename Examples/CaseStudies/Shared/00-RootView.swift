@@ -93,6 +93,13 @@ struct RootView: View {
                         }
                     }
                 #endif
+                #if os(macOS)
+                    Section("macOS") {
+                        NavigationLink("Import GeoJSON files") {
+                            ImportGeoJSONView()
+                        }
+                    }
+                #endif
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
