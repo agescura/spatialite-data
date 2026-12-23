@@ -53,7 +53,8 @@ struct PlainSQLTests {
                     $0.geometry.contains(spot),
                     $0.geometry.contains(edge),
                     $0.geometry.covers(spot),
-                    $0.geometry.covers(edge)
+                    $0.geometry.covers(edge),
+                    $0.geometry.intersection(square).contains(spot)
                 )
             },
             """
@@ -63,7 +64,8 @@ struct PlainSQLTests {
                 ST_Contains(geometry, \(plainSpot)),
                 ST_Contains(geometry, \(plainEdge)),
                 ST_Covers(geometry, \(plainSpot)),
-                ST_Covers(geometry, \(plainEdge))
+                ST_Covers(geometry, \(plainEdge)),
+                ST_Contains(geometry, \(plainSpot)) AND ST_Contains(\(plainSquare), \(plainSpot))
             FROM zones ORDER BY id
             """
         )

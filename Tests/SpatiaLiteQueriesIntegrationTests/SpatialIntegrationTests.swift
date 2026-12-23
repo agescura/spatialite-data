@@ -497,6 +497,43 @@ extension SpatialIntegrationTests {
         #expect(coveredBy)
     }
 
+    @Test func aMissingGeometryHasNoRelations() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let missing = area.intersection(Self.box(south: 41.380, west: 2.260, north: 41.390, east: 2.270))
+        let relations = [
+            missing.contains(area), area.contains(missing),
+            missing.covers(area), area.covers(missing),
+            missing.within(area), area.within(missing),
+            missing.isCovered(by: area), area.isCovered(by: missing),
+            missing.touches(area), area.touches(missing),
+            missing.intersects(area), area.intersects(missing),
+        ]
+
+        let answers = try database.read { db in
+            try relations.map { try Select($0).fetchOne(db) }
+        }
+
+        #expect(answers == Array(repeating: false, count: relations.count))
+    }
+
+    @Test func findsNothingInsideAMissingArea() throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+        let missing = Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166)
+            .intersection(Self.box(south: 41.386, west: 2.264, north: 41.394, east: 2.266))
+
+        let (inside, length) = try database.read { db in
+            (
+                try Track.where { $0.geometry.within(missing) }.select(\.id).fetchAll(db),
+                try Track.select { $0.geometry.length(within: missing) }.fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(inside == [])
+        #expect(length == nil)
+    }
+
     @Test func findsTheNearestSavedSpotsInMetres() throws {
         let center = Coordinate(latitude: 41.39, longitude: 2.17)
         try database.write { db in

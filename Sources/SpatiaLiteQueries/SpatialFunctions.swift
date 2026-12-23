@@ -1,32 +1,33 @@
 import StructuredQueriesCore
 
+// The relations return -1 if a geometry is missing, and SQL takes -1 as true. That is why they are compared with 1.
 extension QueryExpression where QueryValue: SpatialValue {
     public func intersects<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Intersects(\(self), \(other))")
+        SQLQueryExpression("ST_Intersects(\(self), \(other)) = 1")
     }
 
     public func within<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Within(\(self), \(other))")
+        SQLQueryExpression("ST_Within(\(self), \(other)) = 1")
     }
 
     public func touches<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Touches(\(self), \(other))")
+        SQLQueryExpression("ST_Touches(\(self), \(other)) = 1")
     }
 
     public func isCovered<Other: QueryExpression>(
         by other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_CoveredBy(\(self), \(other))")
+        SQLQueryExpression("ST_CoveredBy(\(self), \(other)) = 1")
     }
 
     public func closestPoint<Other: QueryExpression>(
@@ -87,14 +88,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Contains(\(self), \(other))")
+        SQLQueryExpression("ST_Contains(\(self), \(other)) = 1")
     }
 
     public func covers<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Covers(\(self), \(other))")
+        SQLQueryExpression("ST_Covers(\(self), \(other)) = 1")
     }
 
     public func union() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
@@ -233,7 +234,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     where Area.QueryValue: SpatialValue, Area.QueryValue.Shape: Areal, Area.QueryValue.Reference == WGS84 {
         SQLQueryExpression(
             """
-            CASE WHEN ST_CoveredBy(\(self), \(area)) THEN ST_Length(\(self), 1) \
+            CASE WHEN \(isCovered(by: area)) THEN ST_Length(\(self), 1) \
             ELSE ST_Length(ST_Intersection(\(self), \(area)), 1) END
             """
         )
