@@ -8,17 +8,46 @@
 
 /* Begin PBXBuildFile section */
 		95DDAB3A30684DD5002B24EC /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 95DDAB3930684DD5002B24EC /* SpatiaLiteData */; };
-		95E82EB130684C2B0040C364 /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 95E82EB030684C2B0040C364 /* SpatiaLiteData */; };
+		000000000000000300000001 /* SpatiaLiteQueries in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000010 /* SpatiaLiteQueries */; };
+		000000000000000300000002 /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000011 /* SpatiaLiteData */; };
+		000000000000000300000003 /* SpatiaLiteQueries in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000012 /* SpatiaLiteQueries */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		000000000000000300000021 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000100000000;
+			remoteInfo = CaseStudies;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		000000000000000000000120 /* CaseStudies.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaseStudies.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000220 /* CaseStudiesWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaseStudiesWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000320 /* CaseStudiesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CaseStudiesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		000000000000000000000010 /* CaseStudies */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = CaseStudies;
+			sourceTree = "<group>";
+		};
+		000000000000000000000011 /* CaseStudiesTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CaseStudiesTests;
+			sourceTree = "<group>";
+		};
+		000000000000000000000012 /* CaseStudiesWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CaseStudiesWatch;
+			sourceTree = "<group>";
+		};
+		000000000000000000000013 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -28,7 +57,19 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				95DDAB3A30684DD5002B24EC /* SpatiaLiteData in Frameworks */,
-				95E82EB130684C2B0040C364 /* SpatiaLiteData in Frameworks */,
+				000000000000000300000001 /* SpatiaLiteQueries in Frameworks */,
+			);
+		};
+		000000000000000230000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				000000000000000300000002 /* SpatiaLiteData in Frameworks */,
+				000000000000000300000003 /* SpatiaLiteQueries in Frameworks */,
+			);
+		};
+		000000000000000330000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -38,7 +79,9 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000010 /* CaseStudies */,
-				95BB3B95306849F100D21CB3 /* Frameworks */,
+				000000000000000000000012 /* CaseStudiesWatch */,
+				000000000000000000000013 /* Shared */,
+				000000000000000000000011 /* CaseStudiesTests */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -47,15 +90,10 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000120 /* CaseStudies.app */,
+				000000000000000000000220 /* CaseStudiesWatch.app */,
+				000000000000000000000320 /* CaseStudiesTests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		95BB3B95306849F100D21CB3 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -73,15 +111,62 @@
 			);
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* CaseStudies */,
+				000000000000000000000013 /* Shared */,
 			);
 			name = CaseStudies;
 			packageProductDependencies = (
-				95E82EB030684C2B0040C364 /* SpatiaLiteData */,
 				95DDAB3930684DD5002B24EC /* SpatiaLiteData */,
+				000000000000000300000010 /* SpatiaLiteQueries */,
 			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* CaseStudies.app */;
 			productType = "com.apple.product-type.application";
+		};
+		000000000000000200000000 /* CaseStudiesWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000210000000 /* Build configuration list for PBXNativeTarget "CaseStudiesWatch" */;
+			buildPhases = (
+				000000000000000220000000 /* Sources */,
+				000000000000000230000000 /* Frameworks */,
+				000000000000000240000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000012 /* CaseStudiesWatch */,
+				000000000000000000000013 /* Shared */,
+			);
+			name = CaseStudiesWatch;
+			packageProductDependencies = (
+				000000000000000300000011 /* SpatiaLiteData */,
+				000000000000000300000012 /* SpatiaLiteQueries */,
+			);
+			productName = CaseStudiesWatch;
+			productReference = 000000000000000000000220 /* CaseStudiesWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000300000000 /* CaseStudiesTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000310000000 /* Build configuration list for PBXNativeTarget "CaseStudiesTests" */;
+			buildPhases = (
+				000000000000000320000000 /* Sources */,
+				000000000000000330000000 /* Frameworks */,
+				000000000000000340000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000300000020 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000011 /* CaseStudiesTests */,
+			);
+			name = CaseStudiesTests;
+			packageProductDependencies = (
+			);
+			productName = CaseStudiesTests;
+			productReference = 000000000000000000000320 /* CaseStudiesTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -96,6 +181,13 @@
 					000000000000000100000000 = {
 						CreatedOnToolsVersion = 26.3;
 					};
+					000000000000000200000000 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+					000000000000000300000000 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = 000000000000000100000000;
+					};
 				};
 			};
 			buildConfigurationList = 000000000000000010000000 /* Build configuration list for PBXProject "CaseStudies" */;
@@ -108,7 +200,7 @@
 			mainGroup = 000000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				95DDAB3830684DD4002B24EC /* XCLocalSwiftPackageReference "../../../spatialite-data" */,
+				95DDAB3830684DD4002B24EC /* XCLocalSwiftPackageReference "../.." */,
 			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
@@ -116,12 +208,24 @@
 			projectRoot = "";
 			targets = (
 				000000000000000100000000 /* CaseStudies */,
+				000000000000000200000000 /* CaseStudiesWatch */,
+				000000000000000300000000 /* CaseStudiesTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		000000000000000140000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		000000000000000240000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		000000000000000340000000 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -134,7 +238,25 @@
 			files = (
 			);
 		};
+		000000000000000220000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		000000000000000320000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		000000000000000300000020 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000100000000 /* CaseStudies */;
+			targetProxy = 000000000000000300000021 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		000000000000000011000000 /* Debug configuration for PBXProject "CaseStudies" */ = {
@@ -297,13 +419,13 @@
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 			};
 			name = Debug;
 		};
@@ -335,13 +457,113 @@
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
+			};
+			name = Release;
+		};
+		000000000000000211000000 /* Debug configuration for PBXNativeTarget "CaseStudiesWatch" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CCGZFCU763;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Case Studies";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKWatchOnly = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
+		000000000000000212000000 /* Release configuration for PBXNativeTarget "CaseStudiesWatch" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CCGZFCU763;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Case Studies";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKWatchOnly = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
+		000000000000000311000000 /* Debug configuration for PBXNativeTarget "CaseStudiesTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CCGZFCU763;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CaseStudies.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CaseStudies";
+			};
+			name = Debug;
+		};
+		000000000000000312000000 /* Release configuration for PBXNativeTarget "CaseStudiesTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CCGZFCU763;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CaseStudies.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CaseStudies";
 			};
 			name = Release;
 		};
@@ -364,12 +586,28 @@
 			);
 			defaultConfigurationName = Release;
 		};
+		000000000000000210000000 /* Build configuration list for PBXNativeTarget "CaseStudiesWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000211000000 /* Debug configuration for PBXNativeTarget "CaseStudiesWatch" */,
+				000000000000000212000000 /* Release configuration for PBXNativeTarget "CaseStudiesWatch" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		000000000000000310000000 /* Build configuration list for PBXNativeTarget "CaseStudiesTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000311000000 /* Debug configuration for PBXNativeTarget "CaseStudiesTests" */,
+				000000000000000312000000 /* Release configuration for PBXNativeTarget "CaseStudiesTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		95DDAB3830684DD4002B24EC /* XCLocalSwiftPackageReference "../../../spatialite-data" */ = {
+		95DDAB3830684DD4002B24EC /* XCLocalSwiftPackageReference "../.." */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../../spatialite-data";
+			relativePath = "../..";
 			traits = (
 			);
 		};
@@ -380,9 +618,17 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = SpatiaLiteData;
 		};
-		95E82EB030684C2B0040C364 /* SpatiaLiteData */ = {
+		000000000000000300000010 /* SpatiaLiteQueries */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpatiaLiteQueries;
+		};
+		000000000000000300000011 /* SpatiaLiteData */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpatiaLiteData;
+		};
+		000000000000000300000012 /* SpatiaLiteQueries */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpatiaLiteQueries;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
