@@ -60,6 +60,9 @@ struct RootView: View {
                     NavigationLink("Heat map") {
                         HexagonGridView()
                     }
+                    NavigationLink("Find a route") {
+                        RoutingView()
+                    }
                 }
             }
             .formStyle(.grouped)
