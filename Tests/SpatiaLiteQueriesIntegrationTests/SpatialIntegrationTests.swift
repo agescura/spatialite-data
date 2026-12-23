@@ -543,6 +543,33 @@ extension SpatialIntegrationTests {
         #expect(nothingClose == 0)
     }
 
+    @Test(arguments: [0, 41.387, 78.22, 89])
+    func leavesOutTheNearestSavedSpotsBeyondTheRadius(latitude: Double) throws {
+        let center = Coordinate(latitude: latitude, longitude: 2.17)
+        try database.write { db in
+            try SavedSpot.insert {
+                for (id, degreesNorth) in [0.0136, 0.0134, 0.02, 0.004].enumerated() {
+                    SavedSpot(
+                        id: id,
+                        name: "\(degreesNorth)° north",
+                        geometry: Geometry(Coordinate(latitude: latitude + degreesNorth, longitude: 2.17))
+                    )
+                }
+            }
+            .execute(db)
+        }
+
+        let nearest = try database.read { db in
+            try SavedSpot
+                .where { $0.geometry.isNearest(4, to: center, within: 1500) }
+                .order { $0.geometry.distance(to: Geometry<Point>(center)) }
+                .select(\.id)
+                .fetchAll(db)
+        }
+
+        #expect(nearest == [3, 1])
+    }
+
     @Test func collectsTheLinesOfManyTracks() throws {
         try database.write { db in
             try Track.insert {

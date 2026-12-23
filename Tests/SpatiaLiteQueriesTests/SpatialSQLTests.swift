@@ -170,7 +170,7 @@ struct SpatialSQLTests {
             """
             SELECT "savedSpots"."id"
             FROM "savedSpots"
-            WHERE (("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0005986933281193416 AND "max_items" = 3)) AND (("savedSpots"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0005986933281193416, 4326))) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
+            WHERE ((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0005986933281193416 AND "max_items" = 3)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))) AND (("savedSpots"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0005986933281193416, 4326))) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
             """
         }
     }

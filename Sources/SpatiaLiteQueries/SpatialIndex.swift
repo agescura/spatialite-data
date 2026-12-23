@@ -66,15 +66,18 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
     public func isNearest(_ limit: Int, to center: Coordinate, within meters: Double) -> SQLQueryExpression<Bool> {
         let degrees = meters / 111_320 / max(cos(center.latitude * .pi / 180), 0.1)
         return SQLQueryExpression(
-            """
-            \(Root.self)."rowid" IN (\
-            SELECT "fid" FROM "KNN2" \
-            WHERE "f_table_name" = \(bind: Root.tableName) \
-            AND "f_geometry_column" = \(bind: name) \
-            AND "ref_geometry" = \(Geometry<Point>(center)) \
-            AND "radius" = \(degrees) \
-            AND "max_items" = \(limit))
-            """
+            SQLQueryExpression<Bool>(
+                """
+                \(Root.self)."rowid" IN (\
+                SELECT "fid" FROM "KNN2" \
+                WHERE "f_table_name" = \(bind: Root.tableName) \
+                AND "f_geometry_column" = \(bind: name) \
+                AND "ref_geometry" = \(Geometry<Point>(center)) \
+                AND "radius" = \(degrees) \
+                AND "max_items" = \(limit))
+                """
+            )
+                && SQLQueryExpression<Bool>("PtDistWithin(\(self), \(Geometry<Point>(center)), \(meters), 1)")
         )
     }
 }
