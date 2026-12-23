@@ -61,7 +61,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0011973866562386831, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0))))
+            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0))))
             """
         }
     }
@@ -154,7 +154,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0011973866562386831, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0))))
+            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0))))
             """
         }
     }
@@ -170,7 +170,7 @@ struct SpatialSQLTests {
             """
             SELECT "savedSpots"."id"
             FROM "savedSpots"
-            WHERE (("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0005986933281193416 AND "max_items" = 3)) AND (("savedSpots"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0005986933281193416, 4326))) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
+            WHERE ((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))) AND (("savedSpots"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326))) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
             """
         }
     }
@@ -188,7 +188,7 @@ struct SpatialSQLTests {
             """
             SELECT "others"."id"
             FROM "tracks" AS "others"
-            WHERE ("others"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0011973866562386831, 4326)))
+            WHERE ("others"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326)))
             """
         }
     }

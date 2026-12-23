@@ -1,0 +1,507 @@
+import DependenciesTestSupport
+import Foundation
+import GRDB
+import SpatiaLiteData
+import SpatiaLiteQueries
+import SQLiteData
+import Testing
+
+@Table private struct Street: Identifiable {
+    let id: Int
+    var geometry: Geometry<LineString>
+}
+
+@Table private struct Zone: Identifiable {
+    let id: Int
+    var geometry: Geometry<Polygon>
+}
+
+// The plain SQL answers what each function promises. It is not a copy of the SQL the library generates.
+@Suite(
+    .dependencies {
+        $0.defaultDatabase = try plainSQLDatabase()
+    }
+)
+struct PlainSQLTests {
+    @Dependency(\.defaultDatabase) var database
+
+    let utm = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.17))
+    let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+    let edge = Geometry<Point>(Coordinate(latitude: 41.385, longitude: 2.18))
+    let square = Geometry<Polygon>(zones[0].map(coordinates))
+
+    let plainSpot = "MakePoint(2.17, 41.387, 4326)"
+    let plainEdge = "MakePoint(2.18, 41.385, 4326)"
+    let plainSquare = "GeomFromText('\(polygon(zones[0]))', 4326)"
+
+    @Test func savesTheSameBytes() throws {
+        try expectSameBytes(
+            Track.order(by: \.id).select { $0.geometry.blob() },
+            tracks.map { "MULTILINESTRING((\($0.joined(separator: "), ("))))" }
+        )
+        try expectSameBytes(Street.order(by: \.id).select { $0.geometry.blob() }, streets.map { "LINESTRING(\($0))" })
+        try expectSameBytes(Zone.order(by: \.id).select { $0.geometry.blob() }, zones.map(polygon))
+        try expectSameBytes(SavedSpot.order(by: \.id).select { $0.geometry.blob() }, spots.map { "POINT(\($0))" })
+    }
+
+    @Test func relatesGeometries() throws {
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                (
+                    $0.geometry.intersects(square),
+                    $0.geometry.touches(square),
+                    $0.geometry.contains(spot),
+                    $0.geometry.contains(edge),
+                    $0.geometry.covers(spot),
+                    $0.geometry.covers(edge)
+                )
+            },
+            """
+            SELECT
+                ST_Intersects(geometry, \(plainSquare)),
+                ST_Touches(geometry, \(plainSquare)),
+                ST_Contains(geometry, \(plainSpot)),
+                ST_Contains(geometry, \(plainEdge)),
+                ST_Covers(geometry, \(plainSpot)),
+                ST_Covers(geometry, \(plainEdge))
+            FROM zones ORDER BY id
+            """
+        )
+        try expectSameRows(
+            Street.order(by: \.id).select { ($0.geometry.within(square), $0.geometry.isCovered(by: square)) },
+            """
+            SELECT ST_Within(geometry, \(plainSquare)), ST_CoveredBy(geometry, \(plainSquare))
+            FROM streets ORDER BY id
+            """
+        )
+    }
+
+    @Test func measuresGeometries() throws {
+        try expectSameRows(
+            Track.order(by: \.id).select {
+                (
+                    $0.geometry.length(),
+                    $0.geometry.length(within: square),
+                    $0.geometry.startPoint().distance(to: spot),
+                    $0.geometry.transform(to: utm).length(),
+                    $0.geometry.transform(to: utm).distance(to: spot.transform(to: utm)),
+                    $0.geometry.transform(to: utm).hausdorffDistance(to: square.transform(to: utm))
+                )
+            },
+            """
+            SELECT
+                ST_Length(geometry, 1),
+                ST_Length(ST_Intersection(geometry, \(plainSquare)), 1),
+                ST_Distance(ST_PointN(ST_GeometryN(geometry, 1), 1), \(plainSpot), 1),
+                ST_Length(ST_Transform(geometry, 32631)),
+                ST_Distance(ST_Transform(geometry, 32631), ST_Transform(\(plainSpot), 32631)),
+                ST_HausdorffDistance(ST_Transform(geometry, 32631), ST_Transform(\(plainSquare), 32631))
+            FROM tracks ORDER BY id
+            """
+        )
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                (
+                    $0.geometry.transform(to: utm).area(),
+                    $0.geometry.transform(to: utm).simplify(tolerance: 50).area(),
+                    $0.geometry.transform(to: utm).buffer(meters: 100).area()
+                )
+            },
+            """
+            SELECT
+                ST_Area(ST_Transform(geometry, 32631)),
+                ST_Area(ST_SimplifyPreserveTopology(ST_Transform(geometry, 32631), 50)),
+                ST_Area(ST_Buffer(ST_Transform(geometry, 32631), 100))
+            FROM zones ORDER BY id
+            """
+        )
+    }
+
+    @Test func reshapesLines() throws {
+        try expectSameRows(
+            Track.order(by: \.id).select {
+                (
+                    $0.geometry.startPoint().wkt(),
+                    $0.geometry.endPoint().wkt(),
+                    $0.geometry.reverse().wkt(),
+                    $0.geometry.dissolvePoints().wkt(),
+                    $0.geometry.intersection(square).wkt(),
+                    $0.geometry.difference(square).wkt(),
+                    $0.geometry.simplify(degrees: 0.002).wkt()
+                )
+            },
+            """
+            WITH ends AS (
+                SELECT
+                    id,
+                    geometry,
+                    ST_GeometryN(geometry, 1) AS firstLine,
+                    ST_GeometryN(geometry, ST_NumGeometries(geometry)) AS lastLine
+                FROM tracks
+            )
+            SELECT
+                ST_AsText(ST_PointN(firstLine, 1)),
+                ST_AsText(ST_PointN(lastLine, ST_NumPoints(lastLine))),
+                ST_AsText(ST_Reverse(geometry)),
+                ST_AsText(ST_DissolvePoints(geometry)),
+                ST_AsText(ST_Intersection(geometry, \(plainSquare))),
+                ST_AsText(ST_Difference(geometry, \(plainSquare))),
+                ST_AsText(ST_SimplifyPreserveTopology(geometry, 0.002))
+            FROM ends ORDER BY id
+            """
+        )
+        try expectSameRows(
+            Street.order(by: \.id).select {
+                (
+                    $0.geometry.startPoint().wkt(),
+                    $0.geometry.endPoint().wkt(),
+                    $0.geometry.transform(to: utm).fraction(closestTo: spot.transform(to: utm)),
+                    $0.geometry.transform(to: utm).closestPoint(to: spot.transform(to: utm)).transformToWGS84().wkt(),
+                    $0.geometry.transform(to: utm).points(every: 100).transformToWGS84().wkt(),
+                    $0.geometry.transform(to: utm).simplify(tolerance: 500).transformToWGS84().wkt()
+                )
+            },
+            """
+            WITH meters AS (
+                SELECT id, geometry, ST_Transform(geometry, 32631) AS line, ST_Transform(\(plainSpot), 32631) AS spot
+                FROM streets
+            )
+            SELECT
+                ST_AsText(ST_PointN(geometry, 1)),
+                ST_AsText(ST_PointN(geometry, ST_NumPoints(geometry))),
+                ST_Line_Locate_Point(line, spot),
+                ST_AsText(ST_Transform(ST_ClosestPoint(line, spot), 4326)),
+                ST_AsText(ST_Transform(CastToXY(ST_Line_Interpolate_Equidistant_Points(line, 100)), 4326)),
+                ST_AsText(ST_Transform(ST_SimplifyPreserveTopology(line, 500), 4326))
+            FROM meters ORDER BY id
+            """
+        )
+    }
+
+    @Test func reshapesAreas() throws {
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                (
+                    $0.geometry.exteriorRing().wkt(),
+                    $0.geometry.pointOnSurface().wkt(),
+                    $0.geometry.intersection(square).wkt(),
+                    $0.geometry.difference(square).wkt(),
+                    $0.geometry.difference(square).ifNull($0.geometry.intersection(square)).wkt(),
+                    $0.geometry.simplify(degrees: 0.001).wkt(),
+                    $0.geometry.buffer(degrees: 0.001).wkt()
+                )
+            },
+            """
+            SELECT
+                ST_AsText(ST_ExteriorRing(geometry)),
+                ST_AsText(ST_PointOnSurface(geometry)),
+                ST_AsText(ST_Intersection(geometry, \(plainSquare))),
+                ST_AsText(ST_Difference(geometry, \(plainSquare))),
+                ST_AsText(ifnull(ST_Difference(geometry, \(plainSquare)), ST_Intersection(geometry, \(plainSquare)))),
+                ST_AsText(ST_SimplifyPreserveTopology(geometry, 0.001)),
+                ST_AsText(ST_Buffer(geometry, 0.001))
+            FROM zones ORDER BY id
+            """
+        )
+    }
+
+    @Test func gathersManyGeometriesIntoOne() throws {
+        try expectSameRows(
+            SavedSpot.select { ($0.geometry.collect().wkt(), $0.geometry.collect().concaveHull(factor: 2).wkt()) },
+            "SELECT ST_AsText(ST_Collect(geometry)), ST_AsText(ConcaveHull(ST_Collect(geometry), 2)) FROM savedSpots"
+        )
+        try expectSameRows(
+            Track.select { ($0.geometry.collect().wkt(), $0.geometry.union().wkt()) },
+            "SELECT ST_AsText(ST_Collect(geometry)), ST_AsText(ST_Union(geometry)) FROM tracks"
+        )
+        try expectSameRows(
+            Zone.select { $0.geometry.union().wkt() },
+            "SELECT ST_AsText(ST_Union(geometry)) FROM zones"
+        )
+    }
+
+    @Test func writesAndReadsText() throws {
+        try expectSameRows(
+            Track.order(by: \.id).select {
+                ($0.geometry.geoJSON(precision: 2), $0.geometry.byteCount(), $0.geometry.compressed().byteCount())
+            },
+            "SELECT AsGeoJSON(geometry, 2), length(geometry), length(CompressGeometry(geometry)) FROM tracks ORDER BY id"
+        )
+
+        let line = #"{"type":"LineString","coordinates":[[2.17,41.387],[2.17,41.39]]}"#
+        let mixed = #"{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[2.17,41.387]},\#(line)]}"#
+        try expectSameBytes(
+            Select<SpatiaLiteBlob<Point, WGS84>, _, _>(Geometry<Point>.make(latitude: 41.387, longitude: 2.17).blob()),
+            ["POINT(2.17 41.387)"]
+        )
+        try expectSameBytes(
+            Select<SpatiaLiteBlob<MultiLineString, WGS84>?, _, _>(Geometry<MultiLineString>.fromGeoJSON(line).blob()),
+            ["MULTILINESTRING((2.17 41.387, 2.17 41.39))"]
+        )
+        try expectSameBytes(
+            Select<SpatiaLiteBlob<GeometryCollection, WGS84>?, _, _>(Geometry<GeometryCollection>.fromGeoJSON(mixed).blob()),
+            ["GEOMETRYCOLLECTION(POINT(2.17 41.387), LINESTRING(2.17 41.387, 2.17 41.39))"]
+        )
+    }
+
+    @Test(arguments: [
+        ("31N", 41.387, 2.17), ("30N", 40.4168, -3.7038), ("56S", -33.8688, 151.2093),
+        ("18N", 40.7128, -74.006), ("17S", -0.1807, -78.4678), ("60N", 0, 180), ("1N", 0, -180),
+    ])
+    func choosesTheUTMZone(name: String, latitude: Double, longitude: Double) throws {
+        let srid = try database.read {
+            try Int.fetchOne($0, sql: "SELECT srid FROM spatial_ref_sys WHERE ref_sys_name = 'WGS 84 / UTM zone \(name)'")
+        }
+        #expect(SRID.utm(around: Coordinate(latitude: latitude, longitude: longitude)).rawValue == srid)
+    }
+
+    @Test func searchesTheSpatialIndex() throws {
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: 41.38, longitude: 2.16),
+            northEast: Coordinate(latitude: 41.39, longitude: 2.18)
+        )
+        try expectSameRows(
+            SavedSpot.where { $0.geometry.spatialIndexIntersects(box) }.order(by: \.id).select(\.id),
+            "SELECT id FROM savedSpots WHERE ST_X(geometry) BETWEEN 2.16 AND 2.18 AND ST_Y(geometry) BETWEEN 41.38 AND 41.39 ORDER BY id"
+        )
+        try expectSameRows(
+            Track.where { $0.geometry.spatialIndexIntersects(.bounds(of: square)) }.order(by: \.id).select(\.id),
+            "SELECT id FROM tracks WHERE MbrIntersects(geometry, \(plainSquare)) ORDER BY id"
+        )
+        try expectSameRows(
+            Track.where { $0.geometry.isInSpatialIndex() }.order(by: \.id).select(\.id),
+            "SELECT id FROM tracks WHERE geometry IS NOT NULL ORDER BY id"
+        )
+    }
+
+    @Test(arguments: [0, 41.387, 78, 89])
+    func findsTheSpotsWithinARadius(latitude: Double) throws {
+        let center = Coordinate(latitude: latitude, longitude: 2.17)
+        try insertSpots(around: center)
+
+        try expectSameRows(
+            SavedSpot.where { $0.geometry.isWithin(meters: 1_500, of: center) }.order(by: \.id).select(\.id),
+            """
+            SELECT id FROM savedSpots
+            WHERE ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1) <= 1500
+            ORDER BY id
+            """
+        )
+    }
+
+    @Test(arguments: [0, 41.387, 78, 89], [3, 1_000])
+    func findsTheNearestSpotsWithinARadius(latitude: Double, limit: Int) throws {
+        let center = Coordinate(latitude: latitude, longitude: 2.17)
+        try insertSpots(around: center)
+
+        try expectSameRows(
+            SavedSpot
+                .where { $0.geometry.isNearest(limit, to: center, within: 1_500) }
+                .order { $0.geometry.distance(to: Geometry<Point>(center)) }
+                .select(\.id),
+            """
+            SELECT id FROM savedSpots
+            WHERE ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1) <= 1500
+            ORDER BY ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1)
+            LIMIT \(limit)
+            """
+        )
+    }
+
+    @Test(arguments: [0, 41.387, 78])
+    func findsTheTracksWithinARadius(latitude: Double) throws {
+        let center = Coordinate(latitude: latitude, longitude: 2.17)
+        try insertTracks(around: center)
+
+        try expectSameRows(
+            Track.where { $0.geometry.isWithin(meters: 1_500, of: center) }.order(by: \.id).select(\.id),
+            """
+            SELECT id FROM tracks
+            WHERE ST_Distance(ST_Transform(geometry, 32631), ST_Transform(MakePoint(2.17, \(latitude), 4326), 32631)) <= 1500
+            ORDER BY id
+            """
+        )
+    }
+}
+
+extension PlainSQLTests {
+    private func expectSameRows<each Value: QueryRepresentable>(
+        _ query: some StructuredQueriesCore.Statement<(repeat each Value)>,
+        _ sql: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws where repeat (each Value).QueryOutput: DatabaseValueConvertible {
+        let typed = try database.read { db in
+            try query.fetchAll(db).map { (row: (repeat (each Value).QueryOutput)) in
+                var values: [DatabaseValue] = []
+                repeat values.append((each row).databaseValue)
+                return values
+            }
+        }
+        try expectSameColumns(typed, sql, sourceLocation: sourceLocation)
+    }
+
+    private func expectSameColumns(_ rows: [[DatabaseValue]], _ sql: String, sourceLocation: SourceLocation) throws {
+        let plainRows = try database.read { try Row.fetchAll($0, sql: sql) }
+        let columns = try #require(plainRows.first, sourceLocation: sourceLocation).columnNames
+        for (index, column) in columns.enumerated() {
+            let typed = rows.map { $0[index] }
+            let plain = plainRows.map { Array($0.databaseValues)[index] }
+            #expect(typed.elementsEqual(plain, by: isClose), "\(column)", sourceLocation: sourceLocation)
+            #expect(plain.contains { !$0.isNull }, "\(column)", sourceLocation: sourceLocation)
+        }
+    }
+
+    private func expectSameBytes<Shape>(
+        _ query: some StructuredQueriesCore.Statement<SpatiaLiteBlob<Shape, WGS84>>,
+        _ texts: [String],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let typed = try database.read { try query.fetchAll($0).map { Data($0.bytes) } }
+        #expect(try typed == plainBytes(texts), sourceLocation: sourceLocation)
+    }
+
+    private func expectSameBytes<Shape>(
+        _ query: some StructuredQueriesCore.Statement<SpatiaLiteBlob<Shape, WGS84>?>,
+        _ texts: [String],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let typed = try database.read { try query.fetchAll($0).map { $0.map { Data($0.bytes) } } }
+        #expect(try typed == plainBytes(texts), sourceLocation: sourceLocation)
+    }
+
+    private func plainBytes(_ texts: [String]) throws -> [Data?] {
+        try database.read { db in
+            try texts.map { try Data.fetchOne(db, sql: "SELECT GeomFromText('\($0)', 4326)") }
+        }
+    }
+
+    private func insertSpots(around center: Coordinate) throws {
+        let nearAndFar = stride(from: 10.0, through: 2_500, by: 10)
+        let onBothSidesOfTheRadius = stride(from: 1_480.0, through: 1_520, by: 0.1)
+        try database.write { db in
+            try SavedSpot.insert {
+                for (index, coordinate) in spiral(Array(nearAndFar) + onBothSidesOfTheRadius, around: center).enumerated() {
+                    SavedSpot(id: 100 + index, geometry: Geometry(coordinate))
+                }
+            }
+            .execute(db)
+        }
+    }
+
+    private func insertTracks(around center: Coordinate) throws {
+        let ends = spiral(Array(stride(from: 10.0, through: 2_500, by: 10)), around: center)
+        try database.write { db in
+            try Track.insert {
+                for (index, (start, end)) in zip(ends, ends.dropFirst(3)).enumerated() {
+                    Track(id: 100 + index, geometry: Geometry([[start, end]]))
+                }
+            }
+            .execute(db)
+        }
+    }
+
+    private func spiral(_ distances: [Double], around center: Coordinate) -> [Coordinate] {
+        distances.enumerated().map { index, meters in
+            let angle = Double(index) * 2.4
+            return Coordinate(
+                latitude: center.latitude + meters / 111_320 * sin(angle),
+                longitude: center.longitude + meters / 111_320 * cos(angle) / cos(center.latitude * .pi / 180)
+            )
+        }
+    }
+}
+
+private func isClose(_ lhs: DatabaseValue, _ rhs: DatabaseValue) -> Bool {
+    if case .double(let lhs) = lhs.storage, case .double(let rhs) = rhs.storage {
+        return abs(lhs - rhs) < 1e-6
+    }
+    return lhs == rhs
+}
+
+private func coordinates(_ text: String) -> [Coordinate] {
+    text.split(separator: ", ").map { pair in
+        let numbers = pair.split(separator: " ").compactMap { Double($0) }
+        return Coordinate(latitude: numbers[1], longitude: numbers[0])
+    }
+}
+
+private func polygon(_ rings: [String]) -> String {
+    "POLYGON((\(rings.joined(separator: "), ("))))"
+}
+
+private let tracks = [
+    ["2.165 41.387, 2.165 41.39, 2.165 41.393"],
+    ["2.17 41.387, 2.17 41.38"],
+    ["2.16 41.385, 2.175 41.386", "2.18 41.395, 2.19 41.4, 2.195 41.401"],
+    ["2.25 41.45, 2.26 41.46"],
+]
+
+private let streets = [
+    "2.16 41.387, 2.175 41.3871, 2.18 41.392",
+    "2.162 41.38, 2.178 41.38",
+    "2.2 41.4, 2.21 41.405",
+]
+
+private let zones = [
+    ["2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.39, 2.16 41.38"],
+    ["2.18 41.38, 2.2 41.38, 2.2 41.39, 2.18 41.39, 2.18 41.38"],
+    ["2.165 41.384, 2.176 41.384, 2.17 41.392, 2.165 41.384"],
+    [
+        "2.25 41.45, 2.26 41.4501, 2.27 41.45, 2.27 41.46, 2.25 41.46, 2.25 41.45",
+        "2.255 41.453, 2.255 41.457, 2.265 41.457, 2.265 41.453, 2.255 41.453",
+    ],
+]
+
+private let spots = [
+    "2.17 41.387", "2.1716 41.3817", "2.1762 41.384", "2.1753 41.3875",
+    "2.165 41.3917", "2.1744 41.4036", "2.1744 41.4114", "2.187 41.4036",
+]
+
+private func plainSQLDatabase() throws -> any DatabaseWriter {
+    var configuration = Configuration()
+    configuration.installSpatiaLite()
+    let database = try DatabaseQueue(configuration: configuration)
+    try database.writeWithoutTransaction { db in
+        try db.execute(sql: "SELECT InitSpatialMetaData(1)")
+    }
+    try database.write { db in
+        for table in ["tracks", "savedSpots", "streets", "zones"] {
+            try db.execute(sql: "CREATE TABLE \(table) (id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL DEFAULT '')")
+        }
+        for created in [
+            try Track.addGeometryColumn(\.geometry).fetchOne(db),
+            try Track.createSpatialIndex(\.geometry).fetchOne(db),
+            try SavedSpot.addGeometryColumn(\.geometry).fetchOne(db),
+            try SavedSpot.createSpatialIndex(\.geometry).fetchOne(db),
+            try Street.addGeometryColumn(\.geometry).fetchOne(db),
+            try Zone.addGeometryColumn(\.geometry).fetchOne(db),
+        ] {
+            try #require(created == true)
+        }
+        try Track.insert {
+            for (index, lines) in tracks.enumerated() {
+                Track(id: index + 1, geometry: Geometry(lines.map(coordinates)))
+            }
+        }
+        .execute(db)
+        try Street.insert {
+            for (index, line) in streets.enumerated() {
+                Street(id: index + 1, geometry: Geometry(coordinates(line)))
+            }
+        }
+        .execute(db)
+        try Zone.insert {
+            for (index, rings) in zones.enumerated() {
+                Zone(id: index + 1, geometry: Geometry(rings.map(coordinates)))
+            }
+        }
+        .execute(db)
+        try SavedSpot.insert {
+            for (index, spot) in spots.enumerated() {
+                SavedSpot(id: index + 1, geometry: Geometry(coordinates(spot)[0]))
+            }
+        }
+        .execute(db)
+    }
+    return database
+}

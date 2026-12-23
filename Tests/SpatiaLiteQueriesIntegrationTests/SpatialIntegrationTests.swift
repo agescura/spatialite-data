@@ -543,6 +543,56 @@ extension SpatialIntegrationTests {
         #expect(nothingClose == 0)
     }
 
+    @Test(arguments: [0, 41.387, 78.22, 89])
+    func leavesOutTheNearestSavedSpotsBeyondTheRadius(latitude: Double) throws {
+        let center = Coordinate(latitude: latitude, longitude: 2.17)
+        try database.write { db in
+            try SavedSpot.insert {
+                for (id, degreesNorth) in [0.0136, 0.0134, 0.02, 0.004].enumerated() {
+                    SavedSpot(
+                        id: id,
+                        name: "\(degreesNorth)° north",
+                        geometry: Geometry(Coordinate(latitude: latitude + degreesNorth, longitude: 2.17))
+                    )
+                }
+            }
+            .execute(db)
+        }
+
+        let nearest = try database.read { db in
+            try SavedSpot
+                .where { $0.geometry.isNearest(4, to: center, within: 1500) }
+                .order { $0.geometry.distance(to: Geometry<Point>(center)) }
+                .select(\.id)
+                .fetchAll(db)
+        }
+
+        #expect(nearest == [3, 1])
+    }
+
+    @Test(arguments: [
+        (1500, Coordinate(latitude: 0, longitude: 2.17), Coordinate(latitude: 0.01355, longitude: 2.17)),
+        (1500, Coordinate(latitude: 85, longitude: 2.17), Coordinate(latitude: 85, longitude: 2.32)),
+        (1500, Coordinate(latitude: 89, longitude: 2.17), Coordinate(latitude: 89, longitude: 2.9)),
+        (1500, Coordinate(latitude: 89.99, longitude: 170), Coordinate(latitude: 89.995, longitude: -100)),
+        (500_000, Coordinate(latitude: 75, longitude: 2.17), Coordinate(latitude: 75.67, longitude: 19.62)),
+    ])
+    func findsTheSavedSpotsJustInsideTheRadius(meters: Double, center: Coordinate, spot: Coordinate) throws {
+        try database.write { db in
+            try SavedSpot.insert { SavedSpot(id: 1, geometry: Geometry(spot)) }.execute(db)
+        }
+
+        let (within, nearest) = try database.read { db in
+            try (
+                SavedSpot.where { $0.geometry.isWithin(meters: meters, of: center) }.fetchCount(db),
+                SavedSpot.where { $0.geometry.isNearest(1, to: center, within: meters) }.fetchCount(db)
+            )
+        }
+
+        #expect(within == 1)
+        #expect(nearest == 1)
+    }
+
     @Test func collectsTheLinesOfManyTracks() throws {
         try database.write { db in
             try Track.insert {

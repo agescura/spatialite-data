@@ -5,7 +5,7 @@ public struct SearchFrame: Sendable {
     let queryFragment: QueryFragment
 
     public static func circle(center: Coordinate, meters: Double) -> Self {
-        let degrees = meters / 111_320 / max(cos(center.latitude * .pi / 180), 0.1)
+        let degrees = degreesCovering(meters: meters, around: center)
         return Self(queryFragment: "BuildCircleMbr(\(center.longitude), \(center.latitude), \(degrees), \(raw: SRID.wgs84.rawValue))")
     }
 
@@ -64,17 +64,28 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
     }
 
     public func isNearest(_ limit: Int, to center: Coordinate, within meters: Double) -> SQLQueryExpression<Bool> {
-        let degrees = meters / 111_320 / max(cos(center.latitude * .pi / 180), 0.1)
+        let degrees = degreesCovering(meters: meters, around: center)
         return SQLQueryExpression(
-            """
-            \(Root.self)."rowid" IN (\
-            SELECT "fid" FROM "KNN2" \
-            WHERE "f_table_name" = \(bind: Root.tableName) \
-            AND "f_geometry_column" = \(bind: name) \
-            AND "ref_geometry" = \(Geometry<Point>(center)) \
-            AND "radius" = \(degrees) \
-            AND "max_items" = \(limit))
-            """
+            SQLQueryExpression<Bool>(
+                """
+                \(Root.self)."rowid" IN (\
+                SELECT "fid" FROM "KNN2" \
+                WHERE "f_table_name" = \(bind: Root.tableName) \
+                AND "f_geometry_column" = \(bind: name) \
+                AND "ref_geometry" = \(Geometry<Point>(center)) \
+                AND "radius" = \(degrees) \
+                AND "max_items" = \(limit))
+                """
+            )
+                && SQLQueryExpression<Bool>("PtDistWithin(\(self), \(Geometry<Point>(center)), \(meters), 1)")
         )
     }
+}
+
+private func degreesCovering(meters: Double, around center: Coordinate) -> Double {
+    // The smallest radius of curvature of WGS 84, so the frame is never smaller than the circle.
+    let angle = meters / 6_335_439
+    let latitude = abs(center.latitude) * .pi / 180
+    guard latitude + angle < .pi / 2 else { return 360 }
+    return asin(sin(angle) / cos(latitude)) * 180 / .pi
 }
