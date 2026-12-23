@@ -16,21 +16,10 @@ import Testing
     var geometry: Geometry<LineString>
 }
 
-@Table struct Zone {
-    let id: Int
-    var geometry: Geometry<Polygon>
-}
-
 @Table struct Sample {
     let id: Int
     var latitude: Double
     var longitude: Double
-}
-
-@Table("savedSpots") struct SavedSpot: Identifiable, Equatable {
-    let id: Int
-    var name = ""
-    var geometry: Geometry<Point>
 }
 
 @Table struct Parcel {
