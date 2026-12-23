@@ -195,6 +195,11 @@ extension DependencyValues {
             try Corner.createTable(db)
             try Street.createTable(db)
         }
+        #if os(iOS)
+            migrator.registerMigration("Create tracks") { db in
+                try Track.createTable(db)
+            }
+        #endif
         try migrator.migrate(database)
 
         defaultDatabase = database

@@ -27,6 +27,7 @@
 		000000000000000000000120 /* CaseStudies.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaseStudies.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000220 /* CaseStudiesWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaseStudiesWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000320 /* CaseStudiesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CaseStudiesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000021 /* Info-BackgroundLocation.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-BackgroundLocation.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -48,6 +49,11 @@
 		000000000000000000000013 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		000000000000000000000014 /* iOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iOS;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -81,7 +87,9 @@
 				000000000000000000000010 /* CaseStudies */,
 				000000000000000000000012 /* CaseStudiesWatch */,
 				000000000000000000000013 /* Shared */,
+				000000000000000000000014 /* iOS */,
 				000000000000000000000011 /* CaseStudiesTests */,
+				000000000000000000000021 /* Info-BackgroundLocation.plist */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -112,6 +120,7 @@
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* CaseStudies */,
 				000000000000000000000013 /* Shared */,
+				000000000000000000000014 /* iOS */,
 			);
 			name = CaseStudies;
 			packageProductDependencies = (
@@ -401,6 +410,9 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = "Info-BackgroundLocation.plist";
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Info-BackgroundLocation.plist";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "The case studies measure and search around your position.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -439,6 +451,9 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = "Info-BackgroundLocation.plist";
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Info-BackgroundLocation.plist";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "The case studies measure and search around your position.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

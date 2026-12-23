@@ -64,6 +64,13 @@ struct RootView: View {
                         RoutingView()
                     }
                 }
+                #if os(iOS)
+                    Section("iOS") {
+                        NavigationLink("Record a track") {
+                            RecordTrackView()
+                        }
+                    }
+                #endif
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
