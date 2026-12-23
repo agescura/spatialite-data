@@ -409,6 +409,24 @@ default, Swift 6 rejects the conformance in an extension, unless the extension i
 An empty geometry, or a line with only one point, cannot be saved or used in a query: the database throws a
 `QueryBindingError` whose `underlyingError` is a `GeometryEncodingError`.
 
+A polygon whose edges cross, like a bow tie, can be saved, but it is not valid: its `area()` can be 0, and its
+`intersection(_:)` and `difference(_:)` with another area are `nil`. Check the geometries that come from outside, and
+repair them:
+
+```swift
+let reasons = try Parcel
+    .where { !$0.geometry.isValid() }
+    .select { $0.geometry.invalidReason() } // "Self-intersection[430600 4581900]"
+    .fetchAll(db)
+let repaired = try Parcel
+    .select { $0.geometry.makeValid().asGeometry() }
+    .fetchAll(db)
+```
+
+`makeValid()` works on lines and areas, and is `nil` if nothing is left, for example if all the points of an area are on
+one line. A `GeometryCollection`, which is what `fromGeoJSON(_:)` gives for polygons, can be checked but not repaired as a
+whole: SpatiaLite would lose some of its areas. Repair each `Polygon` on its own.
+
 `distance(to:)` returns meters on the WGS 84 ellipsoid, and `closestPoint(to:)` returns the point of a line or
 an area that is closest to another point:
 
