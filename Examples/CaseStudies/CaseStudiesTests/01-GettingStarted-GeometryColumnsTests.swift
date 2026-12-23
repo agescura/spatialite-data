@@ -1,4 +1,3 @@
-import Dependencies
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -8,7 +7,7 @@ import Testing
 struct GeometryColumnsTests {
     @Test(arguments: Landmark.allCases)
     func readsWhatItSaves(landmark: Landmark) throws {
-        try withDatabase { database in
+        try withDatabaseWriter { database in
             try database.write { db in
                 try SavedPlace.save(landmark).execute(db)
             }
@@ -25,10 +24,7 @@ struct GeometryColumnsTests {
 
     @Test(.timeLimit(.minutes(1)))
     func fetchAllUpdatesItself() async throws {
-        try await withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
+        try await withDatabaseWriter { database in
             @FetchAll(SavedPlace.order { $0.id.desc() }) var places
             try await $places.load()
             #expect(places.isEmpty)
@@ -53,7 +49,7 @@ struct GeometryColumnsTests {
     }
 
     @Test func searchesWithTheSpatialIndex() throws {
-        try withDatabase { database in
+        try withDatabaseWriter { database in
             try database.write { db in
                 for landmark in Landmark.allCases {
                     try SavedPlace.save(landmark).execute(db)
@@ -88,14 +84,5 @@ struct GeometryColumnsTests {
                 (NULL, 'Park Güell', MakePoint(2.1527, 41.4145, 4326))
                 """
         )
-    }
-
-    private func withDatabase(_ operation: (any DatabaseWriter) throws -> Void) throws {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            try operation(database)
-        }
     }
 }

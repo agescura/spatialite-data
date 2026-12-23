@@ -433,6 +433,33 @@ Searches have two limits:
 
 ---
 
+## Case Studies
+
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 31 small examples, one idea each. 15 of them run on
+every platform:
+
+* **Getting started**: set up the database, store geometries
+* **Measuring**: distances, lengths, areas and coordinate systems
+* **Searching**: places inside a radius, the nearest ones, the ones that a map shows
+* **Relationships**: contain, cover, touch, intersect
+* **Processing**: buffer and union, clipping, simplifying
+* **Formats**: GeoJSON, elevation
+* **Raw SQL**: a heat map, a route in a network of streets
+
+The others use what each platform does best:
+
+| Platform | Cases                                                                   |
+| -------- | ----------------------------------------------------------------------- |
+| iOS      | Record a track, a compass, follow a route, geofences                    |
+| watchOS  | Around me, a compass on the wrist, record a hike with elevation         |
+| macOS    | Import GeoJSON files, an SQL console, coordinate reference systems      |
+| tvOS     | A read-only database inside the app, a city dashboard, a guided tour    |
+| visionOS | Districts in 3D, a track in relief, search with an approximate location |
+
+Open `Examples/CaseStudies/CaseStudies.xcodeproj` to run them.
+
+---
+
 ## Package Architecture
 
 The package separates the public Swift API from the underlying native spatial implementation:

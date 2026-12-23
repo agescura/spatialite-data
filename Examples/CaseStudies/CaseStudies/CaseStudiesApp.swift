@@ -13,5 +13,9 @@ struct CaseStudiesApp: App {
         WindowGroup {
             RootView()
         }
+        #if os(visionOS)
+            Districts3DScene()
+            TrackReliefScene()
+        #endif
     }
 }

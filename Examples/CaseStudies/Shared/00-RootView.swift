@@ -37,6 +37,101 @@ struct RootView: View {
                         PredicatesView()
                     }
                 }
+                Section("Processing") {
+                    NavigationLink("The area you have walked") {
+                        BufferAndUnionView()
+                    }
+                    NavigationLink("Clip a route with a district") {
+                        ClippingView()
+                    }
+                    NavigationLink("Simplify and compress") {
+                        SimplifyView()
+                    }
+                }
+                Section("Formats") {
+                    NavigationLink("Read and write GeoJSON") {
+                        GeoJSONView()
+                    }
+                    NavigationLink("Elevation profile") {
+                        ElevationView()
+                    }
+                }
+                Section("Raw SQL") {
+                    NavigationLink("Heat map") {
+                        HexagonGridView()
+                    }
+                    NavigationLink("Find a route") {
+                        RoutingView()
+                    }
+                }
+                #if os(iOS)
+                    Section("iOS") {
+                        NavigationLink("Record a track") {
+                            RecordTrackView()
+                        }
+                        NavigationLink("Compass to the nearest place") {
+                            CompassView()
+                        }
+                        NavigationLink("Follow a route") {
+                            FollowRouteView()
+                        }
+                        NavigationLink("Geofences without the limit of 20") {
+                            GeofencesView()
+                        }
+                    }
+                #endif
+                #if os(watchOS)
+                    Section("watchOS") {
+                        NavigationLink("Around me") {
+                            AroundMeView()
+                        }
+                        NavigationLink("Compass to the next place") {
+                            WristCompassView()
+                        }
+                        NavigationLink("Record a hike") {
+                            RecordHikeView()
+                        }
+                    }
+                #endif
+                #if os(macOS)
+                    Section("macOS") {
+                        NavigationLink("Import GeoJSON files") {
+                            ImportGeoJSONView()
+                        }
+                        NavigationLink("SQL console") {
+                            SQLConsoleView()
+                        }
+                        NavigationLink("Coordinate reference systems") {
+                            ReferenceSystemsView()
+                        }
+                    }
+                #endif
+                #if os(tvOS)
+                    Section("tvOS") {
+                        NavigationLink("A database inside the app") {
+                            BundledDatabaseView()
+                        }
+                        NavigationLink("City dashboard") {
+                            DashboardView()
+                        }
+                        NavigationLink("Guided tour") {
+                            GuidedTourView()
+                        }
+                    }
+                #endif
+                #if os(visionOS)
+                    Section("visionOS") {
+                        NavigationLink("Districts in 3D") {
+                            Districts3DView()
+                        }
+                        NavigationLink("A track in relief") {
+                            TrackReliefView()
+                        }
+                        NavigationLink("Approximate location") {
+                            ApproximateLocationView()
+                        }
+                    }
+                #endif
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")

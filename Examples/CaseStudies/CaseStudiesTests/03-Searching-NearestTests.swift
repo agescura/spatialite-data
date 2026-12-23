@@ -1,4 +1,3 @@
-import Dependencies
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -51,13 +50,8 @@ struct NearestTests {
     }
 
     private func nearest(_ limit: Int, to center: Coordinate) throws -> [NearestPlace] {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            return try database.read { db in
-                try Place.nearest(limit, to: center).fetchAll(db)
-            }
+        try withDatabase { db in
+            try Place.nearest(limit, to: center).fetchAll(db)
         }
     }
 }

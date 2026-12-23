@@ -1,0 +1,112 @@
+#if os(iOS)
+    import Dependencies
+    import SpatiaLiteQueries
+    import SQLiteData
+    import Testing
+
+    @testable import CaseStudies
+
+    // The route 1 goes to the east along the parallel 41.375 for 2,133 m, from 2.1490 to 2.1745.
+    struct FollowRouteTests {
+        private let quarter = Coordinate(latitude: 41.3750, longitude: 2.155375)
+
+        @Test func aPositionOnTheRoute() throws {
+            let progress = try progress(of: quarter)
+            #expect(!progress.isOffRoute)
+            #expect(progress.distance < 1)
+            #expect(abs((progress.fraction ?? 0) - 0.25) < 0.001)
+            #expect(abs(progress.length - 2_133.2) < 0.1)
+            #expect(abs(progress.remaining - 1_600) < 3)
+            #expect(progress.start.coordinates == Coordinate(latitude: 41.3750, longitude: 2.1490))
+            #expect(progress.end.coordinates == Coordinate(latitude: 41.3750, longitude: 2.1745))
+        }
+
+        @Test func aPositionOffTheRoute() throws {
+            // 0.0009 degrees to the north are 100 m.
+            let progress = try progress(of: Coordinate(latitude: 41.3759, longitude: 2.155375))
+            #expect(progress.isOffRoute)
+            #expect(abs(progress.distance - 100) < 1)
+            #expect(abs((progress.fraction ?? 0) - 0.25) < 0.001)
+            let closest = try #require(progress.closest).coordinates
+            #expect(abs(closest.latitude - 41.3750) < 0.000_01)
+            #expect(abs(closest.longitude - 2.155375) < 0.000_01)
+        }
+
+        @Test func theRouteBackwards() throws {
+            let progress = try progress(of: quarter, isReversed: true)
+            #expect(abs((progress.fraction ?? 0) - 0.75) < 0.001)
+            #expect(progress.start.coordinates == Coordinate(latitude: 41.3750, longitude: 2.1745))
+            #expect(progress.end.coordinates == Coordinate(latitude: 41.3750, longitude: 2.1490))
+        }
+
+        @Test func pastTheEndTheRouteIsDone() throws {
+            let progress = try progress(of: Coordinate(latitude: 41.3750, longitude: 2.1760))
+            #expect(progress.fraction == 1)
+            #expect(progress.remaining == 0)
+            #expect(progress.isOffRoute)
+        }
+
+        @Test(arguments: [1, 2, 3])
+        func theSimulatedWalkLeavesTheRouteAndComesBack(id: Route.ID) throws {
+            try withDatabase { db in
+                let path = try #require(try Route.find(id).select(\.path).fetchOne(db))
+                let isOffRoute = try path.coordinates.divided(into: 20).withDetour.map { position in
+                    try Route.progress(of: position, along: id, isReversed: false)
+                        .fetchOne(db)?.isOffRoute ?? true
+                }
+                #expect(isOffRoute.first == false)
+                #expect(isOffRoute[isOffRoute.count / 2])
+                #expect(isOffRoute.last == false)
+            }
+        }
+
+        @Test func followsThePositions() async throws {
+            try await withDatabaseWriter { _ in
+                await withDependencies {
+                    $0[LocationClient.self] = LocationClient { _ in
+                        AsyncThrowingStream { continuation in
+                            continuation.yield(Position(coordinate: quarter))
+                            continuation.finish()
+                        }
+                    }
+                } operation: {
+                    let model = FollowRouteModel()
+                    model.followed.routeID = 1
+                    await model.task()
+                    #expect(model.position == quarter)
+                    #expect(abs((model.progress?.fraction ?? 0) - 0.25) < 0.001)
+                }
+            }
+        }
+
+        @Test func generatesTheSQLInTheComment() {
+            let point = "MakePoint(2.155375, 41.375, 4326)"
+            let cosine = "cos(radians(ST_Y(\(point))))"
+            let scale = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+            let closest = """
+                CASE ST_Intersects("routes"."path", \(point)) WHEN 1 THEN \(point) \
+                WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(ScaleCoords("routes"."path", \(scale), 1), \
+                ScaleCoords(\(point), \(scale), 1)), 1 / \(scale), 1), \(point)) END
+                """
+            #expect(
+                Route.progress(of: quarter, along: 1, isReversed: false).query.debugDescription == """
+                    SELECT "routes"."path" AS "path", ST_StartPoint("routes"."path") AS "start", \
+                    ST_EndPoint("routes"."path") AS "end", \(closest) AS "closest", \
+                    ST_Distance(\(closest), \(point), 1) AS "distance", \
+                    Line_Locate_Point(ST_Transform("routes"."path", 32631), \
+                    ST_Transform(\(point), 32631)) AS "fraction", \
+                    ST_Length("routes"."path", 1) AS "length"
+                    FROM "routes"
+                    WHERE (("routes"."id") IN ((1)))
+                    """
+            )
+        }
+
+        private func progress(of position: Coordinate, isReversed: Bool = false) throws -> RouteProgress {
+            let progress = try withDatabase { db in
+                try Route.progress(of: position, along: 1, isReversed: isReversed).fetchOne(db)
+            }
+            return try #require(progress)
+        }
+    }
+#endif

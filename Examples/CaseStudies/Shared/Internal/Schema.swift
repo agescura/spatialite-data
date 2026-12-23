@@ -182,6 +182,37 @@ extension DependencyValues {
         migrator.registerMigration("Create projected districts") { db in
             try ProjectedDistrict.createTable(db)
         }
+        migrator.registerMigration("Create recordings") { db in
+            try Recording.createTable(db)
+        }
+        migrator.registerMigration("Create hikes") { db in
+            try Hike.createTable(db)
+        }
+        migrator.registerMigration("Create photos") { db in
+            try Photo.createTable(db)
+        }
+        migrator.registerMigration("Create streets") { db in
+            try Corner.createTable(db)
+            try Street.createTable(db)
+        }
+        #if os(iOS)
+            migrator.registerMigration("Create tracks") { db in
+                try Track.createTable(db)
+            }
+            migrator.registerMigration("Create bus stops") { db in
+                try BusStop.createTable(db)
+            }
+        #endif
+        #if os(watchOS)
+            migrator.registerMigration("Create recorded hikes") { db in
+                try RecordedHike.createTable(db)
+            }
+        #endif
+        #if os(macOS)
+            migrator.registerMigration("Create imported shapes") { db in
+                try ImportedShape.createTable(db)
+            }
+        #endif
         try migrator.migrate(database)
 
         defaultDatabase = database

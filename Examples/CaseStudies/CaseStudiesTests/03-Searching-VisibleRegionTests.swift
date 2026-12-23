@@ -1,4 +1,3 @@
-import Dependencies
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -61,13 +60,8 @@ struct VisibleRegionTests {
     }
 
     private func inside(_ frame: SearchFrame) throws -> Set<Int> {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            return try database.read { db in
-                Set(try Place.inside(frame).fetchAll(db).map(\.id))
-            }
+        try withDatabase { db in
+            Set(try Place.inside(frame).fetchAll(db).map(\.id))
         }
     }
 }
