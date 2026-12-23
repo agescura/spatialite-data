@@ -74,6 +74,11 @@
 			path = macOS;
 			sourceTree = "<group>";
 		};
+		000000000000000000000017 /* tvOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = tvOS;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -113,6 +118,7 @@
 				000000000000000000000014 /* iOS */,
 				000000000000000000000015 /* watchOS */,
 				000000000000000000000016 /* macOS */,
+				000000000000000000000017 /* tvOS */,
 				000000000000000000000011 /* CaseStudiesTests */,
 				000000000000000000000021 /* Info-BackgroundLocation.plist */,
 				000000000000000000000020 /* Products */,
@@ -148,6 +154,7 @@
 				000000000000000000000013 /* Shared */,
 				000000000000000000000014 /* iOS */,
 				000000000000000000000016 /* macOS */,
+				000000000000000000000017 /* tvOS */,
 			);
 			name = CaseStudies;
 			packageProductDependencies = (

@@ -106,6 +106,13 @@ struct RootView: View {
                         }
                     }
                 #endif
+                #if os(tvOS)
+                    Section("tvOS") {
+                        NavigationLink("A database inside the app") {
+                            BundledDatabaseView()
+                        }
+                    }
+                #endif
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
