@@ -32,6 +32,11 @@ struct RootView: View {
                         VisibleRegionView()
                     }
                 }
+                Section("Relationships") {
+                    NavigationLink("Contain, cover, touch, intersect") {
+                        PredicatesView()
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
