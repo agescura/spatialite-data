@@ -119,6 +119,13 @@ struct RootView: View {
                         }
                     }
                 #endif
+                #if os(visionOS)
+                    Section("visionOS") {
+                        NavigationLink("Districts in 3D") {
+                            Districts3DView()
+                        }
+                    }
+                #endif
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
