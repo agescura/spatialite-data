@@ -37,6 +37,11 @@ struct RootView: View {
                         PredicatesView()
                     }
                 }
+                Section("Processing") {
+                    NavigationLink("The area you have walked") {
+                        BufferAndUnionView()
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")

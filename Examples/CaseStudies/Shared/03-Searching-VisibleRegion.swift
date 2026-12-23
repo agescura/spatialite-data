@@ -65,16 +65,6 @@ struct VisibleRegionView: View {
         #endif
     }
 
-    private var mapHeight: CGFloat {
-        #if os(tvOS)
-            400
-        #elseif os(watchOS)
-            120
-        #else
-            300
-        #endif
-    }
-
     private var query: SelectOf<Place> {
         Place.inside(.region(region))
     }
@@ -94,7 +84,7 @@ struct VisibleRegionView: View {
                     }
                 }
                 .onMapCameraChange { region = $0.region }
-                .frame(height: mapHeight)
+                .frame(height: .mapHeight)
                 .listRowInsets(EdgeInsets())
                 ForEach(Center.allCases, id: \.self) { center in
                     Button(center.rawValue) {
@@ -118,12 +108,6 @@ struct VisibleRegionView: View {
         await withErrorReporting {
             _ = try await $places.load(query, animation: .default)
         }
-    }
-}
-
-extension CLLocationCoordinate2D {
-    fileprivate init(_ coordinate: Coordinate) {
-        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
 }
 
