@@ -56,6 +56,11 @@ struct RootView: View {
                         ElevationView()
                     }
                 }
+                Section("Raw SQL") {
+                    NavigationLink("Heat map") {
+                        HexagonGridView()
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
