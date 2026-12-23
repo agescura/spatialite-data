@@ -15,6 +15,9 @@ private let readMe = """
 
     To accomplish this, the column stores a `LineStringZ`, with an `ElevatedCoordinate` for each \
     position. The elevation comes from `CMAltimeter`, or from the location if there is no altimeter. \
+    The two can differ by many meters. If the altimeter starts after the first positions, those \
+    points move up or down to meet it, so the change does not count as a climb.
+
     The hike is simplified as it is saved, with a tolerance of 5 meters. That looks at the map and \
     not at the elevation, so a hill in the middle of a straight road disappears. This is why the \
     climb is added up before, and saved in its own column.
@@ -143,9 +146,21 @@ final class RecordHikeModel {
     }
 
     private func followElevation() async {
-        for await elevation in altimeter.elevations() {
+        // A hike that has stopped is already saved, and its points do not move any more.
+        for await elevation in altimeter.elevations() where isRecording {
+            if self.elevation == nil {
+                movePoints(to: elevation)
+            }
             self.elevation = elevation
         }
+    }
+
+    /// The points before the first reading of the altimeter have the elevation of the location. When
+    /// they all move the same distance, they climb the same, and the change of source adds nothing.
+    private func movePoints(to elevation: Double) {
+        guard let last = points.last else { return }
+        let distance = elevation - last.elevation
+        points = points.map { ElevatedCoordinate($0.coordinate, elevation: $0.elevation + distance) }
     }
 
     private func followPosition(with location: LocationClient) async {

@@ -1,5 +1,6 @@
 #if os(watchOS)
     import Dependencies
+    import Observation
     import SpatiaLiteQueries
     import SQLiteData
     import Testing
@@ -56,6 +57,54 @@
             }
         }
 
+        @Test func aLateAltimeterAddsNoClimb() async throws {
+            try await withModel(
+                positions: positions,
+                elevations: [500],
+                positionsBeforeElevations: 1
+            ) { model, database in
+                await record(with: model)
+                #expect(model.points.map(\.elevation) == [500, 500, 500, 500])
+                let hikes = try await hikes(in: database)
+                #expect(hikes.map(\.ascent) == [0])
+            }
+        }
+
+        @Test func aLateAltimeterKeepsTheClimbBeforeIt() async throws {
+            try await withModel(
+                positions: positions,
+                elevations: [500],
+                positionsBeforeElevations: 2
+            ) { model, database in
+                await record(with: model)
+                #expect(model.points.map(\.elevation) == [450, 500, 500, 500])
+                let hikes = try await hikes(in: database)
+                #expect(hikes.map(\.ascent) == [50])
+            }
+        }
+
+        // An altimeter without permission gives no elevations and does not finish. This one gives them
+        // when the recording is cancelled, and by then they cannot move a hike that is already saved.
+        @Test func doesNotWaitForTheAltimeter() async throws {
+            try await withModel(
+                positions: positions,
+                elevations: [500],
+                positionsBeforeElevations: .max
+            ) { model, database in
+                model.recordButtonTapped()
+                let recording = Task { await model.recordingChanged() }
+                for await isRecording in Observations({ model.isRecording }) where !isRecording {
+                    break
+                }
+                // The view does the same when the recording stops.
+                recording.cancel()
+                await recording.value
+                #expect(model.points.map(\.elevation) == [100, 150, 120, 130])
+                let hikes = try await hikes(in: database)
+                #expect(hikes.map(\.ascent) == [60])
+            }
+        }
+
         @Test func onePositionIsNotAHike() async throws {
             try await withModel(positions: Array(positions.prefix(1))) { model, database in
                 await record(with: model)
@@ -106,28 +155,45 @@
             }
         }
 
+        /// The elevations arrive all together, when the model has used `positionsBeforeElevations`
+        /// positions, or when the recording is cancelled. The other positions arrive when it has used
+        /// the elevations. A model that asks for the next value has already used the previous one.
         private func withModel(
             positions: [Position],
             elevations: [Double] = [],
+            positionsBeforeElevations: Int = 0,
             error: (any Error)? = nil,
             _ operation: (RecordHikeModel, any DatabaseWriter) async throws -> Void
         ) async throws {
+            let (elevationsCanStart, startElevations) = AsyncStream.makeStream(of: Never.self)
+            let (elevationsAreUsed, finishElevations) = AsyncStream.makeStream(of: Never.self)
             try await withDatabaseWriter { database in
                 try await withDependencies {
                     $0[AltimeterClient.self] = AltimeterClient {
-                        AsyncStream { continuation in
-                            for elevation in elevations {
-                                continuation.yield(elevation)
-                            }
-                            continuation.finish()
+                        let iterator = LockIsolated(elevations.makeIterator())
+                        return AsyncStream {
+                            for await _ in elevationsCanStart {}
+                            let elevation = iterator.withValue { $0.next() }
+                            if elevation == nil { finishElevations.finish() }
+                            return elevation
                         }
                     }
                     $0[LocationClient.self] = LocationClient { _ in
-                        AsyncThrowingStream { continuation in
-                            for position in positions {
-                                continuation.yield(position)
+                        let next = LockIsolated(0)
+                        return AsyncThrowingStream {
+                            let index = next.withValue { index in
+                                defer { index += 1 }
+                                return index
                             }
-                            continuation.finish(throwing: error)
+                            if index == positionsBeforeElevations {
+                                startElevations.finish()
+                                for await _ in elevationsAreUsed {}
+                            }
+                            guard index < positions.count else {
+                                if let error { throw error }
+                                return nil
+                            }
+                            return positions[index]
                         }
                     }
                 } operation: {
