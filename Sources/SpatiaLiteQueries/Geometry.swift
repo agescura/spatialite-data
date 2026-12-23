@@ -75,11 +75,21 @@ public struct SpatialGeometry<Shape: GeometryShape, Reference: StoredReference>:
 
 extension SpatialGeometry: QueryBindable {
     public var queryBinding: QueryBinding {
-        .blob(wkb)
+        do {
+            try Shape._validate(coordinates)
+            return .blob(wkb)
+        } catch {
+            return .invalid(error)
+        }
     }
 
     public var queryFragment: QueryFragment {
-        Shape._queryFragment(for: coordinates, srid: Reference.srid)
+        do {
+            try Shape._validate(coordinates)
+            return Shape._queryFragment(for: coordinates, srid: Reference.srid)
+        } catch {
+            return "\(QueryBinding.invalid(error))"
+        }
     }
 
     public init(decoder: inout some QueryDecoder) throws {

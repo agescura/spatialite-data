@@ -599,6 +599,32 @@ extension SpatialIntegrationTests {
         #expect(outOfFrame == [2])
     }
 
+    @Test(arguments: [
+        ([], GeometryEncodingError.empty),
+        ([[]], .empty),
+        ([[Coordinate(latitude: 41.387, longitude: 2.165)]], .lineWithOnePoint),
+    ])
+    func aTrackWithoutEnoughPointsIsNotSaved(lines: [[Coordinate]], expected: GeometryEncodingError) throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+
+        let inserting = #expect(throws: QueryBindingError.self) {
+            try database.write { db in
+                try Track.insert { Track(id: 2, geometry: Geometry(lines)) }.execute(db)
+            }
+        }
+        let updating = #expect(throws: QueryBindingError.self) {
+            try database.write { db in
+                try Track.find(1).update { $0.geometry = Geometry(lines) }.execute(db)
+            }
+        }
+
+        #expect(inserting?.underlyingError as? GeometryEncodingError == expected)
+        #expect(updating?.underlyingError as? GeometryEncodingError == expected)
+        #expect(try database.read { try Track.all.fetchAll($0) } == [gracia])
+    }
+
     @Test func aMissingRowIsNotNearby() throws {
         let center = Coordinate(latitude: 41.387, longitude: 2.165)
         try database.write { db in
@@ -670,11 +696,6 @@ extension SpatialIntegrationTests {
                         Coordinate(latitude: -0.18, longitude: -78.48),
                     ]])
                 )
-                Track(
-                    id: 3,
-                    name: "Only one point",
-                    geometry: Geometry([[Coordinate(latitude: 41.387, longitude: 2.165)]])
-                )
             }
             .execute(db)
         }
@@ -691,7 +712,7 @@ extension SpatialIntegrationTests {
             try areas.map { try Select<Double?, _, _>($0.transform(to: srid).area()).fetchOne(db) ?? nil }
         }
 
-        #expect(lengths.map { $0?.rounded() } == [666, nil, nil])
+        #expect(lengths.map { $0?.rounded() } == [666, nil])
         #expect(squareMeters.map { $0?.rounded() } == [148_521, nil])
     }
 
