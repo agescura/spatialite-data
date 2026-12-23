@@ -380,6 +380,7 @@ import SQLiteData
 }
 
 try Track.addGeometryColumn(\.geometry).fetchOne(db)
+try Track.createSpatialIndex(\.geometry).fetchOne(db)
 let nearby = try Track
     .where { $0.geometry.isWithin(meters: 500, of: Coordinate(latitude: 41.387, longitude: 2.17)) }
     .fetchAll(db)
@@ -425,8 +426,10 @@ let closestPoints = try Track
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
-Searches have two limits:
+Searches have three limits:
 
+* `isWithin(meters:of:)` and `spatialIndexIntersects(_:)` need the spatial index of a table, which
+  `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 * `isWithin(meters:of:)` and `isNearest(_:to:within:)` do not cross the 180° meridian: they leave out the places
   on the other side, even if they are inside the radius.
 * `isNearest(_:to:within:)` returns 1,024 rows at most, even if you ask for more.

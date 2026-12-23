@@ -58,9 +58,10 @@
                     ST_Distance("fountains"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
                     FROM "fountains"
                     WHERE ((("fountains"."rowid" IN (\
-                    SELECT "rowid" FROM "SpatialIndex" \
-                    WHERE "f_table_name" = 'fountains' AND "f_geometry_column" = 'location' \
-                    AND "search_frame" = BuildCircleMbr(2.17, 41.387, 0.006027031974909526, 4326)) \
+                    SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.006027031974909526, 4326) AS "frame") \
+                    CROSS JOIN "idx_fountains_location" \
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) \
                     AND "fountains"."rowid" IS NOT NULL)) AND (\
                     PtDistWithin("fountains"."location", MakePoint(2.17, 41.387, 4326), 500.0, 1)))
                     ORDER BY ST_Distance("fountains"."location", MakePoint(2.17, 41.387, 4326), 1)

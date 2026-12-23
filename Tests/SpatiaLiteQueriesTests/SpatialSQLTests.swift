@@ -61,7 +61,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE ((("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326)) AND "tracks"."rowid" IS NOT NULL)) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0)) = 1))
+            WHERE ((("tracks"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326) AS "frame") CROSS JOIN "idx_tracks_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "tracks"."rowid" IS NOT NULL)) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0)) = 1))
             """
         }
     }
@@ -127,7 +127,21 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildMbr(2.0, 41.0, 3.0, 42.0, 4326)) AND "tracks"."rowid" IS NOT NULL))
+            WHERE (("tracks"."rowid" IN (SELECT "pkid" FROM (SELECT BuildMbr(2.0, 41.0, 3.0, 42.0, 4326) AS "frame") CROSS JOIN "idx_tracks_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "tracks"."rowid" IS NOT NULL))
+            """
+        }
+    }
+
+    @Test func searchesWithinTheBoundsOfAnotherTable() {
+        assertInlineSnapshot(
+            of: Zone.join(SavedSpot.all) { $1.geometry.spatialIndexIntersects(.bounds(of: $0.geometry)) }
+                .select { ($0.id, $1.id) },
+            as: .sql
+        ) {
+            """
+            SELECT "zones"."id", "savedSpots"."id"
+            FROM "zones"
+            JOIN "savedSpots" ON ("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT "zones"."geometry" AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)
             """
         }
     }
@@ -154,7 +168,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE ((("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326)) AND "tracks"."rowid" IS NOT NULL)) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0)) = 1))
+            WHERE ((("tracks"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326) AS "frame") CROSS JOIN "idx_tracks_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "tracks"."rowid" IS NOT NULL)) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0)) = 1))
             """
         }
     }
@@ -170,7 +184,7 @@ struct SpatialSQLTests {
             """
             SELECT "savedSpots"."id"
             FROM "savedSpots"
-            WHERE (((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))) AND ((("savedSpots"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326)) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
+            WHERE (((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))) AND ((("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
             """
         }
     }
@@ -188,7 +202,7 @@ struct SpatialSQLTests {
             """
             SELECT "others"."id"
             FROM "tracks" AS "others"
-            WHERE (("others"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326)) AND "others"."rowid" IS NOT NULL))
+            WHERE (("others"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326) AS "frame") CROSS JOIN "idx_tracks_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "others"."rowid" IS NOT NULL))
             """
         }
     }
