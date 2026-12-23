@@ -57,19 +57,23 @@ extension LocationClient: DependencyKey {
     }
 
     static var testValue: LocationClient {
-        .simulated([])
+        LocationClient { _ in AsyncThrowingStream { $0.finish() } }
     }
 }
 
 extension LocationClient {
     /// Somebody who walks along the coordinates, to try a case study without leaving home.
     static func simulated(_ coordinates: [Coordinate]) -> LocationClient {
+        simulated(coordinates.map { Position(coordinate: $0) })
+    }
+
+    static func simulated(_ positions: [Position]) -> LocationClient {
         LocationClient { _ in
             AsyncThrowingStream { continuation in
                 @Dependency(\.continuousClock) var clock
                 let task = Task {
-                    for coordinate in coordinates {
-                        continuation.yield(Position(coordinate: coordinate))
+                    for position in positions {
+                        continuation.yield(position)
                         try await clock.sleep(for: .milliseconds(500))
                     }
                     continuation.finish()

@@ -88,6 +88,9 @@ struct RootView: View {
                         NavigationLink("Compass to the next place") {
                             WristCompassView()
                         }
+                        NavigationLink("Record a hike") {
+                            RecordHikeView()
+                        }
                     }
                 #endif
             }

@@ -203,6 +203,11 @@ extension DependencyValues {
                 try BusStop.createTable(db)
             }
         #endif
+        #if os(watchOS)
+            migrator.registerMigration("Create recorded hikes") { db in
+                try RecordedHike.createTable(db)
+            }
+        #endif
         try migrator.migrate(database)
 
         defaultDatabase = database
