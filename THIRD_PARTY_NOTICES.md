@@ -1,7 +1,8 @@
 # Third-Party Notices
 
 The MIT license in `LICENSE` covers the Swift code of this package. The binary
-`Sources/Internals/SpatiaGIS.xcframework` and the file
+`SpatiaGIS.xcframework`, attached to the GitHub releases and built by
+`Scripts/build-native.sh`, and the file
 `Sources/SpatiaLiteData/Resources/proj.db` bundle third-party components that
 keep their own licenses.
 

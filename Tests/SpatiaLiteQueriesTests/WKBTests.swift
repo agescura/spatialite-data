@@ -1,6 +1,10 @@
 import SpatiaLiteQueries
 import Testing
 
+enum ETRS89UTM31N: StoredReference {
+    static let srid: SRID = 25831
+}
+
 struct WKBTests {
     @Test func encodesAPointAsLittleEndianWKB() {
         let point = Geometry<Point>(Coordinate(latitude: 2, longitude: 1))

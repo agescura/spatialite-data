@@ -1,3 +1,4 @@
+#if canImport(InlineSnapshotTesting)
 import InlineSnapshotTesting
 import SpatiaLiteQueries
 import StructuredQueries
@@ -30,10 +31,6 @@ import Testing
     let id: Int
     var name = ""
     var geometry: Geometry<Point>
-}
-
-enum ETRS89UTM31N: StoredReference {
-    static let srid: SRID = 25831
 }
 
 @Table struct Parcel {
@@ -383,3 +380,4 @@ struct SpatialSQLTests {
         }
     }
 }
+#endif
