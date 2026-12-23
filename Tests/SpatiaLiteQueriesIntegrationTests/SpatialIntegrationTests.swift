@@ -1,4 +1,3 @@
-import Combine
 import Dependencies
 import DependenciesTestSupport
 import SpatiaLiteData
@@ -123,8 +122,8 @@ struct SpatialIntegrationTests {
             try Track.insert { seafront }.execute(db)
         }
 
-        for await tracks in $nearby.publisher.values where tracks.count == 2 {
-            break
+        while nearby.count < 2 {
+            try await Task.sleep(for: .milliseconds(10))
         }
         #expect(nearby.map(\.id) == [1, 2])
     }
