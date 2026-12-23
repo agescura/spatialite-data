@@ -53,7 +53,8 @@ struct PlainSQLTests {
                     $0.geometry.contains(spot),
                     $0.geometry.contains(edge),
                     $0.geometry.covers(spot),
-                    $0.geometry.covers(edge)
+                    $0.geometry.covers(edge),
+                    $0.geometry.intersection(square).contains(spot)
                 )
             },
             """
@@ -63,7 +64,8 @@ struct PlainSQLTests {
                 ST_Contains(geometry, \(plainSpot)),
                 ST_Contains(geometry, \(plainEdge)),
                 ST_Covers(geometry, \(plainSpot)),
-                ST_Covers(geometry, \(plainEdge))
+                ST_Covers(geometry, \(plainEdge)),
+                ST_Contains(geometry, \(plainSpot)) AND ST_Contains(\(plainSquare), \(plainSpot))
             FROM zones ORDER BY id
             """
         )
@@ -195,12 +197,12 @@ struct PlainSQLTests {
             SELECT
                 ST_AsText(ST_ExteriorRing(geometry)),
                 ST_AsText(ST_PointOnSurface(geometry)),
-                ST_AsText(ST_Intersection(geometry, \(plainSquare))),
+                CASE ST_Dimension(common) WHEN 2 THEN ST_AsText(common) END,
                 ST_AsText(ST_Difference(geometry, \(plainSquare))),
-                ST_AsText(ifnull(ST_Difference(geometry, \(plainSquare)), ST_Intersection(geometry, \(plainSquare)))),
+                ST_AsText(ifnull(ST_Difference(geometry, \(plainSquare)), common)),
                 ST_AsText(ST_SimplifyPreserveTopology(geometry, 0.001)),
                 ST_AsText(ST_Buffer(geometry, 0.001))
-            FROM zones ORDER BY id
+            FROM (SELECT id, geometry, ST_Intersection(geometry, \(plainSquare)) AS common FROM zones) ORDER BY id
             """
         )
     }

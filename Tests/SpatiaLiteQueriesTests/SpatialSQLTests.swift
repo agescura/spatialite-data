@@ -61,7 +61,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0))))
+            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0)) = 1))
             """
         }
     }
@@ -154,7 +154,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id"
             FROM "tracks"
-            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0))))
+            WHERE (("tracks"."rowid" IN (SELECT "rowid" FROM "SpatialIndex" WHERE "f_table_name" = 'tracks' AND "f_geometry_column" = 'geometry' AND "search_frame" = BuildCircleMbr(2.166, 41.39, 0.0012054620161189755, 4326))) AND (ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Buffer(ST_Transform(MakePoint(2.166, 41.39, 4326), 32631), 100.0)) = 1))
             """
         }
     }
@@ -230,7 +230,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_ExteriorRing("zones"."geometry"), max(ST_Contains("zones"."geometry", MakePoint(2.166, 41.39, 4326)))
+            SELECT ST_ExteriorRing("zones"."geometry"), max(ST_Contains("zones"."geometry", MakePoint(2.166, 41.39, 4326)) = 1)
             FROM "zones"
             """
         }
@@ -282,7 +282,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_Area(COALESCE(ConcaveHull(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631)), 3.0), ST_Buffer(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631)), 25.0)))
+            SELECT ST_Area(COALESCE(ConcaveHull(CastToMultiPoint(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631))), 3.0), ST_Buffer(CastToMultiPoint(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631))), 25.0)))
             FROM "samples"
             """
         }
@@ -317,9 +317,9 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT CASE WHEN ST_CoveredBy("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) THEN ST_Length("tracks"."geometry", 1) ELSE ST_Length(ST_Intersection("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END, ST_Difference("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01))
+            SELECT CASE WHEN ST_CoveredBy("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1 THEN ST_Length("tracks"."geometry", 1) ELSE ST_Length(ST_Intersection("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END, ST_Difference("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01))
             FROM "tracks"
-            WHERE (ST_Within("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)))
+            WHERE (ST_Within("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1)
             """
         }
     }
@@ -375,7 +375,7 @@ struct SpatialSQLTests {
             """
             SELECT "parcels"."id", "parcels"."geometry"
             FROM "parcels"
-            WHERE (ST_Contains("parcels"."geometry", MakePoint(430050.0, 4581050.0, 25831)))
+            WHERE (ST_Contains("parcels"."geometry", MakePoint(430050.0, 4581050.0, 25831)) = 1)
             """
         }
     }

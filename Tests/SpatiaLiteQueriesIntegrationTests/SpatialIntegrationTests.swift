@@ -1,4 +1,3 @@
-import Combine
 import Dependencies
 import DependenciesTestSupport
 import SpatiaLiteData
@@ -123,8 +122,8 @@ struct SpatialIntegrationTests {
             try Track.insert { seafront }.execute(db)
         }
 
-        for await tracks in $nearby.publisher.values where tracks.count == 2 {
-            break
+        while nearby.count < 2 {
+            try await Task.sleep(for: .milliseconds(10))
         }
         #expect(nearby.map(\.id) == [1, 2])
     }
@@ -495,6 +494,124 @@ extension SpatialIntegrationTests {
         #expect(covers)
         #expect(!within)
         #expect(coveredBy)
+    }
+
+    @Test func aMissingGeometryHasNoRelations() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let missing = area.intersection(Self.box(south: 41.380, west: 2.260, north: 41.390, east: 2.270))
+        let relations = [
+            missing.contains(area), area.contains(missing),
+            missing.covers(area), area.covers(missing),
+            missing.within(area), area.within(missing),
+            missing.isCovered(by: area), area.isCovered(by: missing),
+            missing.touches(area), area.touches(missing),
+            missing.intersects(area), area.intersects(missing),
+        ]
+
+        let answers = try database.read { db in
+            try relations.map { try Select($0).fetchOne(db) }
+        }
+
+        #expect(answers == Array(repeating: false, count: relations.count))
+    }
+
+    @Test func findsNothingInsideAMissingArea() throws {
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+        }
+        let missing = Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166)
+            .intersection(Self.box(south: 41.386, west: 2.264, north: 41.394, east: 2.266))
+
+        let (inside, length) = try database.read { db in
+            (
+                try Track.where { $0.geometry.within(missing) }.select(\.id).fetchAll(db),
+                try Track.select { $0.geometry.length(within: missing) }.fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(inside == [])
+        #expect(length == nil)
+    }
+
+    @Test func areasThatOnlyTouchHaveNoAreaInCommon() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let withTheSameEdge = Self.box(south: 41.380, west: 2.170, north: 41.390, east: 2.180)
+        let withTheSameCorner = Self.box(south: 41.390, west: 2.170, north: 41.400, east: 2.180)
+
+        let (edge, corner) = try database.read { db in
+            (
+                try Select<Geometry<Surface>?, _, _>(area.intersection(withTheSameEdge).asGeometry()).fetchOne(db),
+                try Select<Geometry<Surface>?, _, _>(area.intersection(withTheSameCorner).asGeometry()).fetchOne(db)
+            )
+        }
+
+        #expect(edge == .some(nil))
+        #expect(corner == .some(nil))
+    }
+
+    @Test func leavesOutWhereAnAreaOnlyTouchesAnother() throws {
+        let area = Self.box(south: 41.390, west: 2.160, north: 41.400, east: 2.190)
+        let overlapsAndTouches = Geometry<Polygon>([[
+            Coordinate(latitude: 41.380, longitude: 2.160),
+            Coordinate(latitude: 41.380, longitude: 2.190),
+            Coordinate(latitude: 41.390, longitude: 2.190),
+            Coordinate(latitude: 41.390, longitude: 2.180),
+            Coordinate(latitude: 41.385, longitude: 2.180),
+            Coordinate(latitude: 41.385, longitude: 2.170),
+            Coordinate(latitude: 41.395, longitude: 2.170),
+            Coordinate(latitude: 41.395, longitude: 2.160),
+            Coordinate(latitude: 41.380, longitude: 2.160),
+        ]])
+
+        let common = try database.read { db in
+            try Select<Geometry<Surface>?, _, _>(area.intersection(overlapsAndTouches).asGeometry()).fetchOne(db) ?? nil
+        }
+
+        let polygons = try #require(common?.coordinates)
+        #expect(polygons.count == 1)
+        #expect(polygons[0][0].allSatisfy { $0.latitude >= 41.390 - 1e-9 && $0.longitude <= 2.170 + 1e-9 })
+    }
+
+    @Test func leavesOutWhereALineOnlyTouchesAnArea() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let touches = Geometry<LineString>([
+            Coordinate(latitude: 41.400, longitude: 2.160),
+            Coordinate(latitude: 41.380, longitude: 2.180),
+        ])
+        let crossesAndTouches = Geometry<LineString>([
+            Coordinate(latitude: 41.385, longitude: 2.150),
+            Coordinate(latitude: 41.385, longitude: 2.180),
+            Coordinate(latitude: 41.390, longitude: 2.170),
+            Coordinate(latitude: 41.400, longitude: 2.170),
+        ])
+
+        let (touching, crossing) = try database.read { db in
+            (
+                try Select<Geometry<Curves>?, _, _>(touches.intersection(area).asGeometry()).fetchOne(db),
+                try Select<Geometry<Curves>?, _, _>(crossesAndTouches.intersection(area).asGeometry()).fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(touching == .some(nil))
+        let line = try #require(crossing?.coordinates.first)
+        #expect(crossing?.coordinates.count == 1)
+        #expect(isClose(line, [
+            Coordinate(latitude: 41.385, longitude: 2.160),
+            Coordinate(latitude: 41.385, longitude: 2.170),
+        ]))
+    }
+
+    @Test func collectsOnlyOneSavedSpot() throws {
+        let spot = Coordinate(latitude: 41.387, longitude: 2.17)
+        try database.write { db in
+            try SavedSpot.insert { SavedSpot(id: 1, geometry: Geometry(spot)) }.execute(db)
+        }
+
+        let spots = try database.read { db in
+            try SavedSpot.select { $0.geometry.collect().asGeometry() }.fetchOne(db) ?? nil
+        }
+
+        #expect(spots?.coordinates == [spot])
     }
 
     @Test func findsTheNearestSavedSpotsInMetres() throws {
