@@ -124,6 +124,9 @@ struct RootView: View {
                         NavigationLink("Districts in 3D") {
                             Districts3DView()
                         }
+                        NavigationLink("A track in relief") {
+                            TrackReliefView()
+                        }
                     }
                 #endif
             }

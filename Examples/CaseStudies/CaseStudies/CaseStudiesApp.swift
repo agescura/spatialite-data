@@ -15,6 +15,7 @@ struct CaseStudiesApp: App {
         }
         #if os(visionOS)
             Districts3DScene()
+            TrackReliefScene()
         #endif
     }
 }
