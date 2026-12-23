@@ -248,20 +248,76 @@ struct SpatialSQLTests {
         }
     }
 
-    @Test func readsTheEndsAndTheClosestPointOfAStreet() {
+    @Test func readsTheEndsOfAStreet() {
+        assertInlineSnapshot(
+            of: Street.select { ($0.geometry.startPoint().asGeometry(), $0.geometry.endPoint().asGeometry()) },
+            as: .sql
+        ) {
+            """
+            SELECT ST_StartPoint("streets"."geometry"), ST_EndPoint("streets"."geometry")
+            FROM "streets"
+            """
+        }
+    }
+
+    @Test func looksForTheClosestPointOfAStreetInMeters() {
+        assertInlineSnapshot(
+            of: Street.select { $0.geometry.closestPoint(to: Geometry<Point>(center)).asGeometry() },
+            as: .sql
+        ) {
+            """
+            SELECT CASE ST_Intersects("streets"."geometry", MakePoint(2.166, 41.39, 4326)) WHEN 1 THEN MakePoint(2.166, 41.39, 4326) WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(ScaleCoords("streets"."geometry", (cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))) * (1 + 0.00673949674 * pow(cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))), 2))), 1), ScaleCoords(MakePoint(2.166, 41.39, 4326), (cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))) * (1 + 0.00673949674 * pow(cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))), 2))), 1)), 1 / (cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))) * (1 + 0.00673949674 * pow(cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))), 2))), 1), MakePoint(2.166, 41.39, 4326)) END
+            FROM "streets"
+            """
+        }
+    }
+
+    @Test func measuresToTheClosestPointOfAStreet() {
+        assertInlineSnapshot(
+            of: Street.select { $0.geometry.distance(to: Geometry<Point>(center)) },
+            as: .sql
+        ) {
+            """
+            SELECT ST_Distance(CASE ST_Intersects("streets"."geometry", MakePoint(2.166, 41.39, 4326)) WHEN 1 THEN MakePoint(2.166, 41.39, 4326) WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(ScaleCoords("streets"."geometry", (cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))) * (1 + 0.00673949674 * pow(cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))), 2))), 1), ScaleCoords(MakePoint(2.166, 41.39, 4326), (cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))) * (1 + 0.00673949674 * pow(cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))), 2))), 1)), 1 / (cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))) * (1 + 0.00673949674 * pow(cos(radians(ST_Y(MakePoint(2.166, 41.39, 4326)))), 2))), 1), MakePoint(2.166, 41.39, 4326)) END, MakePoint(2.166, 41.39, 4326), 1)
+            FROM "streets"
+            """
+        }
+    }
+
+    @Test func measuresTheSameFromAPointToAStreet() {
+        #expect(
+            Geometry<Point>(center).distance(to: Street.columns.geometry).queryFragment
+                == Street.columns.geometry.distance(to: Geometry<Point>(center)).queryFragment
+        )
+    }
+
+    @Test func looksForTheClosestPointInTheUnitsOfOtherReferenceSystems() {
+        let srid = SRID.utm(around: center)
+
         assertInlineSnapshot(
             of: Street.select {
-                (
-                    $0.geometry.closestPoint(to: Geometry<Point>(center)).asGeometry(),
-                    $0.geometry.startPoint().asGeometry(),
-                    $0.geometry.endPoint().asGeometry()
-                )
+                $0.geometry.transform(to: srid).closestPoint(to: $0.geometry.transform(to: srid)).transformToWGS84()
+                    .asGeometry()
             },
             as: .sql
         ) {
             """
-            SELECT ST_ClosestPoint("streets"."geometry", MakePoint(2.166, 41.39, 4326)), ST_StartPoint("streets"."geometry"), ST_EndPoint("streets"."geometry")
+            SELECT ST_Transform(ST_ClosestPoint(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)), 4326)
             FROM "streets"
+            """
+        }
+        assertInlineSnapshot(
+            of: Parcel.select {
+                $0.geometry.closestPoint(
+                    to: SpatialGeometry<Point, ETRS89UTM31N>(Coordinate(latitude: 4_581_900, longitude: 430_600))
+                )
+                .asGeometry()
+            },
+            as: .sql
+        ) {
+            """
+            SELECT ST_ClosestPoint("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831))
+            FROM "parcels"
             """
         }
     }

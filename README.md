@@ -192,7 +192,7 @@ SELECT ST_Distance(
 );
 ```
 
-The last argument asks for a geodesic distance in meters.
+The last argument asks for a geodesic distance in meters. It is exact between two points. If one of the geometries is a line or an area, SpatiaLite looks for its closest point in degrees, so the distance can be too long: by up to a third in Barcelona and up to twice as long at 60° of latitude. The typed `distance(to:)` below corrects it.
 
 The main advantage of this approach is that geographic operations can be performed close to the data rather than requiring geometries to be transferred to application-level Swift code.
 
@@ -397,6 +397,23 @@ in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
 
 Conform to `StoredReference` where you declare the type, as above. In a module that is main actor by
 default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
+
+`distance(to:)` returns meters on the WGS 84 ellipsoid, and `closestPoint(to:)` returns the point of a line or
+an area that is closest to another point:
+
+```swift
+let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+
+let closestTrack = try Track
+    .order { $0.geometry.distance(to: here) }
+    .fetchOne(db)
+let closestPoints = try Track
+    .select { $0.geometry.closestPoint(to: here).asGeometry() }
+    .fetchAll(db)
+```
+
+Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
+measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
 ---
 

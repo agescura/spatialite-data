@@ -29,12 +29,14 @@ extension QueryExpression where QueryValue: SpatialValue {
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression("ST_CoveredBy(\(self), \(other)) = 1")
     }
+}
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference {
     public func closestPoint<Other: QueryExpression>(
-        to other: Other
+        to point: Other
     ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_ClosestPoint(\(self), \(other))")
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_ClosestPoint(\(self), \(point))")
     }
 }
 
@@ -193,10 +195,44 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     }
 
     public func distance<Other: QueryExpression>(
+        to point: Other
+    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
+        SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
+    }
+
+    // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of
+    // latitude. The scale is how much shorter, on the WGS 84 ellipsoid, at the latitude of the point.
+    public func closestPoint<Other: QueryExpression>(
+        to point: Other
+    ) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
+        let cosine: QueryFragment = "cos(radians(ST_Y(\(point))))"
+        let scale: QueryFragment = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+        return SQLQueryExpression(
+            """
+            CASE ST_Intersects(\(self), \(point)) WHEN 1 THEN \(point) \
+            WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(\
+            ScaleCoords(\(self), \(scale), 1), ScaleCoords(\(point), \(scale), 1)\
+            ), 1 / \(scale), 1), \(point)) END
+            """
+        )
+    }
+
+    @available(*, unavailable, message: "One of the two has to be a point. Project both with 'transform(to:)' first.")
+    public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression("ST_Distance(\(self), \(other), 1)")
+        fatalError()
+    }
+
+    @available(*, unavailable, message: "The other one has to be a point. Project both with 'transform(to:)' first.")
+    public func closestPoint<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
+        fatalError()
     }
 
     public func geoJSON(precision: Int = 6) -> SQLQueryExpression<QueryValue.Nullability.Text> {
@@ -205,6 +241,22 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
 
     public func wkt() -> SQLQueryExpression<QueryValue.Nullability.Text> {
         SQLQueryExpression("AsText(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape == Point {
+    public func distance<Other: QueryExpression>(
+        to point: Other
+    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
+        SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
+    }
+
+    public func distance<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
+        SQLQueryExpression(other.distance(to: self).queryFragment)
     }
 }
 
@@ -280,6 +332,13 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
         SQLQueryExpression("ST_Distance(\(self), \(other))")
+    }
+
+    public func closestPoint<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Spatial<Point, Projected, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
+        SQLQueryExpression("ST_ClosestPoint(\(self), \(other))")
     }
 
     public func hausdorffDistance<Other: QueryExpression>(
