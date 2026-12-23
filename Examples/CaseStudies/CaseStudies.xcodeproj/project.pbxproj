@@ -7,10 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		95DDAB3A30684DD5002B24EC /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 95DDAB3930684DD5002B24EC /* SpatiaLiteData */; };
 		000000000000000300000001 /* SpatiaLiteQueries in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000010 /* SpatiaLiteQueries */; };
 		000000000000000300000002 /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000011 /* SpatiaLiteData */; };
 		000000000000000300000003 /* SpatiaLiteQueries in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000012 /* SpatiaLiteQueries */; };
+		95DDAB3A30684DD5002B24EC /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 95DDAB3930684DD5002B24EC /* SpatiaLiteData */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -162,8 +162,6 @@
 				000000000000000000000011 /* CaseStudiesTests */,
 			);
 			name = CaseStudiesTests;
-			packageProductDependencies = (
-			);
 			productName = CaseStudiesTests;
 			productReference = 000000000000000000000320 /* CaseStudiesTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -609,17 +607,13 @@
 /* Begin XCLocalSwiftPackageReference section */
 		95DDAB3830684DD4002B24EC /* XCLocalSwiftPackageReference "../.." */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../..";
+			relativePath = ../..;
 			traits = (
 			);
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		95DDAB3930684DD5002B24EC /* SpatiaLiteData */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = SpatiaLiteData;
-		};
 		000000000000000300000010 /* SpatiaLiteQueries */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpatiaLiteQueries;
@@ -631,6 +625,10 @@
 		000000000000000300000012 /* SpatiaLiteQueries */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpatiaLiteQueries;
+		};
+		95DDAB3930684DD5002B24EC /* SpatiaLiteData */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpatiaLiteData;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
