@@ -42,6 +42,44 @@ import Testing
         #expect(bindings.map(error) == Array(repeating: .lineWithOnePoint, count: bindings.count))
     }
 
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func coordinatesThatAreNotFiniteAreInvalid(value: Double) {
+        let points = [
+            Coordinate(latitude: value, longitude: 2.17),
+            Coordinate(latitude: 41.387, longitude: value),
+        ]
+        let highPoints = points.map { ElevatedCoordinate($0, elevation: 12) }
+            + [ElevatedCoordinate(Self.point, elevation: value)]
+
+        for point in points {
+            let line = [Self.point, point]
+            let ring = [point, Self.point, Self.other, point]
+            expectNotFinite(Geometry<Point>(point))
+            expectNotFinite(Geometry<LineString>(line))
+            expectNotFinite(Geometry<Polygon>([ring]))
+            expectNotFinite(Geometry<Polygon>([[Self.point, Self.other, Self.point], ring]))
+            expectNotFinite(Geometry<MultiPoint>(line))
+            expectNotFinite(Geometry<MultiLineString>([line]))
+            expectNotFinite(Geometry<MultiPolygon>([[ring]]))
+            expectNotFinite(Geometry<Curves>([line]))
+            expectNotFinite(Geometry<Surface>([[ring]]))
+            expectNotFinite(Geometry<GeometryCollection>([.point(point)]))
+            expectNotFinite(Geometry<GeometryCollection>([.lineString(line)]))
+            expectNotFinite(Geometry<GeometryCollection>([.polygon([ring])]))
+        }
+        for point in highPoints {
+            let line = [Self.high, point]
+            let ring = [point, Self.high, Self.high, point]
+            expectNotFinite(Geometry<PointZ>(point))
+            expectNotFinite(Geometry<LineStringZ>(line))
+            expectNotFinite(Geometry<MultiLineStringZ>([line]))
+            expectNotFinite(Geometry<PolygonZ>([ring]))
+            expectNotFinite(Geometry<GeometryCollection>([.pointZ(point)]))
+            expectNotFinite(Geometry<GeometryCollection>([.lineStringZ(line)]))
+            expectNotFinite(Geometry<GeometryCollection>([.polygonZ([ring])]))
+        }
+    }
+
     @Test func geometriesWithEnoughPointsAreValid() {
         let bindings = [
             Geometry<Point>(Self.point).queryBinding,
@@ -52,6 +90,28 @@ import Testing
         ]
 
         #expect(bindings.map(error) == Array(repeating: nil, count: bindings.count))
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func aCenterThatIsNotFiniteIsInvalid(value: Double) {
+        for center in [Coordinate(latitude: value, longitude: 2.17), Coordinate(latitude: 41.387, longitude: value)] {
+            let fragments = [
+                Zone.columns.geometry.isWithin(meters: 100, of: center).queryFragment,
+                SavedSpot.columns.geometry.isWithin(meters: 100, of: center).queryFragment,
+                SavedSpot.columns.geometry.isNearest(1, to: center, within: 100).queryFragment,
+            ]
+            for fragment in fragments {
+                #expect(fragment.segments.contains(.binding(Geometry<Point>(center).queryBinding)))
+            }
+        }
+    }
+
+    private func expectNotFinite<Shape>(
+        _ geometry: Geometry<Shape>,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #expect(error(geometry.queryBinding) == .notFinite, sourceLocation: sourceLocation)
+        #expect(geometry.queryFragment.segments == [.binding(geometry.queryBinding)], sourceLocation: sourceLocation)
     }
 
     private func error(_ binding: QueryBinding) -> GeometryEncodingError? {

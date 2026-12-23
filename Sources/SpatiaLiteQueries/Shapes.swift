@@ -64,6 +64,10 @@ public enum Point: GeometryShape {
     public static func _queryFragment(for coordinates: Coordinate, srid: SRID) -> QueryFragment {
         "MakePoint(\(coordinates.longitude), \(coordinates.latitude), \(raw: srid.rawValue))"
     }
+
+    public static func _validate(_ coordinates: Coordinate) throws {
+        try GeometryEncodingError.checkPoint(coordinates)
+    }
 }
 
 public enum LineString: Lineal {
@@ -134,7 +138,7 @@ public enum MultiPoint: GeometryShape {
     }
 
     public static func _validate(_ points: [Coordinate]) throws {
-        try GeometryEncodingError.checkParts(points) { _ in }
+        try GeometryEncodingError.checkParts(points, Point._validate)
     }
 }
 
@@ -323,6 +327,10 @@ public enum PointZ: GeometryShape {
         MakePointZ(\(position.coordinate.longitude), \(position.coordinate.latitude), \(position.elevation), \(raw: srid.rawValue))
         """
     }
+
+    public static func _validate(_ position: ElevatedCoordinate) throws {
+        try GeometryEncodingError.checkPoint(position)
+    }
 }
 
 public enum PolygonZ: GeometryShape {
@@ -390,7 +398,8 @@ public enum GeometryMember: Equatable, Sendable {
 
     func validate() throws {
         switch self {
-        case .point, .pointZ: break
+        case .point(let point): try Point._validate(point)
+        case .pointZ(let point): try PointZ._validate(point)
         case .lineString(let line): try LineString._validate(line)
         case .lineStringZ(let line): try LineStringZ._validate(line)
         case .polygon(let rings): try Polygon._validate(rings)
