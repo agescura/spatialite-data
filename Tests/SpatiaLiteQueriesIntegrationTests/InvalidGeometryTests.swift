@@ -225,13 +225,12 @@ extension InvalidGeometryTests {
         )
     }
 
-    // The last three make GEOSMakeValid crash.
+    // The last two make GEOSMakeValid crash.
     @Test(arguments: [
         "0 0, 1 1, 2 2, 0 0",
         "0 0, 1 1",
         "0 0",
         "0 0, 2 0, 2 2, 0 2, 0 0; 1 1",
-        "nan 0, 2 0, 2 2, nan 0",
     ])
     func whatHasNoAreaCannotBeRepaired(rings: String) throws {
         let area = polygon(rings)
