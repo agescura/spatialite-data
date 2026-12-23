@@ -98,6 +98,9 @@ struct RootView: View {
                         NavigationLink("Import GeoJSON files") {
                             ImportGeoJSONView()
                         }
+                        NavigationLink("SQL console") {
+                            SQLConsoleView()
+                        }
                     }
                 #endif
             }
