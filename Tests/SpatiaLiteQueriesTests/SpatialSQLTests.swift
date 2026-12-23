@@ -435,5 +435,33 @@ struct SpatialSQLTests {
             """
         }
     }
+
+    @Test func checksIfGeometriesAreValid() {
+        assertInlineSnapshot(
+            of: Zone.where { !$0.geometry.isValid() }.select { ($0.geometry.invalidReason(), $0.geometry.isSimple()) },
+            as: .sql
+        ) {
+            """
+            SELECT CASE ST_IsValid("zones"."geometry") WHEN 0 THEN ST_IsValidReason("zones"."geometry") END, ST_IsSimple("zones"."geometry") = 1
+            FROM "zones"
+            WHERE (NOT (ST_IsValid("zones"."geometry") = 1))
+            """
+        }
+    }
+
+    @Test func repairsAreasAndLines() {
+        assertInlineSnapshot(of: Zone.select { $0.geometry.makeValid().asGeometry() }, as: .sql) {
+            """
+            SELECT ST_UnaryUnion(ST_CollectionExtract(CASE WHEN ST_IsValidReason(EnsureClosedRings("zones"."geometry")) NOT LIKE 'Invalid: %' THEN GEOSMakeValid(EnsureClosedRings("zones"."geometry"), 0) END, 3))
+            FROM "zones"
+            """
+        }
+        assertInlineSnapshot(of: Track.select { $0.geometry.makeValid().asGeometry() }, as: .sql) {
+            """
+            SELECT CASE WHEN ST_IsValidReason("tracks"."geometry") NOT LIKE 'Invalid: %' THEN GEOSMakeValid("tracks"."geometry", 0) END
+            FROM "tracks"
+            """
+        }
+    }
 }
 #endif

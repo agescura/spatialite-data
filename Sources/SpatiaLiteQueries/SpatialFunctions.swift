@@ -31,6 +31,47 @@ extension QueryExpression where QueryValue: SpatialValue {
     }
 }
 
+// The checks also return -1 if the geometry is missing.
+extension QueryExpression where QueryValue: SpatialValue {
+    public func isValid() -> SQLQueryExpression<Bool> {
+        SQLQueryExpression("ST_IsValid(\(self)) = 1")
+    }
+
+    public func invalidReason() -> SQLQueryExpression<String?> {
+        // The reason of a valid geometry is "Valid Geometry".
+        SQLQueryExpression("CASE ST_IsValid(\(self)) WHEN 0 THEN ST_IsValidReason(\(self)) END")
+    }
+
+    public func isSimple() -> SQLQueryExpression<Bool> {
+        SQLQueryExpression("ST_IsSimple(\(self)) = 1")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
+    public func makeValid() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        // GEOSMakeValid can leave lines where an area has no width, and two areas with an edge in common, which are
+        // not valid until they are one.
+        let areas: QueryFragment = """
+            ST_CollectionExtract(\(repaired("EnsureClosedRings(\(self))")), \(raw: Polygon._wkbType))
+            """
+        return SQLQueryExpression("ST_UnaryUnion(\(areas))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    public func makeValid() -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression(repaired("\(self)"))
+    }
+}
+
+// GEOSMakeValid crashes if GEOS cannot build the geometry, for example with a ring of one point. SpatiaLite finds those
+// before it asks GEOS, and only then the reason starts with "Invalid: ".
+private func repaired(_ geometry: QueryFragment) -> QueryFragment {
+    """
+    CASE WHEN ST_IsValidReason(\(geometry)) NOT LIKE 'Invalid: %' THEN GEOSMakeValid(\(geometry), 0) END
+    """
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference {
     public func closestPoint<Other: QueryExpression>(
         to point: Other

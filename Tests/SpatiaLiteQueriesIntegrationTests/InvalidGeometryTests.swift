@@ -1,0 +1,310 @@
+import GRDB
+import SpatiaLiteData
+import SpatiaLiteQueries
+import SQLiteData
+import Testing
+
+@Table private struct Plot: Identifiable {
+    let id: Int
+    var geometry: Geometry<Polygon>
+}
+
+struct InvalidGeometryTests {
+    let database: any DatabaseWriter
+
+    init() throws {
+        var configuration = Configuration()
+        configuration.installSpatiaLite()
+        database = try DatabaseQueue(configuration: configuration)
+        try database.writeWithoutTransaction { db in
+            try db.execute(sql: "SELECT InitSpatialMetaData(1)")
+        }
+        try database.write { db in
+            try db.execute(sql: "CREATE TABLE plots (id INTEGER PRIMARY KEY NOT NULL)")
+            try #require(try Plot.addGeometryColumn(\.geometry).fetchOne(db) == true)
+        }
+    }
+
+    // The edges cross in the middle, so it has one half in the west and another in the east.
+    let bowTie = polygon("2.16 41.38, 2.17 41.39, 2.17 41.38, 2.16 41.39, 2.16 41.38")
+    let square = polygon("2.15 41.37, 2.18 41.37, 2.18 41.4, 2.15 41.4, 2.15 41.37")
+    let line = Geometry<LineString>(coordinates("2.15 41.386, 2.18 41.386"))
+    let west = Geometry<Point>(Coordinate(latitude: 41.385, longitude: 2.162))
+    let east = Geometry<Point>(Coordinate(latitude: 41.385, longitude: 2.168))
+    let south = Geometry<Point>(Coordinate(latitude: 41.382, longitude: 2.165))
+    let utm = SRID.utm(around: Coordinate(latitude: 41.385, longitude: 2.165))
+
+    let plainBowTie = "GeomFromText('POLYGON((2.16 41.38, 2.17 41.39, 2.17 41.38, 2.16 41.39, 2.16 41.38))', 4326)"
+    let plainHalves = """
+        GeomFromText('MULTIPOLYGON(((2.16 41.38, 2.165 41.385, 2.16 41.39, 2.16 41.38)), \
+        ((2.17 41.38, 2.17 41.39, 2.165 41.385, 2.17 41.38)))', 4326)
+        """
+}
+
+// What the other functions answer for a bow tie that nobody has repaired.
+extension InvalidGeometryTests {
+    @Test func theHalvesOfABowTieCancelEachOther() throws {
+        let area = try #require(try fetch(bowTie.transform(to: utm).area()))
+        let halves = try #require(try plain(Double.self, "ST_Area(ST_Transform(\(plainHalves), 32631))"))
+
+        #expect(abs(area) < 100)
+        #expect(halves > 400_000)
+    }
+
+    @Test func aBowTieHasNothingInCommonWithOthers() throws {
+        #expect(try fetch(bowTie.intersection(square).asGeometry()) == nil)
+        #expect(try fetch(square.intersection(bowTie).asGeometry()) == nil)
+        #expect(try fetch(bowTie.difference(square).asGeometry()) == nil)
+        #expect(try fetch(square.difference(bowTie).asGeometry()) == nil)
+        #expect(try fetch(line.intersection(bowTie).asGeometry()) == nil)
+        #expect(try fetch(line.difference(bowTie).asGeometry()) == nil)
+        #expect(try fetch(line.length(within: bowTie)) == nil)
+    }
+
+    @Test func aBowTieSpoilsTheUnionOfAllTheRows() throws {
+        try insert(bowTie)
+        let alone = try database.read { try Plot.select { $0.geometry.union().asGeometry() }.fetchOne($0) ?? nil }
+        try insert(square)
+        let both = try database.read { try Plot.select { $0.geometry.union().asGeometry() }.fetchOne($0) }
+
+        #expect(alone?.coordinates == [bowTie.coordinates])
+        #expect(both == .some(nil))
+    }
+
+    @Test func aBufferOfABowTieLosesOneHalf() throws {
+        let contains = [
+            bowTie.buffer(degrees: 0).contains(west),
+            bowTie.buffer(degrees: 0).contains(east),
+        ]
+
+        #expect(try contains.map(fetch).filter(\.self).count == 1)
+    }
+
+    @Test func theRelationsOfABowTieAreRight() throws {
+        #expect(try fetch(bowTie.contains(west)))
+        #expect(try fetch(bowTie.contains(east)))
+        #expect(try !fetch(bowTie.contains(south)))
+        #expect(try fetch(bowTie.covers(west)))
+        #expect(try fetch(bowTie.intersects(square)))
+        #expect(try fetch(bowTie.within(square)))
+        #expect(try fetch(bowTie.isCovered(by: square)))
+        #expect(try !fetch(bowTie.touches(square)))
+    }
+}
+
+extension InvalidGeometryTests {
+    @Test(arguments: [
+        ("a square", "0 0, 2 0, 2 2, 0 2, 0 0", true, nil),
+        ("a bow tie", "0 0, 2 2, 2 0, 0 2, 0 0", false, "Self-intersection[1 1]"),
+        ("a spike", "0 0, 2 0, 2 2, 3 2, 2 2, 0 2, 0 0", false, "Ring Self-intersection[2 2]"),
+        ("a hole outside", "0 0, 2 0, 2 2, 0 2, 0 0; 5 5, 6 5, 6 6, 5 5", false, "Hole lies outside shell[5 5]"),
+        ("an open ring", "0 0, 2 0, 2 2, 0 2", false, "Invalid: Unclosed Rings were detected"),
+        ("one point", "0 0", false, "Invalid: Toxic Geometry ... too few points"),
+    ] as [(String, String, Bool, String?)])
+    func explainsWhyAnAreaIsNotValid(name: String, rings: String, isValid: Bool, reason: String?) throws {
+        let area = polygon(rings)
+        let plainArea = "GeomFromWKB(x'\(hex(area.wkb))', 4326)"
+
+        #expect(try fetch(area.isValid()) == isValid)
+        #expect(try fetch(area.invalidReason()) == reason)
+        #expect(try plain(Int.self, "ST_IsValid(\(plainArea))") == (isValid ? 1 : 0))
+        #expect(try plain(String.self, "ST_IsValidReason(\(plainArea))") == reason ?? "Valid Geometry")
+    }
+
+    @Test func aLineThatCrossesItselfIsValidButNotSimple() throws {
+        let straight = Geometry<LineString>(coordinates("0 0, 2 2"))
+        let crossed = Geometry<LineString>(coordinates("0 0, 2 2, 2 0, 0 2"))
+
+        #expect(try fetch(straight.isValid()))
+        #expect(try fetch(straight.isSimple()))
+        #expect(try fetch(crossed.isValid()))
+        #expect(try !fetch(crossed.isSimple()))
+        #expect(try plain(Int.self, "ST_IsSimple(GeomFromText('LINESTRING(0 0, 2 2, 2 0, 0 2)', 4326))") == 0)
+    }
+
+    @Test func aMissingGeometryIsNotValidAndCannotBeRepaired() throws {
+        let area: Geometry<Polygon>? = nil
+        let line: Geometry<LineString>? = nil
+
+        #expect(try !fetch(area.isValid()))
+        #expect(try !fetch(area.isSimple()))
+        #expect(try fetch(area.invalidReason()) == nil)
+        #expect(try fetch(area.makeValid().asGeometry()) == nil)
+        #expect(try fetch(line.makeValid().asGeometry()) == nil)
+    }
+
+    @Test func findsAndRepairsTheRowsThatAreNotValid() throws {
+        try insert(square)
+        try insert(bowTie)
+
+        let (invalid, repaired) = try database.read { db in
+            (
+                try Plot.where { !$0.geometry.isValid() }.select(\.id).fetchAll(db),
+                try Plot.select { $0.geometry.makeValid().union().asGeometry() }.fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(invalid == [2])
+        #expect(try #require(repaired).coordinates.count == 1)
+    }
+
+    @Test func checksAGeometryFromGeoJSON() throws {
+        let text = bowTie.geoJSONString()
+
+        #expect(try !fetch(Geometry<GeometryCollection>.fromGeoJSON(text).isValid()))
+        #expect(
+            try fetch(Geometry<GeometryCollection>.fromGeoJSON(text).invalidReason())
+                == plain(String.self, "ST_IsValidReason(GeomFromGeoJSON('\(text)'))")
+        )
+    }
+}
+
+extension InvalidGeometryTests {
+    @Test func keepsBothHalvesOfABowTie() throws {
+        let repaired = bowTie.makeValid()
+
+        #expect(try fetch(repaired.isValid()))
+        #expect(try isEqual(repaired, plainHalves))
+        #expect(
+            try isClose(
+                fetch(repaired.transform(to: utm).area()),
+                plain(Double.self, "ST_Area(ST_Transform(\(plainHalves), 32631))")
+            )
+        )
+        #expect(
+            try isClose(
+                fetch(line.length(within: repaired)),
+                plain(
+                    Double.self,
+                    "2 * ST_Length(GeomFromText('LINESTRING(2.16 41.386, 2.164 41.386)', 4326), 1)"
+                )
+            )
+        )
+        #expect(try isEqual(repaired.intersection(square), plainHalves))
+    }
+
+    @Test(arguments: [
+        ("a square", "0 0, 2 0, 2 2, 0 2, 0 0", "((0 0, 2 0, 2 2, 0 2, 0 0))"),
+        ("a square with a hole", "0 0, 4 0, 4 4, 0 4, 0 0; 1 1, 2 1, 2 2, 1 1", "((0 0, 4 0, 4 4, 0 4, 0 0), (1 1, 2 1, 2 2, 1 1))"),
+        ("a spike", "0 0, 2 0, 2 2, 3 2, 2 2, 0 2, 0 0", "((0 0, 2 0, 2 2, 0 2, 0 0))"),
+        ("an open ring", "0 0, 2 0, 2 2, 0 2", "((0 0, 2 0, 2 2, 0 2, 0 0))"),
+        ("an open triangle", "0 0, 2 0, 2 2", "((0 0, 2 0, 2 2, 0 0))"),
+        ("a hole outside", "0 0, 2 0, 2 2, 0 2, 0 0; 5 5, 6 5, 6 6, 5 5", "((0 0, 2 0, 2 2, 0 2, 0 0)), ((5 5, 6 5, 6 6, 5 5))"),
+    ])
+    func repairsAnArea(name: String, rings: String, expected: String) throws {
+        let repaired = polygon(rings).makeValid()
+
+        #expect(try fetch(repaired.isValid()))
+        #expect(try isEqual(repaired, "GeomFromText('MULTIPOLYGON(\(expected))', 4326)"))
+    }
+
+    // GEOSMakeValid leaves two areas with an edge in common, or a line where the area has no width.
+    @Test(arguments: [
+        "2 1, 2 2, 1.5 3, 2 1.5, 2 3, 3 0.5",
+        "2 2, 1.5 4, 4 0.5, 4 1, 1.5 4, 4 0.5, 0.5 0, 0.5 1",
+    ])
+    func aRepairedAreaIsValid(rings: String) throws {
+        let area = polygon(rings)
+
+        #expect(try plain(Int.self, "ST_IsValid(GEOSMakeValid(GeomFromWKB(x'\(hex(area.wkb))', 4326), 0))") == 0)
+        #expect(try fetch(area.makeValid().isValid()))
+    }
+
+    @Test func joinsTheAreasThatOverlap() throws {
+        let areas = Geometry<MultiPolygon>([
+            polygon("0 0, 2 0, 2 2, 0 2, 0 0").coordinates,
+            polygon("1 1, 3 1, 3 3, 1 3, 1 1").coordinates,
+        ])
+
+        #expect(try !fetch(areas.isValid()))
+        #expect(
+            try isEqual(
+                areas.makeValid(),
+                "GeomFromText('POLYGON((0 0, 2 0, 2 1, 3 1, 3 3, 1 3, 1 2, 0 2, 0 0))', 4326)"
+            )
+        )
+    }
+
+    // The last three make GEOSMakeValid crash.
+    @Test(arguments: [
+        "0 0, 1 1, 2 2, 0 0",
+        "0 0, 1 1",
+        "0 0",
+        "0 0, 2 0, 2 2, 0 2, 0 0; 1 1",
+        "nan 0, 2 0, 2 2, nan 0",
+    ])
+    func whatHasNoAreaCannotBeRepaired(rings: String) throws {
+        let area = polygon(rings)
+
+        #expect(try !fetch(area.isValid()))
+        #expect(try fetch(area.makeValid().asGeometry()) == nil)
+    }
+
+    @Test func leavesOutTheLinesWithNoLength() throws {
+        let walked = coordinates("2.16 41.38, 2.17 41.39")
+        let stopped = coordinates("2.17 41.39, 2.17 41.39")
+        let track = Geometry<MultiLineString>([walked, stopped])
+
+        #expect(try !fetch(track.isValid()))
+        #expect(try fetch(track.makeValid().asGeometry())?.coordinates == [walked])
+        #expect(try fetch(Geometry<LineString>(stopped).makeValid().asGeometry()) == nil)
+    }
+
+    @Test func aLineThatCrossesItselfStaysTheSame() throws {
+        let crossed = coordinates("0 0, 2 2, 2 0, 0 2")
+
+        #expect(try fetch(Geometry<LineString>(crossed).makeValid().asGeometry())?.coordinates == [crossed])
+    }
+}
+
+extension InvalidGeometryTests {
+    private func fetch<Value: QueryRepresentable>(_ expression: SQLQueryExpression<Value>) throws -> Value.QueryOutput {
+        try #require(try database.read { try Select<Value, _, _>(expression).fetchOne($0) })
+    }
+
+    private func plain<Value: DatabaseValueConvertible>(_ type: Value.Type, _ sql: String) throws -> Value? {
+        try database.read { try Value.fetchOne($0, sql: "SELECT \(sql)") }
+    }
+
+    // Where two edges cross, GEOS rounds the last digit, so ST_Equals is too strict.
+    private func isEqual(_ area: some QueryExpression<Spatial<Surface, WGS84, Nullable>>, _ sql: String) throws -> Bool {
+        let (outline, size) = try database.read { db in
+            (
+                try #sql("SELECT ST_HausdorffDistance(\(area), \(raw: sql))", as: Double?.self).fetchOne(db) ?? nil,
+                try #sql("SELECT ST_Area(\(area)) - ST_Area(\(raw: sql))", as: Double?.self).fetchOne(db) ?? nil
+            )
+        }
+        return isClose(outline, 0, within: 1e-9) && isClose(size, 0, within: 1e-9)
+    }
+
+    private func insert(_ geometry: Geometry<Polygon>) throws {
+        try database.write { db in
+            let id = try Plot.fetchCount(db) + 1
+            try Plot.insert { Plot(id: id, geometry: geometry) }.execute(db)
+        }
+    }
+}
+
+private func isClose(_ lhs: Double?, _ rhs: Double?, within tolerance: Double = 0.01) -> Bool {
+    guard let lhs, let rhs else { return false }
+    return abs(lhs - rhs) < tolerance
+}
+
+private func coordinates(_ text: String) -> [Coordinate] {
+    text.split(separator: ", ").map { pair in
+        let numbers = pair.split(separator: " ").compactMap { Double($0) }
+        return Coordinate(latitude: numbers[1], longitude: numbers[0])
+    }
+}
+
+private func polygon(_ rings: String) -> Geometry<Polygon> {
+    Geometry(rings.split(separator: "; ").map { coordinates(String($0)) })
+}
+
+private func hex(_ bytes: [UInt8]) -> String {
+    bytes.map { byte in
+        let digits = String(byte, radix: 16)
+        return byte < 16 ? "0\(digits)" : digits
+    }
+    .joined()
+}
