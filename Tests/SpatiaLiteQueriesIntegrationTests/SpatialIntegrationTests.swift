@@ -570,6 +570,29 @@ extension SpatialIntegrationTests {
         #expect(nearest == [3, 1])
     }
 
+    @Test(arguments: [
+        (1500, Coordinate(latitude: 0, longitude: 2.17), Coordinate(latitude: 0.01355, longitude: 2.17)),
+        (1500, Coordinate(latitude: 85, longitude: 2.17), Coordinate(latitude: 85, longitude: 2.32)),
+        (1500, Coordinate(latitude: 89, longitude: 2.17), Coordinate(latitude: 89, longitude: 2.9)),
+        (1500, Coordinate(latitude: 89.99, longitude: 170), Coordinate(latitude: 89.995, longitude: -100)),
+        (500_000, Coordinate(latitude: 75, longitude: 2.17), Coordinate(latitude: 75.67, longitude: 19.62)),
+    ])
+    func findsTheSavedSpotsJustInsideTheRadius(meters: Double, center: Coordinate, spot: Coordinate) throws {
+        try database.write { db in
+            try SavedSpot.insert { SavedSpot(id: 1, geometry: Geometry(spot)) }.execute(db)
+        }
+
+        let (within, nearest) = try database.read { db in
+            try (
+                SavedSpot.where { $0.geometry.isWithin(meters: meters, of: center) }.fetchCount(db),
+                SavedSpot.where { $0.geometry.isNearest(1, to: center, within: meters) }.fetchCount(db)
+            )
+        }
+
+        #expect(within == 1)
+        #expect(nearest == 1)
+    }
+
     @Test func collectsTheLinesOfManyTracks() throws {
         try database.write { db in
             try Track.insert {
