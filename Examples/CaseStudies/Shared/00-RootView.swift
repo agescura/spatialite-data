@@ -80,6 +80,13 @@ struct RootView: View {
                         }
                     }
                 #endif
+                #if os(watchOS)
+                    Section("watchOS") {
+                        NavigationLink("Around me") {
+                            AroundMeView()
+                        }
+                    }
+                #endif
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")

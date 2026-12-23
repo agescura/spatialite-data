@@ -21,12 +21,20 @@
 			remoteGlobalIDString = 000000000000000100000000;
 			remoteInfo = CaseStudies;
 		};
+		000000000000000400000021 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000200000000;
+			remoteInfo = CaseStudiesWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		000000000000000000000120 /* CaseStudies.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaseStudies.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000220 /* CaseStudiesWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CaseStudiesWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000320 /* CaseStudiesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CaseStudiesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000420 /* CaseStudiesWatchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CaseStudiesWatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000021 /* Info-BackgroundLocation.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-BackgroundLocation.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -56,6 +64,11 @@
 			path = iOS;
 			sourceTree = "<group>";
 		};
+		000000000000000000000015 /* watchOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = watchOS;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +91,11 @@
 			files = (
 			);
 		};
+		000000000000000430000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -88,6 +106,7 @@
 				000000000000000000000012 /* CaseStudiesWatch */,
 				000000000000000000000013 /* Shared */,
 				000000000000000000000014 /* iOS */,
+				000000000000000000000015 /* watchOS */,
 				000000000000000000000011 /* CaseStudiesTests */,
 				000000000000000000000021 /* Info-BackgroundLocation.plist */,
 				000000000000000000000020 /* Products */,
@@ -100,6 +119,7 @@
 				000000000000000000000120 /* CaseStudies.app */,
 				000000000000000000000220 /* CaseStudiesWatch.app */,
 				000000000000000000000320 /* CaseStudiesTests.xctest */,
+				000000000000000000000420 /* CaseStudiesWatchTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -144,6 +164,7 @@
 			fileSystemSynchronizedGroups = (
 				000000000000000000000012 /* CaseStudiesWatch */,
 				000000000000000000000013 /* Shared */,
+				000000000000000000000015 /* watchOS */,
 			);
 			name = CaseStudiesWatch;
 			packageProductDependencies = (
@@ -175,6 +196,27 @@
 			productReference = 000000000000000000000320 /* CaseStudiesTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		000000000000000400000000 /* CaseStudiesWatchTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000410000000 /* Build configuration list for PBXNativeTarget "CaseStudiesWatchTests" */;
+			buildPhases = (
+				000000000000000420000000 /* Sources */,
+				000000000000000430000000 /* Frameworks */,
+				000000000000000440000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000400000020 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000011 /* CaseStudiesTests */,
+			);
+			name = CaseStudiesWatchTests;
+			productName = CaseStudiesWatchTests;
+			productReference = 000000000000000000000420 /* CaseStudiesWatchTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -194,6 +236,10 @@
 					000000000000000300000000 = {
 						CreatedOnToolsVersion = 27.3;
 						TestTargetID = 000000000000000100000000;
+					};
+					000000000000000400000000 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = 000000000000000200000000;
 					};
 				};
 			};
@@ -217,6 +263,7 @@
 				000000000000000100000000 /* CaseStudies */,
 				000000000000000200000000 /* CaseStudiesWatch */,
 				000000000000000300000000 /* CaseStudiesTests */,
+				000000000000000400000000 /* CaseStudiesWatchTests */,
 			);
 		};
 /* End PBXProject section */
@@ -233,6 +280,11 @@
 			);
 		};
 		000000000000000340000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		000000000000000440000000 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -255,6 +307,11 @@
 			files = (
 			);
 		};
+		000000000000000420000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -262,6 +319,11 @@
 			isa = PBXTargetDependency;
 			target = 000000000000000100000000 /* CaseStudies */;
 			targetProxy = 000000000000000300000021 /* PBXContainerItemProxy */;
+		};
+		000000000000000400000020 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000200000000 /* CaseStudiesWatch */;
+			targetProxy = 000000000000000400000021 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -491,11 +553,13 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Case Studies";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "The case studies measure and search around your position.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKWatchOnly = YES;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_MODULE_NAME = CaseStudies;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -518,11 +582,13 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Case Studies";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "The case studies measure and search around your position.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKWatchOnly = YES;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_MODULE_NAME = CaseStudies;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -582,6 +648,52 @@
 			};
 			name = Release;
 		};
+		000000000000000411000000 /* Debug configuration for PBXNativeTarget "CaseStudiesWatchTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CCGZFCU763;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CaseStudiesWatch.app/CaseStudiesWatch";
+			};
+			name = Debug;
+		};
+		000000000000000412000000 /* Release configuration for PBXNativeTarget "CaseStudiesWatchTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = CCGZFCU763;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CaseStudiesWatch.app/CaseStudiesWatch";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -614,6 +726,14 @@
 			buildConfigurations = (
 				000000000000000311000000 /* Debug configuration for PBXNativeTarget "CaseStudiesTests" */,
 				000000000000000312000000 /* Release configuration for PBXNativeTarget "CaseStudiesTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		000000000000000410000000 /* Build configuration list for PBXNativeTarget "CaseStudiesWatchTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000411000000 /* Debug configuration for PBXNativeTarget "CaseStudiesWatchTests" */,
+				000000000000000412000000 /* Release configuration for PBXNativeTarget "CaseStudiesWatchTests" */,
 			);
 			defaultConfigurationName = Release;
 		};
