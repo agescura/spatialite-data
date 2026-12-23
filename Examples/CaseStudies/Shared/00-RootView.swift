@@ -111,6 +111,9 @@ struct RootView: View {
                         NavigationLink("A database inside the app") {
                             BundledDatabaseView()
                         }
+                        NavigationLink("City dashboard") {
+                            DashboardView()
+                        }
                     }
                 #endif
             }
