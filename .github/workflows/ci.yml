@@ -17,54 +17,19 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 # One job at a time: GitHub cancels the jobs that wait too long for a Mac.
+# Each job tests the package and the case studies, to wait for fewer Macs.
 jobs:
   macos:
-    name: Package, macOS
+    name: macOS
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - run: swift test
-
-  simulators:
-    name: Package, ${{ matrix.platform }}
-    needs: case-studies
-    if: ${{ !cancelled() }}
-    runs-on: xcode-27
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - platform: iOS
-            device: iPhone 17
-          - platform: tvOS
-            device: Apple TV 4K (4th generation)
-          - platform: visionOS
-            device: Apple Vision Pro
-          - platform: watchOS
-            device: Apple Watch Series 12 (46mm)
-    steps:
-      - uses: actions/checkout@v7
-      - run: >
-          xcodebuild test
-          -scheme spatialite-data-Package
-          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
-          -skipMacroValidation
-
-  case-studies:
-    name: Case studies
-    needs: macos
-    if: ${{ !cancelled() }}
-    runs-on: xcode-27
-    timeout-minutes: 45
-    defaults:
-      run:
+      - name: Test the package
+        run: swift test
+      - name: Test the case studies
+        if: ${{ !cancelled() }}
         working-directory: Examples/CaseStudies
-    steps:
-      - uses: actions/checkout@v7
-      - name: Test on macOS
         run: >
           xcodebuild test
           -project CaseStudies.xcodeproj
@@ -72,10 +37,44 @@ jobs:
           -destination 'platform=macOS,arch=arm64'
           -skipMacroValidation
           CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
-      - name: Build for watchOS
+
+  simulators:
+    name: ${{ matrix.platform }}
+    needs: macos
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: iOS
+            device: iPhone 17
+            scheme: CaseStudies
+          - platform: tvOS
+            device: Apple TV 4K (4th generation)
+            scheme: CaseStudies
+          - platform: visionOS
+            device: Apple Vision Pro
+            scheme: CaseStudies
+          - platform: watchOS
+            device: Apple Watch Series 12 (46mm)
+            scheme: CaseStudiesWatch
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test the package
         run: >
-          xcodebuild build
+          xcodebuild test
+          -scheme spatialite-data-Package
+          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
+          -skipMacroValidation
+      - name: Test the case studies
+        if: ${{ !cancelled() }}
+        working-directory: Examples/CaseStudies
+        run: >
+          xcodebuild test
           -project CaseStudies.xcodeproj
-          -scheme CaseStudiesWatch
-          -destination 'generic/platform=watchOS Simulator'
+          -scheme ${{ matrix.scheme }}
+          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
           -skipMacroValidation
