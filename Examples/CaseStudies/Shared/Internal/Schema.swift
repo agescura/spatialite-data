@@ -182,6 +182,9 @@ extension DependencyValues {
         migrator.registerMigration("Create projected districts") { db in
             try ProjectedDistrict.createTable(db)
         }
+        migrator.registerMigration("Create recordings") { db in
+            try Recording.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database

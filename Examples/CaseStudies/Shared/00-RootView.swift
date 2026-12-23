@@ -44,6 +44,9 @@ struct RootView: View {
                     NavigationLink("Clip a route with a district") {
                         ClippingView()
                     }
+                    NavigationLink("Simplify and compress") {
+                        SimplifyView()
+                    }
                 }
             }
             .formStyle(.grouped)
