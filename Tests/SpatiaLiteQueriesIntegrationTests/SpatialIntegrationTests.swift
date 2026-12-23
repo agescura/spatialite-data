@@ -534,6 +534,87 @@ extension SpatialIntegrationTests {
         #expect(length == nil)
     }
 
+    @Test func areasThatOnlyTouchHaveNoAreaInCommon() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let withTheSameEdge = Self.box(south: 41.380, west: 2.170, north: 41.390, east: 2.180)
+        let withTheSameCorner = Self.box(south: 41.390, west: 2.170, north: 41.400, east: 2.180)
+
+        let (edge, corner) = try database.read { db in
+            (
+                try Select<Geometry<Surface>?, _, _>(area.intersection(withTheSameEdge).asGeometry()).fetchOne(db),
+                try Select<Geometry<Surface>?, _, _>(area.intersection(withTheSameCorner).asGeometry()).fetchOne(db)
+            )
+        }
+
+        #expect(edge == .some(nil))
+        #expect(corner == .some(nil))
+    }
+
+    @Test func leavesOutWhereAnAreaOnlyTouchesAnother() throws {
+        let area = Self.box(south: 41.390, west: 2.160, north: 41.400, east: 2.190)
+        let overlapsAndTouches = Geometry<Polygon>([[
+            Coordinate(latitude: 41.380, longitude: 2.160),
+            Coordinate(latitude: 41.380, longitude: 2.190),
+            Coordinate(latitude: 41.390, longitude: 2.190),
+            Coordinate(latitude: 41.390, longitude: 2.180),
+            Coordinate(latitude: 41.385, longitude: 2.180),
+            Coordinate(latitude: 41.385, longitude: 2.170),
+            Coordinate(latitude: 41.395, longitude: 2.170),
+            Coordinate(latitude: 41.395, longitude: 2.160),
+            Coordinate(latitude: 41.380, longitude: 2.160),
+        ]])
+
+        let common = try database.read { db in
+            try Select<Geometry<Surface>?, _, _>(area.intersection(overlapsAndTouches).asGeometry()).fetchOne(db) ?? nil
+        }
+
+        let polygons = try #require(common?.coordinates)
+        #expect(polygons.count == 1)
+        #expect(polygons[0][0].allSatisfy { $0.latitude >= 41.390 - 1e-9 && $0.longitude <= 2.170 + 1e-9 })
+    }
+
+    @Test func leavesOutWhereALineOnlyTouchesAnArea() throws {
+        let area = Self.box(south: 41.380, west: 2.160, north: 41.390, east: 2.170)
+        let touches = Geometry<LineString>([
+            Coordinate(latitude: 41.400, longitude: 2.160),
+            Coordinate(latitude: 41.380, longitude: 2.180),
+        ])
+        let crossesAndTouches = Geometry<LineString>([
+            Coordinate(latitude: 41.385, longitude: 2.150),
+            Coordinate(latitude: 41.385, longitude: 2.180),
+            Coordinate(latitude: 41.390, longitude: 2.170),
+            Coordinate(latitude: 41.400, longitude: 2.170),
+        ])
+
+        let (touching, crossing) = try database.read { db in
+            (
+                try Select<Geometry<Curves>?, _, _>(touches.intersection(area).asGeometry()).fetchOne(db),
+                try Select<Geometry<Curves>?, _, _>(crossesAndTouches.intersection(area).asGeometry()).fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(touching == .some(nil))
+        let line = try #require(crossing?.coordinates.first)
+        #expect(crossing?.coordinates.count == 1)
+        #expect(isClose(line, [
+            Coordinate(latitude: 41.385, longitude: 2.160),
+            Coordinate(latitude: 41.385, longitude: 2.170),
+        ]))
+    }
+
+    @Test func collectsOnlyOneSavedSpot() throws {
+        let spot = Coordinate(latitude: 41.387, longitude: 2.17)
+        try database.write { db in
+            try SavedSpot.insert { SavedSpot(id: 1, geometry: Geometry(spot)) }.execute(db)
+        }
+
+        let spots = try database.read { db in
+            try SavedSpot.select { $0.geometry.collect().asGeometry() }.fetchOne(db) ?? nil
+        }
+
+        #expect(spots?.coordinates == [spot])
+    }
+
     @Test func findsTheNearestSavedSpotsInMetres() throws {
         let center = Coordinate(latitude: 41.39, longitude: 2.17)
         try database.write { db in

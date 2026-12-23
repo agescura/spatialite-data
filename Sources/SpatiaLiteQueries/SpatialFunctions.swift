@@ -53,7 +53,8 @@ extension QueryExpression where QueryValue: SpatialValue {
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Point {
     public func collect() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_Collect(\(self))")
+        // ST_Collect gives a POINT if there is only one.
+        SQLQueryExpression("CastToMultiPoint(ST_Collect(\(self)))")
     }
 }
 
@@ -74,7 +75,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         _ other: Other
     ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Intersection(\(self), \(other))")
+        // Where two areas only touch, ST_Intersection gives lines and points.
+        SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: Polygon._wkbType))")
     }
 
     public func difference<Other: QueryExpression>(
@@ -114,7 +116,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         _ other: Other
     ) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Intersection(\(self), \(other))")
+        // Where a line only touches an area, ST_Intersection gives points.
+        SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
     }
 
     public func difference<Other: QueryExpression>(

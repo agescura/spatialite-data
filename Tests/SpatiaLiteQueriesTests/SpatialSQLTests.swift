@@ -282,7 +282,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_Area(COALESCE(ConcaveHull(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631)), 3.0), ST_Buffer(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631)), 25.0)))
+            SELECT ST_Area(COALESCE(ConcaveHull(CastToMultiPoint(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631))), 3.0), ST_Buffer(CastToMultiPoint(ST_Collect(ST_Transform(MakePoint("samples"."longitude", "samples"."latitude", 4326), 32631))), 25.0)))
             FROM "samples"
             """
         }
