@@ -105,6 +105,18 @@ extension [Coordinate] {
             }
         } + [last]
     }
+
+    /// The same walk, but in the middle somebody takes the wrong street, some 150 m away.
+    var withDetour: [Coordinate] {
+        let detour = (count * 2 / 5)..<(count * 3 / 5)
+        return enumerated().map { index, coordinate in
+            guard detour.contains(index) else { return coordinate }
+            return Coordinate(
+                latitude: coordinate.latitude + 0.0012,
+                longitude: coordinate.longitude + 0.0012
+            )
+        }
+    }
 }
 
 extension Position {

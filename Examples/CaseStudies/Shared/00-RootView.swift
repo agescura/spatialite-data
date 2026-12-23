@@ -72,6 +72,9 @@ struct RootView: View {
                         NavigationLink("Compass to the nearest place") {
                             CompassView()
                         }
+                        NavigationLink("Follow a route") {
+                            FollowRouteView()
+                        }
                     }
                 #endif
             }
