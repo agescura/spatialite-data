@@ -43,6 +43,12 @@ extension _GeometryCoding {
         _write(coordinates, into: &writer)
         return writer.bytes
     }
+
+    static func _spatiaLiteBlob(_ coordinates: Coordinates, srid: SRID) -> [UInt8] {
+        var writer = _WKBWriter(format: .spatiaLite)
+        _write(coordinates, into: &writer)
+        return writer.spatiaLiteBlob(type: _wkbType(of: coordinates), srid: srid)
+    }
 }
 
 public enum Point: GeometryShape {
@@ -373,6 +379,18 @@ public enum GeometryMember: Equatable, Sendable {
         }
     }
 
+    var elevated: Self {
+        func elevate(_ coordinate: Coordinate) -> ElevatedCoordinate {
+            ElevatedCoordinate(coordinate, elevation: 0)
+        }
+        return switch self {
+        case .pointZ, .lineStringZ, .polygonZ: self
+        case .point(let point): .pointZ(elevate(point))
+        case .lineString(let line): .lineStringZ(line.map(elevate))
+        case .polygon(let rings): .polygonZ(rings.map { $0.map(elevate) })
+        }
+    }
+
     func write(into writer: inout _WKBWriter) {
         switch self {
         case .point(let point):
@@ -446,9 +464,12 @@ public enum GeometryCollection: GeometryShape {
     }
 
     public static func _write(_ members: [GeometryMember], into writer: inout _WKBWriter) {
+        // If one member has an elevation, SpatiaLite reads all of them as if they had it, and mixes up the coordinates
+        // of the lines and the areas that do not.
+        let isElevated = members.contains(where: \.isElevated)
         writer.write(UInt32(members.count))
         for member in members {
-            member.write(into: &writer)
+            (isElevated ? member.elevated : member).write(into: &writer)
         }
     }
 

@@ -74,10 +74,12 @@ public struct SpatialGeometry<Shape: GeometryShape, Reference: StoredReference>:
 }
 
 extension SpatialGeometry: QueryBindable {
+    // SQLiteData saves these bytes as they are when it syncs with iCloud or calls a database function, so they are the
+    // ones that SpatiaLite writes, not WKB.
     public var queryBinding: QueryBinding {
         do {
             try Shape._validate(coordinates)
-            return .blob(wkb)
+            return .blob(Shape._spatiaLiteBlob(coordinates, srid: Reference.srid))
         } catch {
             return .invalid(error)
         }
