@@ -69,6 +69,9 @@ struct RootView: View {
                         NavigationLink("Record a track") {
                             RecordTrackView()
                         }
+                        NavigationLink("Compass to the nearest place") {
+                            CompassView()
+                        }
                     }
                 #endif
             }
