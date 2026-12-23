@@ -157,6 +157,12 @@ struct WKBTests {
         #expect(SRID.utm(around: Coordinate(latitude: 41.39, longitude: 2.17)).rawValue == 32631)
         #expect(SRID.utm(around: Coordinate(latitude: -33.87, longitude: 151.21)).rawValue == 32756)
         #expect(SRID.utm(around: Coordinate(latitude: 0, longitude: 180)).rawValue == 32660)
+        #expect(SRID.utm(around: Coordinate(latitude: 0, longitude: 1e300)).rawValue == 32660)
+        #expect(SRID.utm(around: Coordinate(latitude: 0, longitude: -1e300)).rawValue == 32601)
+        for value in [Double.nan, .infinity, -.infinity] {
+            #expect(SRID.utm(around: Coordinate(latitude: 0, longitude: value)).rawValue == -1)
+            #expect(SRID.utm(around: Coordinate(latitude: value, longitude: 0)).rawValue == -1)
+        }
     }
 }
 

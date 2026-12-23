@@ -92,6 +92,20 @@ import Testing
         #expect(bindings.map(error) == Array(repeating: nil, count: bindings.count))
     }
 
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func aCenterThatIsNotFiniteIsInvalid(value: Double) {
+        for center in [Coordinate(latitude: value, longitude: 2.17), Coordinate(latitude: 41.387, longitude: value)] {
+            let fragments = [
+                Zone.columns.geometry.isWithin(meters: 100, of: center).queryFragment,
+                SavedSpot.columns.geometry.isWithin(meters: 100, of: center).queryFragment,
+                SavedSpot.columns.geometry.isNearest(1, to: center, within: 100).queryFragment,
+            ]
+            for fragment in fragments {
+                #expect(fragment.segments.contains(.binding(Geometry<Point>(center).queryBinding)))
+            }
+        }
+    }
+
     private func expectNotFinite<Shape>(
         _ geometry: Geometry<Shape>,
         sourceLocation: SourceLocation = #_sourceLocation

@@ -128,7 +128,10 @@ public struct SRID: RawRepresentable, Hashable, Sendable, ExpressibleByIntegerLi
     public static let wgs84: SRID = 4326
 
     public static func utm(around coordinate: Coordinate) -> ProjectedSRID {
-        let zone = min(max(Int(((coordinate.longitude + 180) / 6).rounded(.down)) + 1, 1), 60)
+        // There is no zone for it. SpatiaLite does not know this system, so a query that transforms to it throws.
+        guard coordinate.isFinite else { return ProjectedSRID(rawValue: -1) }
+        // The limits come before Int, because it traps if the number is too big.
+        let zone = Int(min(max(((coordinate.longitude + 180) / 6).rounded(.down) + 1, 1), 60))
         return ProjectedSRID(rawValue: (coordinate.latitude >= 0 ? 32_600 : 32_700) + zone)
     }
 }
