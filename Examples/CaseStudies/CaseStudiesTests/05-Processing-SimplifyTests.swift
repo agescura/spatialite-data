@@ -1,4 +1,3 @@
-import Dependencies
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -59,14 +58,5 @@ struct SimplifyTests {
                 FROM "recordings"
                 """
         )
-    }
-
-    private func withDatabase(_ operation: (Database) throws -> Void) throws {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            try database.read(operation)
-        }
     }
 }

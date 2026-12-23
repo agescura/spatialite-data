@@ -1,4 +1,3 @@
-import Dependencies
 import SQLiteData
 import Testing
 
@@ -41,13 +40,8 @@ struct DistanceAndLengthTests {
     }
 
     private func measurements() throws -> [RouteMeasurement] {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            return try database.read { db in
-                try Route.measurements.fetchAll(db)
-            }
+        try withDatabase { db in
+            try Route.measurements.fetchAll(db)
         }
     }
 }

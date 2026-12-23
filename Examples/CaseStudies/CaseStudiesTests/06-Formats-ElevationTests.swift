@@ -1,4 +1,3 @@
-import Dependencies
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -54,14 +53,5 @@ struct ElevationTests {
                 WHERE (("hikes"."id") = (1))
                 """
         )
-    }
-
-    private func withDatabase(_ operation: (Database) throws -> Void) throws {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            try database.read(operation)
-        }
     }
 }

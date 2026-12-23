@@ -1,4 +1,3 @@
-import Dependencies
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -54,13 +53,8 @@ struct GeoJSONTests {
     }
 
     private func parse(_ text: String) throws -> ParsedGeoJSON {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            return try #require(
-                try database.read { db in try ParsedGeoJSON.reading(text).fetchOne(db) }
-            )
+        try withDatabase { db in
+            try #require(try ParsedGeoJSON.reading(text).fetchOne(db))
         }
     }
 }

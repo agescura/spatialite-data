@@ -1,4 +1,3 @@
-import Dependencies
 import SQLiteData
 import Testing
 
@@ -49,13 +48,8 @@ struct NearbyTests {
     }
 
     private func nearby(_ center: Center, meters: Double) throws -> [NearbyPlace] {
-        try withDependencies {
-            try $0.bootstrapDatabase()
-        } operation: {
-            @Dependency(\.defaultDatabase) var database
-            return try database.read { db in
-                try Place.nearby(center.coordinate, meters: meters).fetchAll(db)
-            }
+        try withDatabase { db in
+            try Place.nearby(center.coordinate, meters: meters).fetchAll(db)
         }
     }
 }
