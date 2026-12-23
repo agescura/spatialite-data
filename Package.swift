@@ -6,6 +6,10 @@ let package = Package(
     name: "spatialite-data",
     platforms: [
         .iOS(.v16),
+        .macOS(.v13),
+        .tvOS(.v16),
+        .visionOS(.v1),
+        .watchOS(.v9),
     ],
     products: [
         .library(
@@ -90,6 +94,7 @@ let package = Package(
                 .copy("Resources/proj.db")
             ],
             linkerSettings: [
+                .linkedLibrary("c++"),
                 .linkedLibrary("z"),
                 .linkedLibrary("iconv")
             ]
@@ -114,9 +119,18 @@ let package = Package(
             name: "SpatiaLiteQueriesTests",
             dependencies: [
                 "SpatiaLiteQueries",
-                .product(name: "InlineSnapshotTesting", package: "swift-snapshot-testing"),
+                // swift-snapshot-testing does not build for visionOS and watchOS.
+                .product(
+                    name: "InlineSnapshotTesting",
+                    package: "swift-snapshot-testing",
+                    condition: .when(platforms: [.iOS, .macOS, .tvOS])
+                ),
                 .product(name: "StructuredQueries", package: "swift-structured-queries"),
-                .product(name: "StructuredQueriesTestSupport", package: "swift-structured-queries"),
+                .product(
+                    name: "StructuredQueriesTestSupport",
+                    package: "swift-structured-queries",
+                    condition: .when(platforms: [.iOS, .macOS, .tvOS])
+                ),
             ]
         ),
         .testTarget(
@@ -130,7 +144,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "Internals",
-            path: "Sources/Internals/SpatiaGIS.xcframework"
+            url: "https://github.com/agescura/spatialite-data/releases/download/0.1.0/SpatiaGIS.xcframework.zip",
+            checksum: "64f23ba51bab3dae16c90f6404cbcc2c3d9921cf83a1ce5be15b18c5a8adec5b"
         )
     ]
 )

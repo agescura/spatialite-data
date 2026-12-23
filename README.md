@@ -7,7 +7,7 @@ SpatiaLiteData provides a Swift Package Manager integration for [SpatiaLite](htt
 It combines a Swift-facing API with a native SpatiaLite-based spatial engine, allowing applications to store, query and process geographic data locally using SQLite and spatial SQL.
 
 [![Swift](https://img.shields.io/badge/Swift-6.4-orange.svg)](https://swift.org)
-[![iOS](https://img.shields.io/badge/iOS-16%2B-lightgrey.svg)](https://developer.apple.com/ios/)
+[![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20macOS%20%7C%20tvOS%20%7C%20visionOS%20%7C%20watchOS-lightgrey.svg)](#supported-platforms)
 [![Xcode](https://img.shields.io/badge/Xcode-27%2B-blue.svg)](https://developer.apple.com/xcode/)
 [![Swift Package Manager](https://img.shields.io/badge/Swift%20Package%20Manager-compatible-brightgreen.svg)](https://www.swift.org/package-manager/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -72,11 +72,15 @@ This makes spatial database functionality available as part of a regular Swift P
 
 ## Supported Platforms
 
-| Platform | Minimum version | Architectures                 |
-| -------- | --------------- | ----------------------------- |
-| iOS      | 16.0+           | arm64 (device), arm64 (simulator) |
+| Platform | Minimum version | Architectures                               |
+| -------- | --------------- | ------------------------------------------- |
+| iOS      | 16.0+           | arm64 (device), arm64 (simulator)           |
+| macOS    | 13.0+           | arm64, x86_64                               |
+| tvOS     | 16.0+           | arm64 (device), arm64 (simulator)           |
+| visionOS | 1.0+            | arm64 (device), arm64 (simulator)           |
+| watchOS  | 9.0+            | arm64, arm64_32 (device), arm64 (simulator) |
 
-The bundled native library only contains iOS slices. macOS, tvOS, watchOS and the Intel simulator are not supported yet.
+The simulators of Intel Macs are not supported.
 
 ### Toolchain
 
@@ -112,7 +116,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.0.1"
+        from: "0.1.0"
     )
 ]
 ```
@@ -423,7 +427,13 @@ git clone https://github.com/agescura/spatialite-data.git
 cd spatialite-data
 ```
 
-The native library only has iOS slices, so `swift build` and `swift test` on macOS do not work. Build and test with Xcode for an iOS destination:
+Run the tests on the Mac:
+
+```bash
+swift test
+```
+
+Or with Xcode for any other platform:
 
 ```bash
 xcodebuild test \
@@ -439,6 +449,20 @@ xcodebuild test \
     -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
+The SQL snapshot tests do not run on visionOS and watchOS, because swift-snapshot-testing does not build there.
+
+### Native library
+
+The native library is not stored in the repository. Swift Package Manager downloads it from the [GitHub release](https://github.com/agescura/spatialite-data/releases) that `Package.swift` points to, and checks its checksum.
+
+`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
+
+```bash
+Scripts/build-native.sh
+```
+
+To publish a new build, attach the archive to a release and update the `url` and `checksum` of the `Internals` target in `Package.swift`.
+
 ---
 
 ## Project Structure
@@ -447,12 +471,12 @@ xcodebuild test \
 spatialite-data/
 │
 ├── Package.swift
+├── Scripts/
+│   └── build-native.sh
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
-│   ├── SpatiaLiteQueries/
-│   └── Internals/
-│       └── SpatiaGIS.xcframework
+│   └── SpatiaLiteQueries/
 │
 ├── Tests/
 │   ├── SpatiaLiteDataTests/
@@ -475,7 +499,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.0.1**
+**0.1.0**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 
@@ -491,9 +515,9 @@ Potential future improvements include:
 * [ ] More spatial convenience APIs
 * [ ] Improved database lifecycle management
 * [ ] More comprehensive test coverage
-* [x] Example iOS application
+* [x] Example application for every platform
 * [ ] Swift Package Index documentation
-* [ ] Additional Apple platforms and architectures where appropriate
+* [x] macOS, tvOS, visionOS and watchOS
 * [ ] Stable `1.0.0` API
 
 The roadmap may evolve as the package matures.
