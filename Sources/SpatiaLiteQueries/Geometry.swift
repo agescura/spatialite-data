@@ -2,7 +2,7 @@ import StructuredQueriesCore
 
 public protocol SpatialReference {}
 
-public protocol StoredReference: SpatialReference {
+public protocol StoredReference: SpatialReference, SendableMetatype {
     static var srid: SRID { get }
 }
 

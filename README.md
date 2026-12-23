@@ -395,6 +395,9 @@ enum ETRS89UTM31N: StoredReference {
 `Parcel.addGeometryColumn(\.geometry)` then creates the column with SRID 25831, and decoding a geometry
 in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
 
+Conform to `StoredReference` where you declare the type, as above. In a module that is main actor by
+default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
+
 ---
 
 ## Package Architecture
@@ -480,6 +483,7 @@ spatialite-data/
 │
 ├── Tests/
 │   ├── SpatiaLiteDataTests/
+│   ├── SpatiaLiteMainActorTests/
 │   ├── SpatiaLiteQueriesTests/
 │   └── SpatiaLiteQueriesIntegrationTests/
 │
@@ -499,7 +503,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.1.0**
+**0.1.1**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 

@@ -142,6 +142,16 @@ let package = Package(
                 .product(name: "SQLiteData", package: "sqlite-data"),
             ]
         ),
+        .testTarget(
+            name: "SpatiaLiteMainActorTests",
+            dependencies: [
+                "SpatiaLiteData",
+                "SpatiaLiteQueries",
+                .product(name: "SQLiteData", package: "sqlite-data"),
+            ],
+            // The default isolation of a new Xcode app.
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
         .binaryTarget(
             name: "Internals",
             url: "https://github.com/agescura/spatialite-data/releases/download/0.1.0/SpatiaGIS.xcframework.zip",
