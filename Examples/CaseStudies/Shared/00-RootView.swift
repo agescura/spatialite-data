@@ -114,6 +114,9 @@ struct RootView: View {
                         NavigationLink("City dashboard") {
                             DashboardView()
                         }
+                        NavigationLink("Guided tour") {
+                            GuidedTourView()
+                        }
                     }
                 #endif
             }
