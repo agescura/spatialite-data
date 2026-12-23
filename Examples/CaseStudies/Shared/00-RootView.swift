@@ -127,6 +127,9 @@ struct RootView: View {
                         NavigationLink("A track in relief") {
                             TrackReliefView()
                         }
+                        NavigationLink("Approximate location") {
+                            ApproximateLocationView()
+                        }
                     }
                 #endif
             }
