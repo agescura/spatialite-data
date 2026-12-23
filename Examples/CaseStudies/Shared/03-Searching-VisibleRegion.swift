@@ -23,11 +23,11 @@ extension Place {
     //
     // SELECT "places"."id", "places"."name", "places"."location"
     // FROM "places"
-    // WHERE ("places"."rowid" IN (
+    // WHERE (("places"."rowid" IN (
     //   SELECT "rowid" FROM "SpatialIndex"
     //   WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location'
     //   AND "search_frame" = BuildMbr(2.16, 41.38, 2.18, 41.39, 4326)
-    // ))
+    // ) AND "places"."rowid" IS NOT NULL))
     // ORDER BY "places"."name"
     static func inside(_ frame: SearchFrame) -> SelectOf<Place> {
         Place

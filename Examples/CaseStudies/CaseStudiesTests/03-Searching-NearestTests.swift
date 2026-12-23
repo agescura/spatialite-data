@@ -37,12 +37,12 @@ struct NearestTests {
                 SELECT "places"."id" AS "id", "places"."name" AS "name", \
                 ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
                 FROM "places"
-                WHERE (("places"."rowid" IN (\
+                WHERE ((("places"."rowid" IN (\
                 SELECT "fid" FROM "KNN2" \
                 WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location' \
                 AND "ref_geometry" = MakePoint(2.17, 41.387, 4326) \
                 AND "radius" = 0.06027032455902142 AND "max_items" = 3\
-                )) AND (\
+                ) AND "places"."rowid" IS NOT NULL)) AND (\
                 PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)\
                 ))
                 ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)

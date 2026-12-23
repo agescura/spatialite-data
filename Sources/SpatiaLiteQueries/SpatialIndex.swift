@@ -20,25 +20,26 @@ public struct SearchFrame: Sendable {
     }
 }
 
+// The rowid is NULL if a left join finds no row, and then IN gives NULL. The second condition makes it false.
 extension TableColumn where Value: SpatialValue {
     public func spatialIndexIntersects(_ frame: SearchFrame) -> SQLQueryExpression<Bool> {
         SQLQueryExpression(
             """
-            \(Root.self)."rowid" IN (\
+            (\(Root.self)."rowid" IN (\
             SELECT "rowid" FROM "SpatialIndex" \
             WHERE "f_table_name" = \(bind: Root.tableName) \
             AND "f_geometry_column" = \(bind: name) \
-            AND "search_frame" = \(frame.queryFragment))
+            AND "search_frame" = \(frame.queryFragment)) \
+            AND \(Root.self)."rowid" IS NOT NULL)
             """
         )
     }
-}
 
-extension TableColumn where Value: SpatialValue {
     public func isInSpatialIndex() -> SQLQueryExpression<Bool> {
         SQLQueryExpression(
             """
-            \(Root.self)."rowid" IN (SELECT "pkid" FROM \(quote: "idx_\(Root.tableName)_\(name)"))
+            (\(Root.self)."rowid" IN (SELECT "pkid" FROM \(quote: "idx_\(Root.tableName)_\(name)")) \
+            AND \(Root.self)."rowid" IS NOT NULL)
             """
         )
     }
@@ -68,13 +69,14 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
         return SQLQueryExpression(
             SQLQueryExpression<Bool>(
                 """
-                \(Root.self)."rowid" IN (\
+                (\(Root.self)."rowid" IN (\
                 SELECT "fid" FROM "KNN2" \
                 WHERE "f_table_name" = \(bind: Root.tableName) \
                 AND "f_geometry_column" = \(bind: name) \
                 AND "ref_geometry" = \(Geometry<Point>(center)) \
                 AND "radius" = \(degrees) \
-                AND "max_items" = \(limit))
+                AND "max_items" = \(limit)) \
+                AND \(Root.self)."rowid" IS NOT NULL)
                 """
             )
                 && SQLQueryExpression<Bool>("PtDistWithin(\(self), \(Geometry<Point>(center)), \(meters), 1)")

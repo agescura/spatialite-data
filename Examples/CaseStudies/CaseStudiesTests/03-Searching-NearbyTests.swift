@@ -36,11 +36,11 @@ struct NearbyTests {
                 SELECT "places"."id" AS "id", "places"."name" AS "name", \
                 ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
                 FROM "places"
-                WHERE (("places"."rowid" IN (\
+                WHERE ((("places"."rowid" IN (\
                 SELECT "rowid" FROM "SpatialIndex" \
                 WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location' \
                 AND "search_frame" = BuildCircleMbr(2.17, 41.387, 0.006027031974909526, 4326)\
-                )) AND (\
+                ) AND "places"."rowid" IS NOT NULL)) AND (\
                 PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 500.0, 1)\
                 ))
                 ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)

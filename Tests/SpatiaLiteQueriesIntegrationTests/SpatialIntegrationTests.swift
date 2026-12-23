@@ -564,6 +564,64 @@ extension SpatialIntegrationTests {
         #expect(distances.map { rounded($0, $1, $2, $3) } == [[418, 418, 274, 418], [nil, nil, nil, nil]])
     }
 
+    @Test func aMissingRowIsNotInTheSpatialIndex() throws {
+        let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+            try SavedSpot.insert {
+                SavedSpot(id: 1, geometry: spot)
+                SavedSpot(id: 2, geometry: spot)
+            }
+            .execute(db)
+        }
+        let frame = SearchFrame.box(
+            southWest: Coordinate(latitude: 41.38, longitude: 2.16),
+            northEast: Coordinate(latitude: 41.40, longitude: 2.18)
+        )
+        let spots = SavedSpot.order(by: \.id).leftJoin(Track.all) { $0.id.eq($1.id) }
+
+        let (inIndex, inFrame) = try database.read { db in
+            (
+                try spots.select { $1.geometry.isInSpatialIndex() }.fetchAll(db),
+                try spots.select { $1.geometry.spatialIndexIntersects(frame) }.fetchAll(db)
+            )
+        }
+        let (outOfIndex, outOfFrame) = try database.read { db in
+            (
+                try spots.where { !$1.geometry.isInSpatialIndex() }.select { spot, _ in spot.id }.fetchAll(db),
+                try spots.where { !$1.geometry.spatialIndexIntersects(frame) }.select { spot, _ in spot.id }.fetchAll(db)
+            )
+        }
+
+        #expect(inIndex == [true, false])
+        #expect(inFrame == [true, false])
+        #expect(outOfIndex == [2])
+        #expect(outOfFrame == [2])
+    }
+
+    @Test func aMissingRowIsNotNearby() throws {
+        let center = Coordinate(latitude: 41.387, longitude: 2.165)
+        try database.write { db in
+            try Track.insert {
+                gracia
+                seafront
+            }
+            .execute(db)
+            try SavedSpot.insert { SavedSpot(id: 1, geometry: Geometry(center)) }.execute(db)
+        }
+        let tracks = Track.order(by: \.id).leftJoin(SavedSpot.all) { $0.id.eq($1.id) }
+
+        let (within, nearest) = try database.read { db in
+            (
+                try tracks.select { $1.geometry.isWithin(meters: 100, of: center) }.fetchAll(db),
+                try tracks.select { $1.geometry.isNearest(1, to: center, within: 100) }.fetchAll(db)
+            )
+        }
+
+        #expect(within == [true, false])
+        #expect(nearest == [true, false])
+    }
+
     @Test func thereIsADistanceIfNoGeometryIsMissing() throws {
         let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
         let srid = SRID.utm(around: spot.coordinates)
