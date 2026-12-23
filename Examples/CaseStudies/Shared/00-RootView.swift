@@ -48,6 +48,11 @@ struct RootView: View {
                         SimplifyView()
                     }
                 }
+                Section("Formats") {
+                    NavigationLink("Read and write GeoJSON") {
+                        GeoJSONView()
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Case Studies")
