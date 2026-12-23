@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import SpatiaLiteData
 import SpatiaLiteQueries
+import SQLite3
 import SQLiteData
 import Testing
 
@@ -280,6 +281,51 @@ struct PlainSQLTests {
         )
     }
 
+    @Test func searchesTheSpatialIndexForEachRowOfAJoin() throws {
+        try expectSameRows(
+            spotsInTheBoundsOfZones,
+            """
+            SELECT zones.id AS zone, savedSpots.id AS spot
+            FROM zones JOIN savedSpots ON MbrIntersects(savedSpots.geometry, zones.geometry)
+            ORDER BY zones.id, savedSpots.id
+            """
+        )
+    }
+
+    @Test func leavesNoStatementOpenAfterAJoin() throws {
+        let (before, after) = try database.read { db in
+            // The first time, the database keeps the statement of the query to use it again.
+            _ = try spotsInTheBoundsOfZones.fetchAll(db)
+            let before = openStatements(db)
+            _ = try spotsInTheBoundsOfZones.fetchAll(db)
+            return (before, openStatements(db))
+        }
+
+        #expect(after == before)
+    }
+
+    // A 32-bit float can store 2.25 but not 2.17, and the index rounds the others to 2.25.
+    @Test(arguments: [2.17, 2.25, 2.25.nextUp, 2.25.nextDown, -2.25.nextUp, -2.25.nextDown, 2.250_000_000_000_4])
+    func findsTheSpotsOnTheEdgeOfTheFrame(degrees: Double) throws {
+        let corner = Coordinate(latitude: degrees, longitude: degrees)
+        let frames: [SearchFrame] = [
+            .box(southWest: corner, northEast: Coordinate(latitude: degrees + 1, longitude: degrees + 1)),
+            .box(southWest: Coordinate(latitude: degrees - 1, longitude: degrees - 1), northEast: corner),
+            .bounds(of: Geometry<Point>(corner)),
+        ]
+        try database.write { db in
+            try SavedSpot.insert { SavedSpot(id: 100, geometry: Geometry(corner)) }.execute(db)
+        }
+
+        let found = try database.read { db in
+            try frames.map { frame in
+                try SavedSpot.where { $0.geometry.spatialIndexIntersects(frame) }.select(\.id).fetchAll(db)
+            }
+        }
+
+        #expect(found == [[100], [100], [100]])
+    }
+
     @Test(arguments: [0, 41.387, 78, 89])
     func findsTheSpotsWithinARadius(latitude: Double) throws {
         let center = Coordinate(latitude: latitude, longitude: 2.17)
@@ -331,6 +377,19 @@ struct PlainSQLTests {
 }
 
 extension PlainSQLTests {
+    private var spotsInTheBoundsOfZones: some StructuredQueriesCore.Statement<(Int, Int)> {
+        Zone
+            .join(SavedSpot.all) { $1.geometry.spatialIndexIntersects(.bounds(of: $0.geometry)) }
+            .order { ($0.id, $1.id) }
+            .select { ($0.id, $1.id) }
+    }
+
+    private func openStatements(_ db: Database) -> Int {
+        sequence(first: sqlite3_next_stmt(db.sqliteConnection, nil)) { sqlite3_next_stmt(db.sqliteConnection, $0) }
+            .prefix { $0 != nil }
+            .count
+    }
+
     private func expectSameRows<each Value: QueryRepresentable>(
         _ query: some StructuredQueriesCore.Statement<(repeat each Value)>,
         _ sql: String,

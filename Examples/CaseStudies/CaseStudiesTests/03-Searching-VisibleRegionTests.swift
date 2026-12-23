@@ -50,9 +50,10 @@ struct VisibleRegionTests {
                 SELECT "places"."id", "places"."name", "places"."location"
                 FROM "places"
                 WHERE (("places"."rowid" IN (\
-                SELECT "rowid" FROM "SpatialIndex" \
-                WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location' \
-                AND "search_frame" = BuildMbr(2.16, 41.38, 2.18, 41.39, 4326)\
+                SELECT "pkid" FROM (SELECT BuildMbr(2.16, 41.38, 2.18, 41.39, 4326) AS "frame") \
+                CROSS JOIN "idx_places_location" \
+                WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
                 ) AND "places"."rowid" IS NOT NULL))
                 ORDER BY "places"."name"
                 """

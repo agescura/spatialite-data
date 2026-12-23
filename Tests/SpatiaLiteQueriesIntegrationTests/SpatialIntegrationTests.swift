@@ -599,6 +599,28 @@ extension SpatialIntegrationTests {
         #expect(outOfFrame == [2])
     }
 
+    @Test func nothingIsInAMissingFrame() throws {
+        let spot = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.165))
+        try database.write { db in
+            try Track.insert { gracia }.execute(db)
+            try SavedSpot.insert {
+                SavedSpot(id: 1, geometry: spot)
+                SavedSpot(id: 2, geometry: spot)
+            }
+            .execute(db)
+        }
+
+        let inFrame = try database.read { db in
+            try SavedSpot
+                .order(by: \.id)
+                .leftJoin(Track.all) { $0.id.eq($1.id) }
+                .select { $0.geometry.spatialIndexIntersects(.bounds(of: $1.geometry)) }
+                .fetchAll(db)
+        }
+
+        #expect(inFrame == [true, false])
+    }
+
     @Test(arguments: [
         ([], GeometryEncodingError.empty),
         ([[]], .empty),

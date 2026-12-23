@@ -22,14 +22,17 @@ public struct SearchFrame: Sendable {
 
 // The rowid is NULL if a left join finds no row, and then IN gives NULL. The second condition makes it false.
 extension TableColumn where Value: SpatialValue {
+    // The virtual table "SpatialIndex" of SpatiaLite leaves a statement open for each row of a join, so this reads the
+    // R*Tree. SpatiaLite rounds the coordinates to 12 decimals to save them there, and the margin makes up for it.
+    // The subquery has no FROM, so SQLite evaluates the frame only once.
     public func spatialIndexIntersects(_ frame: SearchFrame) -> SQLQueryExpression<Bool> {
         SQLQueryExpression(
             """
             (\(Root.self)."rowid" IN (\
-            SELECT "rowid" FROM "SpatialIndex" \
-            WHERE "f_table_name" = \(bind: Root.tableName) \
-            AND "f_geometry_column" = \(bind: name) \
-            AND "search_frame" = \(frame.queryFragment)) \
+            SELECT "pkid" FROM (SELECT \(frame.queryFragment) AS "frame") \
+            CROSS JOIN \(quote: "idx_\(Root.tableName)_\(name)") \
+            WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+            AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) \
             AND \(Root.self)."rowid" IS NOT NULL)
             """
         )
