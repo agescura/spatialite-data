@@ -101,6 +101,9 @@ struct RootView: View {
                         NavigationLink("SQL console") {
                             SQLConsoleView()
                         }
+                        NavigationLink("Coordinate reference systems") {
+                            ReferenceSystemsView()
+                        }
                     }
                 #endif
             }
