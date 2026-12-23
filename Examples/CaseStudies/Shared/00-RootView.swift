@@ -52,6 +52,9 @@ struct RootView: View {
                     NavigationLink("Read and write GeoJSON") {
                         GeoJSONView()
                     }
+                    NavigationLink("Elevation profile") {
+                        ElevationView()
+                    }
                 }
             }
             .formStyle(.grouped)
