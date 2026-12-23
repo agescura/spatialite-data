@@ -406,8 +406,8 @@ in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
 Conform to `StoredReference` where you declare the type, as above. In a module that is main actor by
 default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
 
-An empty geometry, or a line with only one point, cannot be saved or used in a query: the database throws a
-`QueryBindingError` whose `underlyingError` is a `GeometryEncodingError`.
+An empty geometry, a line with only one point, or a geometry with a NaN or infinite coordinate cannot be saved or
+used in a query: the database throws a `QueryBindingError` whose `underlyingError` is a `GeometryEncodingError`.
 
 `distance(to:)` returns meters on the WGS 84 ellipsoid, and `closestPoint(to:)` returns the point of a line or
 an area that is closest to another point:
