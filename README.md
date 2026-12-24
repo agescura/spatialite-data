@@ -607,6 +607,30 @@ let sections = try Fountain
     .fetchAll(db, sectionBy: { here.compassPoint(to: $0.location) })
 ```
 
+The name of a section can also come from another table. Here it is a text, so `@FetchAll` can read it:
+
+```swift
+@Table struct District {
+    let id: Int
+    var name = ""
+    var boundary: Geometry<Polygon>
+}
+
+@FetchAll(
+    Fountain
+        .leftJoin(District.all) { fountains, districts in
+            districts.boundary.spatialIndexIntersects(.bounds(of: fountains.location))
+                && districts.boundary.covers(fountains.location)
+        }
+        .select { fountains, _ in fountains },
+    sectionBy: { _, districts in districts.name.asc(nulls: .last) }
+)
+var fountains
+```
+
+The fountains outside of every district go at the end, in a section whose name is `nil`. A fountain on the border of two
+districts is in both sections.
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 
@@ -617,12 +641,6 @@ which `createSpatialIndex(_:)` makes. Without it, or on a view, the database thr
 first, or every row of one table is compared with every row of the other:
 
 ```swift
-@Table struct District {
-    let id: Int
-    var name = ""
-    var boundary: Geometry<Polygon>
-}
-
 let fountainsInEachDistrict = try District
     .group(by: \.id)
     .join(Fountain.all) { districts, fountains in
