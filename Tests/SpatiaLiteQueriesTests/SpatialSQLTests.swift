@@ -143,7 +143,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT AsText(ST_Transform(CASE WHEN MbrMaxX(ST_Union(ST_Transform("tracks"."geometry", 32631))) < 1e999 THEN ST_Buffer(ST_Union(ST_Transform("tracks"."geometry", 32631)), 15.0) END, 4326))
+            SELECT AsText(ST_Transform((SELECT CASE WHEN MbrMaxX("g1") < 1e999 THEN ST_Buffer("g1", 15.0) END FROM (SELECT ST_Union(ST_Transform("tracks"."geometry", 32631)) AS "g1")), 4326))
             FROM "tracks"
             """
         }
@@ -174,7 +174,7 @@ struct SpatialSQLTests {
             """
             SELECT "tracks"."id", "savedSpots"."id"
             FROM "tracks"
-            JOIN "savedSpots" ON (("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)) AS "frame" UNION ALL SELECT ShiftCoords(ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)), 360, 0) AS "frame" UNION ALL SELECT ShiftCoords(ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)), -360, 0) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (CASE WHEN MbrMaxX(ST_Transform("savedSpots"."geometry", 32631)) + MbrMaxX(ST_Transform("tracks"."geometry", 32631)) < 1e999 THEN ST_Distance(ST_Transform("savedSpots"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) <= 100.0 ELSE 0 END)
+            JOIN "savedSpots" ON (("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT ShiftCoords("frame", "turn", 0) AS "frame" FROM (SELECT ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)) AS "frame") CROSS JOIN (SELECT 0 AS "turn" UNION ALL SELECT 360 UNION ALL SELECT -360)) CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND ((SELECT CASE WHEN MbrMaxX("g1") + MbrMaxX("g2") < 1e999 THEN ST_Distance("g1", "g2") <= 100.0 ELSE 0 END FROM (SELECT ST_Transform("savedSpots"."geometry", 32631) AS "g1", ST_Transform("tracks"."geometry", 32631) AS "g2")))
             """
         }
     }
@@ -335,7 +335,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_Transform(CASE ST_Intersects(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)) WHEN 1 THEN ST_PointOnSurface(ST_Intersection(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631))) WHEN 0 THEN ST_ClosestPoint(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)) END, 4326)
+            SELECT ST_Transform((SELECT CASE ST_Intersects("g1", "g2") WHEN 1 THEN ST_PointOnSurface(ST_Intersection("g1", "g2")) WHEN 0 THEN ST_ClosestPoint("g1", "g2") END FROM (SELECT ST_Transform("streets"."geometry", 32631) AS "g1", ST_Transform("streets"."geometry", 32631) AS "g2")), 4326)
             FROM "streets"
             """
         }
@@ -390,7 +390,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT CASE WHEN ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) IN (0, 1) THEN ST_HausdorffDistance(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) END, ST_Distance(ST_EndPoint(ST_GeometryN("tracks"."geometry", ST_NumGeometries("tracks"."geometry"))), MakePoint(2.166, 41.39, 4326), 1)
+            SELECT (SELECT CASE WHEN ST_Intersects("g1", "g2") BETWEEN 0 AND 1 THEN ST_HausdorffDistance("g1", "g2") END FROM (SELECT ST_Transform("tracks"."geometry", 32631) AS "g1", ST_Transform("tracks"."geometry", 32631) AS "g2")), ST_Distance(ST_EndPoint(ST_GeometryN("tracks"."geometry", ST_NumGeometries("tracks"."geometry"))), MakePoint(2.166, 41.39, 4326), 1)
             FROM "tracks"
             """
         }
@@ -442,6 +442,28 @@ struct SpatialSQLTests {
         }
     }
 
+    // The projection of the street is in a subquery. The one of the point is the same in every row, and SQLite calculates it
+    // once where it is.
+    @Test func calculatesOnceWhatChangesInEveryRow() {
+        let srid = SRID.utm(around: center)
+        let point = Geometry<Point>(center).transform(to: srid)
+
+        assertInlineSnapshot(
+            of: Street.select {
+                (
+                    $0.geometry.transform(to: srid).fraction(closestTo: point),
+                    $0.geometry.length(within: Geometry<Point>(center).buffer(degrees: 0.01))
+                )
+            },
+            as: .sql
+        ) {
+            """
+            SELECT (SELECT CASE WHEN ST_Intersects("g1", ST_Transform(MakePoint(2.166, 41.39, 4326), 32631)) BETWEEN 0 AND 1 THEN Line_Locate_Point("g1", ST_Transform(MakePoint(2.166, 41.39, 4326), 32631)) END FROM (SELECT ST_Transform("streets"."geometry", 32631) AS "g1")), CASE WHEN ST_Within("streets"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1 THEN ST_Length("streets"."geometry", 1) ELSE ST_Length(ST_Intersection("streets"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END
+            FROM "streets"
+            """
+        }
+    }
+
     @Test func usesAnAggregateAsASubquery() {
         let srid = SRID.utm(around: center)
         let walked = Track.select { $0.geometry.transform(to: srid).buffer(meters: 15).union().blob() }
@@ -452,7 +474,7 @@ struct SpatialSQLTests {
         ) {
             """
             SELECT ST_Length(ST_Difference(ST_Transform("streets"."geometry", 32631), (
-              SELECT ST_Union(CASE WHEN MbrMaxX(ST_Transform("tracks"."geometry", 32631)) < 1e999 THEN ST_Buffer(ST_Transform("tracks"."geometry", 32631), 15.0) END)
+              SELECT ST_Union((SELECT CASE WHEN MbrMaxX("g1") < 1e999 THEN ST_Buffer("g1", 15.0) END FROM (SELECT ST_Transform("tracks"."geometry", 32631) AS "g1")))
               FROM "tracks"
             )))
             FROM "streets"

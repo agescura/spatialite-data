@@ -53,10 +53,11 @@ struct SimplifyTests {
                 ST_Transform("recordings"."path", 32631), 10.0), 4326), 1) AS "simplifiedLength", \
                 length(CompressGeometry(ST_Transform(ST_SimplifyPreserveTopology(\
                 ST_Transform("recordings"."path", 32631), 10.0), 4326))) AS "simplifiedBytes", \
-                CASE WHEN ST_Intersects(ST_Transform("recordings"."path", 32631), \
-                ST_SimplifyPreserveTopology(ST_Transform("recordings"."path", 32631), 10.0)) IN (0, 1) \
-                THEN ST_HausdorffDistance(ST_Transform("recordings"."path", 32631), \
-                ST_SimplifyPreserveTopology(ST_Transform("recordings"."path", 32631), 10.0)) END AS "deviation"
+                (SELECT CASE WHEN ST_Intersects("g1", "g2") BETWEEN 0 AND 1 \
+                THEN ST_HausdorffDistance("g1", "g2") END FROM (SELECT \
+                ST_Transform("recordings"."path", 32631) AS "g1", \
+                ST_SimplifyPreserveTopology(ST_Transform("recordings"."path", 32631), 10.0) AS "g2"\
+                )) AS "deviation"
                 FROM "recordings"
                 """
         )

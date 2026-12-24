@@ -32,18 +32,19 @@ extension QueryExpression where QueryValue: SpatialValue {
         by other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(covered("ST_CoveredBy(\(self), \(other))", "\(self)", "\(other)"))
+        SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { covered("ST_CoveredBy", $0, $1) })
     }
 }
 
 // Some functions crash if GEOS cannot build one of the geometries, for example an area with a ring of one point.
 // ST_Intersects finds those before it asks GEOS, and then it does not answer 0 or 1.
 private func covered(_ relation: QueryFragment, _ geometry: QueryFragment, _ other: QueryFragment) -> QueryFragment {
-    "CASE ST_Intersects(\(geometry), \(other)) WHEN 1 THEN \(relation) = 1 ELSE 0 END"
+    "CASE ST_Intersects(\(geometry), \(other)) WHEN 1 THEN \(relation)(\(geometry), \(other)) = 1 ELSE 0 END"
 }
 
+// With IN (0, 1), SQLite would calculate the geometries in every row, even if they are always the same.
 private func measured(_ measure: QueryFragment, _ geometry: QueryFragment, _ other: QueryFragment) -> QueryFragment {
-    "CASE WHEN ST_Intersects(\(geometry), \(other)) IN (0, 1) THEN \(measure) END"
+    "CASE WHEN ST_Intersects(\(geometry), \(other)) BETWEEN 0 AND 1 THEN \(measure)(\(geometry), \(other)) END"
 }
 
 extension QueryExpression where QueryValue: SpatialValue {
@@ -55,24 +56,29 @@ extension QueryExpression where QueryValue: SpatialValue {
     // Where the geometries cross, ST_ClosestPoint gives the end of a line, a point of the edge of an area, or NULL.
     fileprivate func closestPoint<Other: QueryExpression>(toAny other: Other) -> QueryFragment
     where Other.QueryValue: SpatialValue {
-        let common: QueryFragment
-        let closest: QueryFragment
-        if Other.QueryValue.Shape.self == Point.self {
-            common = "\(other)"
-            closest = "ifnull(ST_ClosestPoint(\(self), \(other)), \(other))"
-        } else {
-            common = "ST_PointOnSurface(ST_Intersection(\(self), \(other)))"
-            closest = "ST_ClosestPoint(\(self), \(other))"
+        calculatingOnce("\(self)", "\(other)") { geometry, other in
+            let common: QueryFragment
+            let closest: QueryFragment
+            if Other.QueryValue.Shape.self == Point.self {
+                common = other
+                closest = "ifnull(ST_ClosestPoint(\(geometry), \(other)), \(other))"
+            } else {
+                common = "ST_PointOnSurface(ST_Intersection(\(geometry), \(other)))"
+                closest = "ST_ClosestPoint(\(geometry), \(other))"
+            }
+            return withoutElevation(
+                "CASE ST_Intersects(\(geometry), \(other)) WHEN 1 THEN \(common) WHEN 0 THEN \(closest) END"
+            )
         }
-        return withoutElevation(
-            "CASE ST_Intersects(\(self), \(other)) WHEN 1 THEN \(common) WHEN 0 THEN \(closest) END"
-        )
     }
 
     // Too far from its zone, ST_Transform gives infinite coordinates, and with a line of them ST_Buffer crashes.
     fileprivate func buffered(by distance: Double) -> QueryFragment {
-        let buffer = withoutElevation("ST_Buffer(\(self), \(distance))")
-        return QueryValue.Shape.canHaveLines ? "CASE WHEN MbrMaxX(\(self)) < 1e999 THEN \(buffer) END" : buffer
+        func buffer(_ geometry: QueryFragment) -> QueryFragment {
+            withoutElevation("ST_Buffer(\(geometry), \(distance))")
+        }
+        guard QueryValue.Shape.canHaveLines else { return buffer("\(self)") }
+        return calculatingOnce("\(self)") { "CASE WHEN MbrMaxX(\($0)) < 1e999 THEN \(buffer($0)) END" }
     }
 }
 
@@ -87,7 +93,9 @@ extension QueryExpression where QueryValue: SpatialValue {
     /// What is wrong and where, as `Self-intersection[2.17 41.387]`. It is `NULL` if the geometry is valid.
     public func invalidReason() -> SQLQueryExpression<String?> {
         // The reason of a valid geometry is "Valid Geometry".
-        SQLQueryExpression("CASE ST_IsValid(\(self)) WHEN 0 THEN ST_IsValidReason(\(self)) END")
+        SQLQueryExpression(
+            calculatingOnce("\(self)") { "CASE ST_IsValid(\($0)) WHEN 0 THEN ST_IsValidReason(\($0)) END" }
+        )
     }
 
     /// If a line does not cross itself. It can end where it starts.
@@ -102,9 +110,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
     public func makeValid() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         // GEOSMakeValid can leave lines where an area has no width, and two areas with an edge in common, which are
         // not valid until they are one.
-        let areas: QueryFragment = """
-            ST_CollectionExtract(\(repaired("EnsureClosedRings(\(self))")), \(raw: Polygon._wkbType))
-            """
+        let area = calculatingOnce("\(self)") { repaired("EnsureClosedRings(\($0))") }
+        let areas: QueryFragment = "ST_CollectionExtract(\(area), \(raw: Polygon._wkbType))"
         return SQLQueryExpression(withoutElevation("ST_UnaryUnion(\(areas))"))
     }
 }
@@ -112,7 +119,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     /// The line, repaired. It is `NULL` if all its points are the same place.
     public func makeValid() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression(repaired("\(self)"))
+        SQLQueryExpression(calculatingOnce("\(self)") { repaired($0) })
     }
 }
 
@@ -237,7 +244,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(covered("ST_Covers(\(self), \(other))", "\(self)", "\(other)"))
+        SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { covered("ST_Covers", $0, $1) })
     }
 
     /// The areas of all the rows, or of all the ones in a group, as one. What several of them have in common counts
@@ -333,7 +340,9 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     public func endPoint() -> SQLQueryExpression<
         Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>
     > {
-        SQLQueryExpression("ST_EndPoint(ST_GeometryN(\(self), ST_NumGeometries(\(self))))")
+        SQLQueryExpression(
+            calculatingOnce("\(self)") { "ST_EndPoint(ST_GeometryN(\($0), ST_NumGeometries(\($0))))" }
+        )
     }
 }
 
@@ -362,11 +371,13 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
 
     // These functions give NULL if there are several lines.
     private func sumOfParts(_ height: QueryFragment) -> QueryFragment {
-        """
-        (WITH RECURSIVE "parts"("part") AS (\
-        SELECT 1 UNION ALL SELECT "part" + 1 FROM "parts" WHERE "part" < ST_NumGeometries(\(self))) \
-        SELECT sum(\(height)(ST_GeometryN(\(self), "part"))) FROM "parts")
-        """
+        calculatingOnce("\(self)") { line in
+            """
+            (WITH RECURSIVE "parts"("part") AS (\
+            SELECT 1 UNION ALL SELECT "part" + 1 FROM "parts" WHERE "part" < ST_NumGeometries(\(line))) \
+            SELECT sum(\(height)(ST_GeometryN(\(line), "part"))) FROM "parts")
+            """
+        }
     }
 }
 
@@ -434,7 +445,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         Other.QueryValue.Reference == WGS84,
         Other.QueryValue.Nullability == NotNull
     {
-        SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
+        SQLQueryExpression(geodesicDistance(to: "\(point)"))
     }
 
     /// The meters to a point from the closest place of the geometry, on the WGS 84 ellipsoid. They are 0 if the point
@@ -444,7 +455,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to point: Other
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
+        SQLQueryExpression(geodesicDistance(to: "\(point)"))
     }
 
     /// The point of the geometry that is closest to another point. If the other point is on a line or inside an area,
@@ -453,19 +464,27 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
-        // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of
-        // latitude. The scale is how much shorter, on the WGS 84 ellipsoid, at the latitude of the point.
+        SQLQueryExpression(calculatingOnce("\(self)", "\(point)") { geodesicClosestPoint(of: $0, to: $1) })
+    }
+
+    private func geodesicDistance(to point: QueryFragment) -> QueryFragment {
+        calculatingOnce("\(self)", point) { geometry, point in
+            "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+        }
+    }
+
+    // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of latitude.
+    // The scale is how much shorter, on the WGS 84 ellipsoid, at the latitude of the point.
+    private func geodesicClosestPoint(of geometry: QueryFragment, to point: QueryFragment) -> QueryFragment {
         let cosine: QueryFragment = "cos(radians(ST_Y(\(point))))"
         let scale: QueryFragment = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
-        return SQLQueryExpression(
-            withoutElevation(
-                """
-                CASE ST_Intersects(\(self), \(point)) WHEN 1 THEN \(point) \
-                WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(\
-                ScaleCoords(\(self), \(scale), 1), ScaleCoords(\(point), \(scale), 1)\
-                ), 1 / \(scale), 1), \(point)) END
-                """
-            )
+        return withoutElevation(
+            """
+            CASE ST_Intersects(\(geometry), \(point)) WHEN 1 THEN \(point) \
+            WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(\
+            ScaleCoords(\(geometry), \(scale), 1), ScaleCoords(\(point), \(scale), 1)\
+            ), 1 / \(scale), 1), \(point)) END
+            """
         )
     }
 
@@ -581,10 +600,12 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     where Area.QueryValue: SpatialValue, Area.QueryValue.Shape: Areal, Area.QueryValue.Reference == WGS84 {
         // A line on the edge is not within the area, and then the intersection is the whole line.
         SQLQueryExpression(
-            """
-            CASE WHEN \(within(area)) THEN ST_Length(\(self), 1) \
-            ELSE ST_Length(ST_Intersection(\(self), \(area)), 1) END
-            """
+            calculatingOnce("\(self)", "\(area)") { line, area in
+                """
+                CASE WHEN ST_Within(\(line), \(area)) = 1 THEN ST_Length(\(line), 1) \
+                ELSE ST_Length(ST_Intersection(\(line), \(area)), 1) END
+                """
+            }
         )
     }
 
@@ -658,7 +679,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         to other: Other
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(measured("ST_HausdorffDistance(\(self), \(other))", "\(self)", "\(other)"))
+        SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { measured("ST_HausdorffDistance", $0, $1) })
     }
 }
 
@@ -693,10 +714,12 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         // The function never ends with a line that cannot be projected, and crashes with a line of one point. A value of
         // SQLite has 1 GB at most, which is 34 million points.
         SQLQueryExpression(
-            """
-            CASE WHEN ST_Length(\(self)) / \(meters) BETWEEN 1 AND 34000000 \
-            THEN CastToXY(Line_Interpolate_Equidistant_Points(\(self), \(meters))) END
-            """
+            calculatingOnce("\(self)") { line in
+                """
+                CASE WHEN ST_Length(\(line)) / \(meters) BETWEEN 1 AND 34000000 \
+                THEN CastToXY(Line_Interpolate_Equidistant_Points(\(line), \(meters))) END
+                """
+            }
         )
     }
 
@@ -711,9 +734,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
         // The function crashes with a line of one point, which has no length.
-        SQLQueryExpression(
-            "CASE WHEN ST_Length(\(self)) < 1e999 THEN Line_Substring(\(self), \(start), \(end)) END"
-        )
+        let line = calculatingOnce("\(self)") { "CASE WHEN ST_Length(\($0)) < 1e999 THEN \($0) END" }
+        return SQLQueryExpression("Line_Substring(\(line), \(start), \(end))")
     }
 }
 
@@ -723,7 +745,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         closestTo point: Other
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(measured("Line_Locate_Point(\(self), \(point))", "\(self)", "\(point)"))
+        SQLQueryExpression(calculatingOnce("\(self)", "\(point)") { measured("Line_Locate_Point", $0, $1) })
     }
 
     /// The length from the start of the line to the closest place to a point. It sorts what is near a route in the order in
@@ -732,7 +754,11 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         upTo point: Other
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("(ST_Length(\(self)) * \(fraction(closestTo: point)))")
+        SQLQueryExpression(
+            calculatingOnce("\(self)", "\(point)") { line, point in
+                "(ST_Length(\(line)) * \(measured("Line_Locate_Point", line, point)))"
+            }
+        )
     }
 }
 

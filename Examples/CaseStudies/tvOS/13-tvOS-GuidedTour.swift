@@ -34,8 +34,8 @@
     extension Route {
         // The SQL for La Rambla, where `line` is ST_Transform("routes"."path", 32631):
         //
-        // SELECT ST_Transform(CASE WHEN ST_Length(line) / 50.0 BETWEEN 1 AND 34000000
-        //   THEN CastToXY(Line_Interpolate_Equidistant_Points(line, 50.0)) END, 4326)
+        // SELECT ST_Transform((SELECT CASE WHEN ST_Length("g1") / 50.0 BETWEEN 1 AND 34000000
+        //   THEN CastToXY(Line_Interpolate_Equidistant_Points("g1", 50.0)) END FROM (SELECT line AS "g1")), 4326)
         // FROM "routes"
         // WHERE (("routes"."id") = (3))
         static func stops(
@@ -52,8 +52,8 @@
         // The SQL for Ciutat Vella, where `line` is
         // ST_Transform(ST_ExteriorRing("districts"."boundary"), 32631):
         //
-        // SELECT ST_Transform(CASE WHEN ST_Length(line) / 50.0 BETWEEN 1 AND 34000000
-        //   THEN CastToXY(Line_Interpolate_Equidistant_Points(line, 50.0)) END, 4326)
+        // SELECT ST_Transform((SELECT CASE WHEN ST_Length("g1") / 50.0 BETWEEN 1 AND 34000000
+        //   THEN CastToXY(Line_Interpolate_Equidistant_Points("g1", 50.0)) END FROM (SELECT line AS "g1")), 4326)
         // FROM "districts"
         // WHERE (("districts"."id") = (1))
         static func stops(

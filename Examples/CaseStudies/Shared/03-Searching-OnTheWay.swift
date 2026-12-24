@@ -42,12 +42,13 @@ struct PlacesOnTheWay: FetchKeyRequest {
     //   position AS "position", ST_Distance(line, place) AS "distance", (floor(position / 500.0) * 500.0)
     // FROM "places"
     // JOIN "routes" ON (("places"."rowid" IN (
-    //   SELECT "pkid" FROM (SELECT frame AS "frame" UNION ALL SELECT ShiftCoords(frame, 360, 0) AS "frame"
-    //     UNION ALL SELECT ShiftCoords(frame, -360, 0) AS "frame") CROSS JOIN "idx_places_location"
+    //   SELECT "pkid" FROM (SELECT ShiftCoords("frame", "turn", 0) AS "frame" FROM (SELECT frame AS "frame")
+    //     CROSS JOIN (SELECT 0 AS "turn" UNION ALL SELECT 360 UNION ALL SELECT -360))
+    //   CROSS JOIN "idx_places_location"
     //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
     //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
-    // ) AND "places"."rowid" IS NOT NULL)) AND (CASE WHEN MbrMaxX(place) + MbrMaxX(line) < 1e999
-    //   THEN ST_Distance(place, line) <= 750.0 ELSE 0 END)
+    // ) AND "places"."rowid" IS NOT NULL)) AND ((SELECT CASE WHEN MbrMaxX("g1") + MbrMaxX("g2") < 1e999
+    //   THEN ST_Distance("g1", "g2") <= 750.0 ELSE 0 END FROM (SELECT place AS "g1", line AS "g2")))
     // WHERE (("routes"."id") IN ((3)))
     // ORDER BY (floor(position / 500.0) * 500.0), position
     func fetch(_ db: Database) throws -> ResultsSectionCollection<PlaceOnTheWay, Double?> {

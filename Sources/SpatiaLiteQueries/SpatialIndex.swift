@@ -7,6 +7,8 @@ public typealias SearchFrame = SpatialSearchFrame<WGS84>
 /// A rectangle to search in the spatial index of a column. It is in the reference system of the column.
 public struct SpatialSearchFrame<Reference: SpatialReference>: Sendable {
     let rectangles: [QueryFragment]
+    // The values know if they cross the 180° meridian. For a column, the frame is also what is one turn to each side.
+    var isInEveryTurn = false
 
     /// The rectangle around a geometry.
     public static func bounds<Frame: QueryExpression>(
@@ -97,16 +99,15 @@ extension SpatialSearchFrame where Reference == WGS84 {
     ) -> Self where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
         // The same as degreesCovering(meters:latitude:). Near a pole, asin gives NULL. And what is wider than half the
         // world crosses the 180° meridian.
-        let latitude: QueryFragment = "radians(max(abs(MbrMinY(\(geometry))), abs(MbrMaxY(\(geometry)))))"
         let sine = sin(min(meters / smallestRadius, .pi / 2))
-        let rectangle: QueryFragment = """
-            ST_Expand(\(geometry), ifnull(CASE WHEN MbrMaxX(\(geometry)) - MbrMinX(\(geometry)) < 180 \
-            THEN degrees(asin(\(sine) / cos(\(latitude)))) END, 360))
-            """
-        // The other two are for what is at the other side of the 180° meridian.
-        return Self(
-            rectangles: [rectangle, "ShiftCoords(\(rectangle), 360, 0)", "ShiftCoords(\(rectangle), -360, 0)"]
-        )
+        let rectangle = calculatingOnce("\(geometry)") { geometry in
+            let latitude: QueryFragment = "radians(max(abs(MbrMinY(\(geometry))), abs(MbrMaxY(\(geometry)))))"
+            return """
+                ST_Expand(\(geometry), ifnull(CASE WHEN MbrMaxX(\(geometry)) - MbrMinX(\(geometry)) < 180 \
+                THEN degrees(asin(\(sine) / cos(\(latitude)))) END, 360))
+                """
+        }
+        return Self(rectangles: [rectangle], isInEveryTurn: true)
     }
 }
 
@@ -129,16 +130,24 @@ private func wrapped(_ longitude: Double) -> Double {
 extension TableColumn where Value: SpatialValue {
     // The virtual table "SpatialIndex" of SpatiaLite leaves a statement open for each row of a join, so this reads the
     // R*Tree. SpatiaLite rounds the coordinates to 12 decimals to save them there, and the margin makes up for it.
-    // The subquery has no FROM, so SQLite evaluates the frame only once.
+    // The subquery of the frame has no FROM, so SQLite evaluates it only once.
     /// If the rectangle around the geometry touches the frame. It is fast because it only looks in the index, but the
     /// geometry can still be outside of the frame. In a join of two tables, put it before `contains(_:)` or any other
     /// relation.
     public func spatialIndexIntersects(_ frame: SpatialSearchFrame<Value.Reference>) -> SQLQueryExpression<Bool> {
-        let frames = frame.rectangles.map { "SELECT \($0) AS \(quote: "frame")" as QueryFragment }
+        var frames = frame.rectangles
+            .map { "SELECT \($0) AS \(quote: "frame")" as QueryFragment }
+            .joined(separator: " UNION ALL ")
+        if frame.isInEveryTurn {
+            frames = """
+                SELECT ShiftCoords("frame", "turn", 0) AS "frame" FROM (\(frames)) \
+                CROSS JOIN (SELECT 0 AS "turn" UNION ALL SELECT 360 UNION ALL SELECT -360)
+                """
+        }
         return SQLQueryExpression(
             """
             (\(Root.self)."rowid" IN (\
-            SELECT "pkid" FROM (\(frames.joined(separator: " UNION ALL "))) \
+            SELECT "pkid" FROM (\(frames)) \
             CROSS JOIN \(quote: "idx_\(Root.tableName)_\(name)") \
             WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
             AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) \
@@ -198,13 +207,13 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84 {
         in srid: ProjectedSRID,
         frame: SearchFrame
     ) -> SQLQueryExpression<Bool> where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
-        let geometry = transform(to: srid)
-        let other = other.transform(to: srid)
         // What cannot be projected has infinite coordinates, and the distance to a line of them can be 0.
-        let isNear: QueryFragment = """
+        let isNear = calculatingOnce("\(transform(to: srid))", "\(other.transform(to: srid))") { geometry, other in
+            """
             CASE WHEN MbrMaxX(\(geometry)) + MbrMaxX(\(other)) < 1e999 \
             THEN ST_Distance(\(geometry), \(other)) <= \(meters) ELSE 0 END
             """
+        }
         return SQLQueryExpression(spatialIndexIntersects(frame) && SQLQueryExpression<Bool>(isNear))
     }
 }

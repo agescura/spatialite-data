@@ -95,14 +95,14 @@
             let line = #"ST_Transform("routes"."path", 32631)"#
             let position = "ST_Transform(\(point), 32631)"
             let fraction = """
-                CASE WHEN ST_Intersects(\(line), \(position)) IN (0, 1) \
-                THEN Line_Locate_Point(\(line), \(position)) END
+                (SELECT CASE WHEN ST_Intersects("g1", \(position)) BETWEEN 0 AND 1 \
+                THEN Line_Locate_Point("g1", \(position)) END FROM (SELECT \(line) AS "g1"))
                 """
             #expect(
                 Route.progress(of: quarter, along: 1, isReversed: false).query.debugDescription == """
                     SELECT "routes"."path" AS "path", \
-                    ST_Transform(CASE WHEN ST_Length(\(line)) < 1e999 \
-                    THEN Line_Substring(\(line), \(fraction), 1.0) END, 4326) AS "left", \
+                    ST_Transform(Line_Substring((SELECT CASE WHEN ST_Length("g1") < 1e999 THEN "g1" END \
+                    FROM (SELECT \(line) AS "g1")), \(fraction), 1.0), 4326) AS "left", \
                     ST_StartPoint("routes"."path") AS "start", ST_EndPoint("routes"."path") AS "end", \
                     \(closest) AS "closest", ST_Distance(\(closest), \(point), 1) AS "distance", \
                     \(fraction) AS "fraction", \

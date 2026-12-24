@@ -29,14 +29,14 @@ struct WalkedArea: Equatable {
 }
 
 extension Route {
-    // The SQL for the first and the third route, 100 meters on each side, where `line` is
-    // ST_Transform("routes"."path", 32631), and 32631 is the UTM zone of Barcelona:
+    // The SQL for the first and the third route, 100 meters on each side, where 32631 is the UTM zone of
+    // Barcelona. The area around a route, which is `buffer` in the query, is
+    // (SELECT CASE WHEN MbrMaxX("g1") < 1e999 THEN ST_Buffer("g1", 100.0) END
+    //   FROM (SELECT ST_Transform("routes"."path", 32631) AS "g1"))
     //
     // SELECT
-    //   ST_Transform(ST_Union(CASE WHEN MbrMaxX(line) < 1e999 THEN ST_Buffer(line, 100.0) END), 4326)
-    //     AS "covered",
-    //   ST_Area(ST_Union(CASE WHEN MbrMaxX(line) < 1e999 THEN ST_Buffer(line, 100.0) END))
-    //     AS "squareMeters",
+    //   ST_Transform(ST_Union(buffer), 4326) AS "covered",
+    //   ST_Area(ST_Union(buffer)) AS "squareMeters",
     //   ConcaveHull(ST_DissolvePoints(ST_Collect("routes"."path")), 10.0) AS "outline"
     // FROM "routes"
     // WHERE (("routes"."id") IN ((1), (3)))

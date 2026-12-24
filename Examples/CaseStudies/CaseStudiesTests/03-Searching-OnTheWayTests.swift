@@ -36,8 +36,8 @@ struct OnTheWayTests {
         let line = #"ST_Transform("routes"."path", 32631)"#
         let place = #"ST_Transform("places"."location", 32631)"#
         let position = """
-            (ST_Length(\(line)) * CASE WHEN ST_Intersects(\(line), \(place)) IN (0, 1) \
-            THEN Line_Locate_Point(\(line), \(place)) END)
+            (SELECT (ST_Length("g1") * CASE WHEN ST_Intersects("g1", "g2") BETWEEN 0 AND 1 \
+            THEN Line_Locate_Point("g1", "g2") END) FROM (SELECT \(line) AS "g1", \(place) AS "g2"))
             """
         let latitude = #"max(abs(MbrMinY("routes"."path")), abs(MbrMaxY("routes"."path")))"#
         let frame = """
@@ -60,14 +60,16 @@ struct OnTheWayTests {
                 (floor(\(position) / 500.0) * 500.0)
                 FROM "places"
                 JOIN "routes" ON (("places"."rowid" IN (\
-                SELECT "pkid" FROM (SELECT \(frame) AS "frame" \
-                UNION ALL SELECT ShiftCoords(\(frame), 360, 0) AS "frame" \
-                UNION ALL SELECT ShiftCoords(\(frame), -360, 0) AS "frame") CROSS JOIN "idx_places_location" \
+                SELECT "pkid" FROM (SELECT ShiftCoords("frame", "turn", 0) AS "frame" \
+                FROM (SELECT \(frame) AS "frame") \
+                CROSS JOIN (SELECT 0 AS "turn" UNION ALL SELECT 360 UNION ALL SELECT -360)) \
+                CROSS JOIN "idx_places_location" \
                 WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
                 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
                 ) AND "places"."rowid" IS NOT NULL)) \
-                AND (CASE WHEN MbrMaxX(\(place)) + MbrMaxX(\(line)) < 1e999 \
-                THEN ST_Distance(\(place), \(line)) <= 750.0 ELSE 0 END)
+                AND ((SELECT CASE WHEN MbrMaxX("g1") + MbrMaxX("g2") < 1e999 \
+                THEN ST_Distance("g1", "g2") <= 750.0 ELSE 0 END \
+                FROM (SELECT \(place) AS "g1", \(line) AS "g2")))
                 WHERE (("routes"."id") IN ((3)))
                 ORDER BY (floor(\(position) / 500.0) * 500.0), \(position)
                 """

@@ -73,8 +73,8 @@
         @Test func generatesTheSQLInTheComment() {
             func points(of line: String) -> String {
                 """
-                ST_Transform(CASE WHEN ST_Length(\(line)) / 50.0 BETWEEN 1 AND 34000000 \
-                THEN CastToXY(Line_Interpolate_Equidistant_Points(\(line), 50.0)) END, 4326)
+                ST_Transform((SELECT CASE WHEN ST_Length("g1") / 50.0 BETWEEN 1 AND 34000000 \
+                THEN CastToXY(Line_Interpolate_Equidistant_Points("g1", 50.0)) END FROM (SELECT \(line) AS "g1")), 4326)
                 """
             }
             #expect(
