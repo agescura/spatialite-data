@@ -78,6 +78,40 @@ struct PlainSQLTests {
         )
     }
 
+    // Inside the last zone, on its edge, in a corner, in its hole, on the edge of the hole, in a corner of it, and outside.
+    @Test(arguments: [
+        "2.252 41.452", "2.25 41.455", "2.27 41.46", "2.26 41.455", "2.255 41.455", "2.265 41.457", "2.24 41.455",
+    ])
+    func anAreaCoversThePointsOfItsEdges(position: String) throws {
+        let point = Geometry<Point>(coordinates(position)[0])
+        let plainPoint = "GeomFromText('POINT(\(position))', 4326)"
+        // The first point is inside, so the area always touches the group, but it does not always cover it.
+        let group = Geometry<MultiPoint>(coordinates("2.252 41.452, \(position)"))
+        let plainGroup = "GeomFromText('MULTIPOINT(2.252 41.452, \(position))', 4326)"
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                (
+                    $0.geometry.covers(point),
+                    point.isCovered(by: $0.geometry),
+                    $0.geometry.transform(to: utm).covers(point.transform(to: utm)),
+                    $0.geometry.contains(point),
+                    $0.geometry.covers(group),
+                    group.isCovered(by: $0.geometry)
+                )
+            },
+            """
+            SELECT
+                ST_Covers(geometry, \(plainPoint)),
+                ST_CoveredBy(\(plainPoint), geometry),
+                ST_Covers(ST_Transform(geometry, 32631), ST_Transform(\(plainPoint), 32631)),
+                ST_Contains(geometry, \(plainPoint)),
+                ST_Covers(geometry, \(plainGroup)),
+                ST_CoveredBy(\(plainGroup), geometry)
+            FROM zones ORDER BY id
+            """
+        )
+    }
+
     @Test func measuresGeometries() throws {
         try expectSameRows(
             Track.order(by: \.id).select {

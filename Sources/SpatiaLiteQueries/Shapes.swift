@@ -94,6 +94,10 @@ extension _GeometryCoding {
 
     public static func _validate(_ coordinates: Coordinates, srid: SRID) throws {}
 
+    static var isPoint: Bool {
+        _wkbType % 1_000 == Point._wkbType
+    }
+
     static var canHaveLines: Bool {
         [LineString._wkbType, MultiLineString._wkbType, GeometryCollection._wkbType].contains(_wkbType % 1_000)
     }

@@ -32,12 +32,14 @@ extension QueryExpression where QueryValue: SpatialValue {
         by other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { covered("ST_CoveredBy", $0, $1) })
+        guard !QueryValue.Shape.isPoint else { return intersects(other) }
+        return SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { covered("ST_CoveredBy", $0, $1) })
     }
 }
 
 // Some functions crash if GEOS cannot build one of the geometries, for example an area with a ring of one point.
-// ST_Intersects finds those before it asks GEOS, and then it does not answer 0 or 1.
+// ST_Intersects finds those before it asks GEOS, and then it does not answer 0 or 1. An area covers a point if they
+// intersect, so for a point ST_Intersects is already the answer.
 private func covered(_ relation: QueryFragment, _ geometry: QueryFragment, _ other: QueryFragment) -> QueryFragment {
     "CASE ST_Intersects(\(geometry), \(other)) WHEN 1 THEN \(relation)(\(geometry), \(other)) = 1 ELSE 0 END"
 }
@@ -244,7 +246,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { covered("ST_Covers", $0, $1) })
+        guard !Other.QueryValue.Shape.isPoint else { return intersects(other) }
+        return SQLQueryExpression(calculatingOnce("\(self)", "\(other)") { covered("ST_Covers", $0, $1) })
     }
 
     /// The areas of all the rows, or of all the ones in a group, as one. What several of them have in common counts

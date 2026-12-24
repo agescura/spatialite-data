@@ -430,13 +430,26 @@ struct SpatialSQLTests {
 
     @Test func asksIfAnAreaCoversOnlyWhatItIntersects() {
         assertInlineSnapshot(
-            of: Zone.select {
-                ($0.geometry.covers(Geometry<Point>(center)), Geometry<Point>(center).isCovered(by: $0.geometry))
-            },
+            of: Zone.select { ($0.geometry.covers($0.geometry), $0.geometry.isCovered(by: $0.geometry)) },
             as: .sql
         ) {
             """
-            SELECT CASE ST_Intersects("zones"."geometry", MakePoint(2.166, 41.39, 4326)) WHEN 1 THEN ST_Covers("zones"."geometry", MakePoint(2.166, 41.39, 4326)) = 1 ELSE 0 END, CASE ST_Intersects(MakePoint(2.166, 41.39, 4326), "zones"."geometry") WHEN 1 THEN ST_CoveredBy(MakePoint(2.166, 41.39, 4326), "zones"."geometry") = 1 ELSE 0 END
+            SELECT CASE ST_Intersects("zones"."geometry", "zones"."geometry") WHEN 1 THEN ST_Covers("zones"."geometry", "zones"."geometry") = 1 ELSE 0 END, CASE ST_Intersects("zones"."geometry", "zones"."geometry") WHEN 1 THEN ST_CoveredBy("zones"."geometry", "zones"."geometry") = 1 ELSE 0 END
+            FROM "zones"
+            """
+        }
+    }
+
+    // An area covers a point if they intersect, and there is nothing else to ask.
+    @Test func anAreaCoversThePointThatItIntersects() {
+        let point = Geometry<Point>(center)
+
+        assertInlineSnapshot(
+            of: Zone.select { ($0.geometry.covers(point), point.isCovered(by: $0.geometry)) },
+            as: .sql
+        ) {
+            """
+            SELECT ST_Intersects("zones"."geometry", MakePoint(2.166, 41.39, 4326)) = 1, ST_Intersects(MakePoint(2.166, 41.39, 4326), "zones"."geometry") = 1
             FROM "zones"
             """
         }
