@@ -1,6 +1,7 @@
 import Dependencies
 import Foundation
 import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -261,11 +262,11 @@ struct RoutingView: View {
                 }
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
                     ForEach(streets) { street in
-                        MapPolyline(coordinates: MapCoordinates(street.path.coordinates).coordinates)
+                        MapPolyline(street.path)
                             .stroke(.gray, lineWidth: 1)
                     }
                     if let route = directions.route {
-                        MapPolyline(coordinates: MapCoordinates(route.path.coordinates).coordinates)
+                        MapPolyline(route.path)
                             .stroke(.blue, lineWidth: 5)
                     }
                     ForEach(directions.reachable) { corner in

@@ -1,4 +1,5 @@
 import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import Testing

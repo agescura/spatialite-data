@@ -31,6 +31,19 @@ public protocol SingleLine: Lineal {}
 /// One area or more. If it has elevation, what comes out of it does not.
 public protocol Areal: GeometryShape {}
 
+/// Several points, lines or areas.
+public protocol MultiPart: GeometryShape where Coordinates == [Part.Coordinates] {
+    associatedtype Part: GeometryShape
+}
+
+extension MultiPoint: MultiPart { public typealias Part = Point }
+extension MultiLineString: MultiPart { public typealias Part = LineString }
+extension MultiLineStringZ: MultiPart { public typealias Part = LineStringZ }
+extension Curves: MultiPart { public typealias Part = LineString }
+extension CurvesZ: MultiPart { public typealias Part = LineStringZ }
+extension MultiPolygon: MultiPart { public typealias Part = Polygon }
+extension Surface: MultiPart { public typealias Part = Polygon }
+
 // Every coordinate of a geometry, without its elevation.
 extension _GeometryCoding where Coordinates == Coordinate {
     public static func _positions(_ coordinate: Coordinate) -> [Coordinate] { [coordinate] }

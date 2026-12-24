@@ -3,6 +3,7 @@
     import Foundation
     import IssueReporting
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI
@@ -184,10 +185,10 @@
 
         private func map(progress: RouteProgress, position: Coordinate) -> some View {
             Map {
-                MapPolyline(coordinates: MapCoordinates(progress.path.coordinates).coordinates)
+                MapPolyline(progress.path)
                     .stroke(.gray, lineWidth: 5)
                 if let left = progress.left {
-                    MapPolyline(coordinates: MapCoordinates(left.coordinates).coordinates)
+                    MapPolyline(left)
                         .stroke(.tint, lineWidth: 5)
                 }
                 Marker(

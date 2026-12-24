@@ -1,6 +1,7 @@
 #if os(tvOS)
     import Dependencies
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI
@@ -161,7 +162,7 @@
                     }
                 }
                 Map(position: $position, interactionModes: []) {
-                    MapPolyline(coordinates: MapCoordinates(model.stops).coordinates)
+                    MapPolyline(Geometry<LineString>(model.stops))
                         .stroke(.orange, lineWidth: 8)
                 }
                 .mapStyle(.standard(elevation: .realistic))

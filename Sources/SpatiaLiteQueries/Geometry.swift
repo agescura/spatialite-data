@@ -78,6 +78,13 @@ public struct SpatialGeometry<Shape: GeometryShape, Reference: StoredReference>:
     }
 }
 
+extension SpatialGeometry where Shape: MultiPart {
+    /// Each one of its points, lines or areas, for example to draw them on a map.
+    public var parts: [SpatialGeometry<Shape.Part, Reference>] {
+        coordinates.map { SpatialGeometry<Shape.Part, Reference>($0) }
+    }
+}
+
 extension SpatialGeometry: QueryBindable {
     // SQLiteData saves these bytes as they are when it syncs with iCloud or calls a database function, so they are the
     // ones that SpatiaLite writes, not WKB.

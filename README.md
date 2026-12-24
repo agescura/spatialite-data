@@ -682,6 +682,47 @@ closest point to a line or an area do not cross it: measured from the other side
 
 ---
 
+## Geometries on a Map
+
+The `SpatiaLiteMapKit` product draws the geometries on a map of SwiftUI, from iOS 17, macOS 14, tvOS 17, visionOS 1 and
+watchOS 10:
+
+```swift
+import MapKit
+import SpatiaLiteMapKit
+import SpatiaLiteQueries
+import SwiftUI
+
+struct TracksMap: View {
+    let tracks: [Track]
+    let districts: [District]
+
+    var body: some View {
+        Map {
+            ForEach(districts, id: \.id) { district in
+                MapPolygon(district.boundary)
+                    .foregroundStyle(.orange.opacity(0.2))
+            }
+            ForEach(tracks.flatMap(\.geometry.parts), id: \.self) { line in
+                MapPolyline(line)
+                    .stroke(.blue, lineWidth: 5)
+            }
+        }
+    }
+}
+```
+
+The areas have their holes. `parts` gives each line or area of a geometry with several. For an `MKMapView`, there are the
+same initializers in `MKPolyline` and `MKPolygon`.
+
+It also converts between a map and the database:
+
+* `MKCoordinateRegion(containing:)` is what shows a whole geometry, like a route or the `extent()` of a table
+* `SearchFrame.region(_:)` searches what a map shows
+* `CLLocationCoordinate2D(_:)` and `Coordinate(_:)` convert the coordinates
+
+---
+
 ## Case Studies
 
 [Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 34 small examples, one idea each. 18 of them run on
@@ -722,6 +763,9 @@ spatialite-data
 │
 ├── SpatiaLiteQueries
 │   └── Typed spatial queries for StructuredQueries
+│
+├── SpatiaLiteMapKit
+│   └── Geometries on a map
 │
 └── Internals
     └── Native spatial implementation
@@ -795,11 +839,13 @@ spatialite-data/
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
+│   ├── SpatiaLiteMapKit/
 │   └── SpatiaLiteQueries/
 │
 ├── Tests/
 │   ├── SpatiaLiteDataTests/
 │   ├── SpatiaLiteMainActorTests/
+│   ├── SpatiaLiteMapKitTests/
 │   ├── SpatiaLiteQueriesTests/
 │   └── SpatiaLiteQueriesIntegrationTests/
 │

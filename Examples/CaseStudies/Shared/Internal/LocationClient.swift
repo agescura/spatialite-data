@@ -1,6 +1,7 @@
 import CoreLocation
 import Dependencies
 import Foundation
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 
 nonisolated struct Position: Equatable, Sendable {
@@ -126,10 +127,7 @@ extension [Coordinate] {
 extension Position {
     nonisolated fileprivate init(_ location: CLLocation) {
         self.init(
-            coordinate: Coordinate(
-                latitude: location.coordinate.latitude,
-                longitude: location.coordinate.longitude
-            ),
+            coordinate: Coordinate(location.coordinate),
             accuracy: location.horizontalAccuracy,
             altitude: location.altitude
         )

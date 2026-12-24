@@ -1,6 +1,7 @@
 import Dependencies
 import MapKit
 import SpatiaLiteData
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -127,7 +128,7 @@ struct OnTheWayView: View {
 
     private func map(of route: Route) -> some View {
         Map(interactionModes: []) {
-            MapPolyline(coordinates: MapCoordinates(route.path.coordinates).coordinates)
+            MapPolyline(route.path)
                 .stroke(.tint, lineWidth: 5)
             ForEach(sections.flatMap(Array.init)) { place in
                 Marker(place.name, coordinate: CLLocationCoordinate2D(place.location.coordinates))

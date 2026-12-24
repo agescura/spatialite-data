@@ -1,5 +1,6 @@
 import Dependencies
 import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -91,12 +92,13 @@ struct BufferAndUnionView: View {
                     LabeledContent("Inside the dashed line", value: hectares(outline.squareMeters))
                 }
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                    ForEach(area.covered?.outerRings ?? [], id: \.self) { ring in
-                        MapPolygon(coordinates: ring.coordinates)
+                    ForEach(area.covered?.parts ?? [], id: \.self) { part in
+                        MapPolygon(part)
                             .foregroundStyle(.blue.opacity(0.4))
                     }
-                    ForEach(area.outline?.outerRings ?? [], id: \.self) { ring in
-                        MapPolyline(coordinates: ring.coordinates)
+                    ForEach(area.outline?.parts ?? [], id: \.self) { part in
+                        MapPolygon(part)
+                            .foregroundStyle(.clear)
                             .stroke(.orange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                     }
                 }

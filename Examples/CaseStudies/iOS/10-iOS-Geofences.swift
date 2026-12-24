@@ -4,6 +4,7 @@
     import Foundation
     import IssueReporting
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI

@@ -20,6 +20,10 @@ let package = Package(
             name: "SpatiaLiteQueries",
             targets: ["SpatiaLiteQueries"]
         ),
+        .library(
+            name: "SpatiaLiteMapKit",
+            targets: ["SpatiaLiteMapKit"]
+        ),
     ],
     traits: [
         .trait(
@@ -115,6 +119,14 @@ let package = Package(
             dependencies: [
                 .product(name: "StructuredQueriesCore", package: "swift-structured-queries"),
             ]
+        ),
+        .target(
+            name: "SpatiaLiteMapKit",
+            dependencies: ["SpatiaLiteQueries"]
+        ),
+        .testTarget(
+            name: "SpatiaLiteMapKitTests",
+            dependencies: ["SpatiaLiteMapKit", "SpatiaLiteQueries"]
         ),
         .testTarget(
             name: "SpatiaLiteQueriesTests",

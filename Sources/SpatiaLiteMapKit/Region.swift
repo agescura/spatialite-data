@@ -1,0 +1,77 @@
+import CoreLocation
+import MapKit
+import SpatiaLiteQueries
+
+extension CLLocationCoordinate2D {
+    public init(_ coordinate: Coordinate) {
+        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
+    }
+}
+
+extension Coordinate {
+    public init(_ coordinate: CLLocationCoordinate2D) {
+        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
+    }
+}
+
+extension MKCoordinateRegion {
+    /// The region that shows a whole geometry, for example a route, or the `extent()` of all the rows of a table.
+    ///
+    /// It has a margin on every side: 0.2 is 20% of its size, where the marker of a place fits. It is never smaller than some
+    /// 500 meters, to show what is around a point. If the geometry is empty, there is no region.
+    public init?<Shape>(containing geometry: Geometry<Shape>, margin: Double = 0.2) {
+        let positions = Shape._positions(geometry.coordinates)
+        let latitudes = positions.map(\.latitude)
+        var longitudes = positions.map(\.longitude)
+        // A route from 179° to -179° crosses the 180° meridian. An area with the same longitudes goes around the world.
+        if !(Shape.self is any Areal.Type), !(Shape.self is GeometryCollection.Type) {
+            longitudes = closestTogether(longitudes)
+        }
+        guard
+            let south = latitudes.min(), let north = latitudes.max(),
+            let west = longitudes.min(), let east = longitudes.max()
+        else { return nil }
+
+        let smallest = 0.005
+        self.init(
+            center: CLLocationCoordinate2D(
+                latitude: (south + north) / 2,
+                longitude: ((west + east) / 2).remainder(dividingBy: 360)
+            ),
+            span: MKCoordinateSpan(
+                latitudeDelta: min(max((north - south) * (1 + 2 * margin), smallest), 180),
+                longitudeDelta: min(max((east - west) * (1 + 2 * margin), smallest), 360)
+            )
+        )
+    }
+}
+
+extension SearchFrame {
+    /// What a map shows, to load only the rows that are there.
+    public static func region(_ region: MKCoordinateRegion) -> Self {
+        .box(
+            southWest: Coordinate(
+                latitude: region.center.latitude - region.span.latitudeDelta / 2,
+                longitude: region.center.longitude - region.span.longitudeDelta / 2
+            ),
+            northEast: Coordinate(
+                latitude: region.center.latitude + region.span.latitudeDelta / 2,
+                longitude: region.center.longitude + region.span.longitudeDelta / 2
+            )
+        )
+    }
+}
+
+/// From 179° to -179° there are 2 degrees, and not 358, so the second one is 181°. The widest gap between two longitudes is
+/// what the map does not show.
+private func closestTogether(_ longitudes: [Double]) -> [Double] {
+    let sorted = longitudes.map { $0.remainder(dividingBy: 360) }.sorted()
+    guard let first = sorted.first, let last = sorted.last else { return [] }
+    var widest = first + 360 - last
+    var west = first
+    for (longitude, next) in zip(sorted, sorted.dropFirst()) where next - longitude > widest {
+        widest = next - longitude
+        west = next
+    }
+    return sorted.map { $0 < west ? $0 + 360 : $0 }
+}

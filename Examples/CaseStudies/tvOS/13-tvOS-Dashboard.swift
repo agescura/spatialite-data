@@ -1,6 +1,7 @@
 #if os(tvOS)
     import Dependencies
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI
@@ -145,7 +146,7 @@
                     .focusSection()
                     Map(position: $position, interactionModes: []) {
                         ForEach(districts) { district in
-                            MapPolygon(coordinates: district.boundary.outerRing.coordinates)
+                            MapPolygon(district.boundary)
                                 .foregroundStyle(.orange.opacity(district.id == districtID ? 0.5 : 0.1))
                                 .stroke(.orange)
                         }

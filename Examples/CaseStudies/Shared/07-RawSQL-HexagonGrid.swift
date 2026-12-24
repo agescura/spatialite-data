@@ -1,6 +1,7 @@
 import Dependencies
 import Foundation
 import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -171,7 +172,7 @@ struct HexagonGridView: View {
                 LabeledContent("Most photos in one", value: "\(maximum)")
                 Map(initialPosition: .region(.photos), interactionModes: []) {
                     ForEach(hexagons) { hexagon in
-                        MapPolygon(coordinates: hexagon.boundary.outerRing.coordinates)
+                        MapPolygon(hexagon.boundary)
                             .foregroundStyle(.red.opacity(opacity(of: hexagon)))
                             .stroke(.red.opacity(0.5), lineWidth: 1)
                     }

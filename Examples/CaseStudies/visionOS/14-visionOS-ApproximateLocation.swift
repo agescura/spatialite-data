@@ -1,6 +1,7 @@
 #if os(visionOS)
     import Dependencies
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI

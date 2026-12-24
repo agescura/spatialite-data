@@ -1,6 +1,7 @@
 import Dependencies
 import MapKit
 import SpatiaLiteData
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -9,13 +10,15 @@ private let readMe = """
     This case study demonstrates how to load only the places that a map shows, and not the whole \
     table.
 
-    Use the buttons to go to a place. On iPhone, iPad, Mac and Vision Pro you can also move the \
-    map. Every time the map stops, the list changes to the places that are inside it.
+    Use the buttons to go to a place, or to see all of them. On iPhone, iPad, Mac and Vision Pro \
+    you can also move the map. Every time the map stops, the list changes to the places that are \
+    inside it.
 
     To accomplish this, `onMapCameraChange` gives the visible region, and \
-    `spatialIndexIntersects(_:)` asks the spatial index for the places in that `.box`. A search \
+    `spatialIndexIntersects(_:)` asks the spatial index for the places in that `.region`. A search \
     frame is always a rectangle: `.circle(center:meters:)` and `.bounds(of:)` give the one around \
-    a circle or around another geometry.
+    a circle or around another geometry. The region with all the places comes from the `extent()` \
+    of the table.
     """
 
 extension Place {
@@ -35,20 +38,11 @@ extension Place {
             .where { $0.location.spatialIndexIntersects(frame) }
             .order(by: \.name)
     }
-}
 
-extension SearchFrame {
-    static func region(_ region: MKCoordinateRegion) -> Self {
-        .box(
-            southWest: Coordinate(
-                latitude: region.center.latitude - region.span.latitudeDelta / 2,
-                longitude: region.center.longitude - region.span.longitudeDelta / 2
-            ),
-            northEast: Coordinate(
-                latitude: region.center.latitude + region.span.latitudeDelta / 2,
-                longitude: region.center.longitude + region.span.longitudeDelta / 2
-            )
-        )
+    // SELECT Extent("places"."location")
+    // FROM "places"
+    static var extent: Select<Geometry<SpatiaLiteQueries.Polygon>?, Place, ()> {
+        Place.select { $0.location.extent().asGeometry() }
     }
 }
 
@@ -57,6 +51,7 @@ struct VisibleRegionView: View {
     @State private var region = Center.catalunya.region
     @FetchAll(Place.none) private var places: [Place]
     @FetchOne(Place.count()) private var total = 0
+    @FetchOne(Place.extent) private var extent
 
     private var interactionModes: MapInteractionModes {
         #if os(tvOS) || os(watchOS)
@@ -90,6 +85,11 @@ struct VisibleRegionView: View {
                 ForEach(Center.allCases, id: \.self) { center in
                     Button(center.rawValue) {
                         withAnimation { position = .region(center.region) }
+                    }
+                }
+                if let extent, let region = MKCoordinateRegion(containing: extent) {
+                    Button("All the places") {
+                        withAnimation { position = .region(region) }
                     }
                 }
             }
