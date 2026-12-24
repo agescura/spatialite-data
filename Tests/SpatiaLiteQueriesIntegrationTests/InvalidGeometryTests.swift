@@ -363,6 +363,8 @@ extension InvalidGeometryTests {
 
         #expect(try plain(Int.self, "ST_Intersects(\(plainSQL(dot)), MakePoint(2.162, 41.385, 4326))") == -1)
         #expect(try fetch(saved(dot).transform(to: utm).fraction(closestTo: west.transform(to: utm))) == nil)
+        #expect(try fetch(saved(dot).crossings(with: line).wkt()) == nil)
+        #expect(try fetch(line.crossings(with: saved(dot)).wkt()) == nil)
     }
 }
 

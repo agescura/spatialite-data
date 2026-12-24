@@ -32,6 +32,52 @@ import Testing
         }
     }
 
+    @Test(arguments: [
+        ("LINESTRING(10 10, 20 -10, 30 10, 200 10)", "MULTIPOINT(15 0, 25 0)"),
+        ("LINESTRING(50 10, 50 -10)", "MULTIPOINT(50 0)"),
+        ("LINESTRING(100 0, 100 50)", "MULTIPOINT(100 0)"),
+        ("LINESTRING(0 5, 100 5)", nil),
+        // Between 20 and 40 both lines are the same, and there is no point where they cross.
+        ("LINESTRING(20 10, 20 0, 40 0, 40 10, 60 10, 60 -10)", "MULTIPOINT(60 0)"),
+        ("LINESTRING(0 0, 100 0)", nil),
+        ("MULTILINESTRING((30 10, 30 -10), (70 10, 70 -10), (0 50, 100 50))", "MULTIPOINT(70 0, 30 0)"),
+    ])
+    func linesCrossInPoints(other: String, expected: String?) throws {
+        func curves(_ wkt: String) -> SQLQueryExpression<Spatial<Curves, Projected, NotNull>> {
+            SQLQueryExpression("GeomFromText(\(bind: wkt), 32631)")
+        }
+        let street = curves("LINESTRING(0 0, 100 0)")
+        let hill = SQLQueryExpression<Spatial<LineStringZ, Projected, NotNull>>(
+            "GeomFromText('LINESTRING Z(0 0 10, 100 0 20)', 32631)"
+        )
+
+        let (crossings, crossingsOfTheHill) = try database.read { db in
+            try (
+                #sql("SELECT AsText(\(street.crossings(with: curves(other))))", as: String?.self).fetchOne(db),
+                #sql("SELECT AsText(\(hill.crossings(with: curves(other))))", as: String?.self).fetchOne(db)
+            )
+        }
+
+        #expect(crossings == .some(expected))
+        #expect(crossingsOfTheHill == .some(expected))
+    }
+
+    @Test func findsWhereTheRoutesCrossEachOther() throws {
+        enum Other: AliasName {}
+        try expectSameRows(
+            Route
+                .join(Route.as(Other.self).all) { $0.id < $1.id }
+                .where { $0.path.intersects($1.path) }
+                .order { ($0.id, $1.id) }
+                .select { routes, others in (routes.id, others.id, routes.path.crossings(with: others.path).wkt()) },
+            """
+            SELECT a.id, b.id, AsText(CastToMultiPoint(ST_Intersection(a.path, b.path)))
+            FROM routes a JOIN routes b ON a.id < b.id WHERE ST_Intersects(a.path, b.path) = 1 ORDER BY a.id, b.id
+            """,
+            in: database
+        )
+    }
+
     @Test func aPortionIsBetweenTwoFractions() throws {
         let path = "ST_Transform(path, 32631)"
         try expectSameRows(

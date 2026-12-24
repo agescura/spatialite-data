@@ -221,6 +221,22 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         SQLQueryExpression("ST_Difference(\(self), \(other))")
     }
 
+    /// The points where the line crosses or touches another one. It is `NULL` if there are none. Where both lines go the same
+    /// way, there are no points.
+    public func crossings<Other: QueryExpression>(
+        with other: Other
+    ) -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Lineal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression(
+            withoutElevation(
+                """
+                CastToMultiPoint(\
+                ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: Point._wkbType)))
+                """
+            )
+        )
+    }
+
     public func union() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Union(\(self))")
     }

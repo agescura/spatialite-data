@@ -511,6 +511,18 @@ let left = try Route
     .fetchAll(db)
 ```
 
+`crossings(with:)` gives the points where a line crosses or touches another one, and is `nil` if there are none:
+
+```swift
+let route = Geometry<LineString>([
+    Coordinate(latitude: 41.387, longitude: 2.17), Coordinate(latitude: 41.403, longitude: 2.174),
+])
+
+let crossings = try Route
+    .select { $0.path.crossings(with: route).asGeometry() }
+    .fetchAll(db)
+```
+
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
@@ -541,10 +553,6 @@ let fountains = try Fountain
 `isWithin(meters:of:)` also takes a geometry, for example to find what is near the route that somebody follows:
 
 ```swift
-let route = Geometry<LineString>([
-    Coordinate(latitude: 41.387, longitude: 2.17), Coordinate(latitude: 41.403, longitude: 2.174),
-])
-
 let fountainsOnTheWay = try Fountain
     .where { $0.location.isWithin(meters: 200, of: route) }
     .fetchAll(db)
@@ -553,8 +561,6 @@ let fountainsOnTheWay = try Fountain
 It measures in the UTM zone of the middle of the route. If the geometry comes from another table, choose the zone:
 
 ```swift
-let zone = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.17))
-
 let fountainsOfEachTrack = try Track
     .group(by: \.id)
     .leftJoin(Fountain.all) { tracks, fountains in
@@ -570,7 +576,7 @@ let fountainsOfEachTrack = try Track
 let rectangle = try Fountain
     .where(\.isWorking)
     .select { $0.location.extent().asGeometry() }
-    .fetchOne(db)
+    .fetchOne(db) ?? nil
 ```
 
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
