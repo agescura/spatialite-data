@@ -545,6 +545,15 @@ let fountainsOfEachTrack = try Track
     .fetchAll(db)
 ```
 
+`extent()` gives the rectangle around all the rows, for example to choose what a map shows. It is `nil` if there are none:
+
+```swift
+let rectangle = try Fountain
+    .where(\.isWorking)
+    .select { $0.location.extent().asGeometry() }
+    .fetchOne(db)
+```
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 

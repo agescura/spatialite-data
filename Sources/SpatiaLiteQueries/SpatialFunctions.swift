@@ -135,6 +135,14 @@ extension QueryExpression where QueryValue: SpatialValue {
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue {
+    /// The rectangle around the geometries of all the rows, for example to show them on a map. It is `NULL` if there are no
+    /// rows, and it goes around the whole world if there are some at both sides of the 180° meridian.
+    public func extent() -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("Extent(\(self))")
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Point {
     public func collect() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         // ST_Collect gives a POINT if there is only one.

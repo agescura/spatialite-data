@@ -226,6 +226,40 @@ struct PlainSQLTests {
         )
     }
 
+    // The plain SQL looks for the four sides one by one.
+    @Test func theExtentIsAroundEveryRow() throws {
+        try insertSpots(around: Coordinate(latitude: 41.387, longitude: 2.17))
+        func plainSQL(_ table: String, where filter: String = "1") -> String {
+            """
+            SELECT AsText(BuildMbr(
+                min(MbrMinX(geometry)), min(MbrMinY(geometry)), max(MbrMaxX(geometry)), max(MbrMaxY(geometry)), 4326
+            )) FROM \(table) WHERE \(filter)
+            """
+        }
+
+        try expectSameRows(SavedSpot.select { $0.geometry.extent().wkt() }, plainSQL("savedSpots"))
+        try expectSameRows(
+            SavedSpot.where { ($0.id % 7).eq(3) }.select { $0.geometry.extent().wkt() },
+            plainSQL("savedSpots", where: "id % 7 = 3")
+        )
+        try expectSameRows(Track.select { $0.geometry.extent().wkt() }, plainSQL("tracks"))
+        try expectSameRows(
+            Zone.select { $0.geometry.transform(to: utm).extent().area() },
+            """
+            SELECT (max(MbrMaxX(g)) - min(MbrMinX(g))) * (max(MbrMaxY(g)) - min(MbrMinY(g)))
+            FROM (SELECT ST_Transform(geometry, 32631) AS g FROM zones)
+            """
+        )
+        let (one, none) = try database.read { db in
+            try (
+                SavedSpot.find(100).select { $0.geometry.extent().asGeometry() }.fetchOne(db),
+                SavedSpot.find(-1).select { $0.geometry.extent().asGeometry() }.fetchOne(db)
+            )
+        }
+        #expect(one??.coordinates.count == 1)
+        #expect(none == .some(nil))
+    }
+
     @Test func writesAndReadsText() throws {
         try expectSameRows(
             Track.order(by: \.id).select {
