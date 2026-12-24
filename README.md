@@ -814,6 +814,9 @@ xcodebuild test \
 
 The SQL snapshot tests do not run on visionOS and watchOS, because swift-snapshot-testing does not build there.
 
+Every pull request is tested on macOS and iOS. tvOS, visionOS and watchOS are tested by hand before a release, with the
+`Other platforms` workflow.
+
 ### Native library
 
 The native library is not stored in the repository. Swift Package Manager downloads it from the [GitHub release](https://github.com/agescura/spatialite-data/releases) that `Package.swift` points to, and checks its checksum.
