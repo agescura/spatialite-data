@@ -492,6 +492,25 @@ let closestPoints = try Track
     .fetchAll(db)
 ```
 
+`fraction(closestTo:)` says how far along a line a point is, from 0 to 1, and `portion(from:to:)` cuts the line there. They
+work in meters, so project the line first. This is what is left of a route:
+
+```swift
+@Table struct Route {
+    let id: Int
+    var path: Geometry<LineString>
+}
+
+let zone = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.17))
+
+let left = try Route
+    .select {
+        let path = $0.path.transform(to: zone)
+        return path.portion(from: path.fraction(closestTo: here.transform(to: zone))).transformToWGS84().asGeometry()
+    }
+    .fetchAll(db)
+```
+
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 

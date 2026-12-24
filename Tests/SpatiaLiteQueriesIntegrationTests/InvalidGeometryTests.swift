@@ -380,6 +380,7 @@ extension InvalidGeometryTests {
 
         #expect(try plain(Double.self, "ST_Length(ST_Transform(GeomFromText('\(wkt)', 4326), 32631))")?.isFinite != true)
         #expect(try fetch(line.points(every: 100).transformToWGS84().wkt()) == nil)
+        #expect(try fetch(line.portion(from: 0.25, to: 0.75).transformToWGS84().wkt()) == nil)
     }
 
     @Test(arguments: linesTooFar + ["MULTILINESTRING((2.16 41.38, 2.17 41.39), (-78.5 -0.2, -78.4 -0.1))"])
@@ -410,6 +411,7 @@ extension InvalidGeometryTests {
 
         #expect(try plain(Double.self, "ST_Length(ST_Transform(\(plainSQL(dot)), 32631))") == nil)
         #expect(try fetch(saved(dot).transform(to: utm).points(every: 100).transformToWGS84().wkt()) == nil)
+        #expect(try fetch(saved(dot).transform(to: utm).portion(from: 0.25, to: 0.75).transformToWGS84().wkt()) == nil)
     }
 }
 

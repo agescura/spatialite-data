@@ -544,6 +544,22 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
             """
         )
     }
+
+    /// The part of the line between two fractions of its length, which go from 0 at the start to 1 at the end.
+    /// `fraction(closestTo:)` gives the one of a point. If there is nothing between them, the part is `NULL`.
+    public func portion<Start: QueryExpression, End: QueryExpression>(
+        from start: Start = 0.0,
+        to end: End = 1.0
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, Nullable>>
+    where
+        Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
+        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
+    {
+        // The function crashes with a line of one point, which has no length.
+        SQLQueryExpression(
+            "CASE WHEN ST_Length(\(self)) < 1e999 THEN Line_Substring(\(self), \(start), \(end)) END"
+        )
+    }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal {
