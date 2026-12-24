@@ -168,6 +168,33 @@ import Testing
         )
     }
 
+    // The heights of the first hike are 10, 60, 62 and 20, and the ones of the second are 20, 62, 60, 10 and 5. The second
+    // tour has a pause: what is between its two parts does not count.
+    @Test func addsUpTheClimbs() throws {
+        try expectSameRows(
+            Hike.order(by: \.id).select { ($0.path.ascent(), $0.path.descent()) },
+            "SELECT column1, column2 FROM (VALUES (52.0, 42.0), (42.0, 57.0))",
+            in: database
+        )
+        try expectSameRows(
+            Tour.order(by: \.id).select { ($0.path.ascent(), $0.path.descent()) },
+            "SELECT column1, column2 FROM (VALUES (52.0, 42.0), (152.0, 42.0))",
+            in: database
+        )
+        try expectSameRows(
+            Tour.order(by: \.id).select { $0.path.intersection(park).ascent() },
+            """
+            SELECT UphillHeight(ST_GeometryN(cut, 1)) + ifnull(UphillHeight(ST_GeometryN(cut, 2)), 0)
+            FROM (SELECT id, ST_Intersection(path, \(plainPark)) AS cut FROM tours) ORDER BY id
+            """,
+            in: database
+        )
+        let highestFirst = try database.read { db in
+            try Tour.where { $0.path.ascent() > 100 }.order { $0.path.ascent().desc() }.select(\.id).fetchAll(db)
+        }
+        #expect(highestFirst == [2])
+    }
+
     @Test func pointsWithElevationCanBeSavedAndSearched() throws {
         let center = Coordinate(latitude: 41.387, longitude: 2.17)
         let peaks = try database.read { try Peak.order(by: \.id).fetchAll($0) }

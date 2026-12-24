@@ -262,6 +262,39 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine, QueryValue.Shape.PointShape == PointZ {
+    /// How many meters the line goes up. What it goes down does not count.
+    public func ascent() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("UphillHeight(\(self))")
+    }
+
+    /// How many meters the line goes down. What it goes up does not count.
+    public func descent() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("DownhillHeight(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal, QueryValue.Shape.PointShape == PointZ {
+    /// How many meters the lines go up. What is between the end of one and the start of the next does not count.
+    public func ascent() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression(sumOfParts("UphillHeight"))
+    }
+
+    /// How many meters the lines go down. What is between the end of one and the start of the next does not count.
+    public func descent() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression(sumOfParts("DownhillHeight"))
+    }
+
+    // These functions give NULL if there are several lines.
+    private func sumOfParts(_ height: QueryFragment) -> QueryFragment {
+        """
+        (WITH RECURSIVE "parts"("part") AS (\
+        SELECT 1 UNION ALL SELECT "part" + 1 FROM "parts" WHERE "part" < ST_NumGeometries(\(self))) \
+        SELECT sum(\(height)(ST_GeometryN(\(self), "part"))) FROM "parts")
+        """
+    }
+}
+
 extension Geometry where Shape == Point {
     public static func make(
         latitude: some QueryExpression<Double>,
