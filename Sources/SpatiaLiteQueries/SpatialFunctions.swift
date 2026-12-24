@@ -2,6 +2,7 @@ import StructuredQueriesCore
 
 // The relations return -1 if a geometry is missing, and SQL takes -1 as true. That is why they are compared with 1.
 extension QueryExpression where QueryValue: SpatialValue {
+    /// If the two geometries have something in common, even if they only touch.
     public func intersects<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
@@ -9,6 +10,8 @@ extension QueryExpression where QueryValue: SpatialValue {
         SQLQueryExpression("ST_Intersects(\(self), \(other)) = 1")
     }
 
+    /// If the geometry is inside another one. What is only on the edge of an area is not inside: `isCovered(by:)` also
+    /// takes it.
     public func within<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
@@ -16,6 +19,7 @@ extension QueryExpression where QueryValue: SpatialValue {
         SQLQueryExpression("ST_Within(\(self), \(other)) = 1")
     }
 
+    /// If the two geometries only touch, as two districts with a border in common.
     public func touches<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
@@ -23,6 +27,7 @@ extension QueryExpression where QueryValue: SpatialValue {
         SQLQueryExpression("ST_Touches(\(self), \(other)) = 1")
     }
 
+    /// If no part of the geometry is outside of an area. It can be on the edge.
     public func isCovered<Other: QueryExpression>(
         by other: Other
     ) -> SQLQueryExpression<Bool>
@@ -73,21 +78,27 @@ extension QueryExpression where QueryValue: SpatialValue {
 
 // The checks also return -1 if the geometry is missing.
 extension QueryExpression where QueryValue: SpatialValue {
+    /// If the geometry follows the rules of its shape. For example, the edges of an area cannot cross. With one that is
+    /// not valid, some functions give `NULL` or a wrong area.
     public func isValid() -> SQLQueryExpression<Bool> {
         SQLQueryExpression("ST_IsValid(\(self)) = 1")
     }
 
+    /// What is wrong and where, as `Self-intersection[2.17 41.387]`. It is `NULL` if the geometry is valid.
     public func invalidReason() -> SQLQueryExpression<String?> {
         // The reason of a valid geometry is "Valid Geometry".
         SQLQueryExpression("CASE ST_IsValid(\(self)) WHEN 0 THEN ST_IsValidReason(\(self)) END")
     }
 
+    /// If a line does not cross itself. It can end where it starts.
     public func isSimple() -> SQLQueryExpression<Bool> {
         SQLQueryExpression("ST_IsSimple(\(self)) = 1")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
+    /// The area, repaired. Where its edges cross, it is divided into several areas. It is `NULL` if nothing is left,
+    /// for example if all its points are on one line.
     public func makeValid() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         // GEOSMakeValid can leave lines where an area has no width, and two areas with an edge in common, which are
         // not valid until they are one.
@@ -99,6 +110,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    /// The line, repaired. It is `NULL` if all its points are the same place.
     public func makeValid() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(repaired("\(self)"))
     }
@@ -113,6 +125,8 @@ private func repaired(_ geometry: QueryFragment) -> QueryFragment {
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference {
+    /// The point of the geometry that is closest to another point, in the units of the reference system. Where they are
+    /// in meters, declare the system also with `MetricReference`.
     @_disfavoredOverload
     public func closestPoint<Other: QueryExpression>(
         to point: Other
@@ -123,6 +137,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 }
 
 extension QueryExpression where QueryValue: SpatialValue {
+    /// The geometry, or another one if it is `NULL`.
     public func ifNull<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, Other.QueryValue.Nullability>>
@@ -175,18 +190,22 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    /// The lines of all the rows, or of all the ones in a group, in one geometry.
     public func collect() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Collect(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == MultiPoint {
+    /// The area where the points are. The smaller the factor, the closer it is to them, and the points that are far
+    /// from the others can have an area of their own.
     public func concaveHull(factor: Double = 3) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ConcaveHull(\(self), \(factor))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
+    /// What two areas have in common. It is `NULL` if they are apart, or if they only touch.
     public func intersection<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
@@ -197,6 +216,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         )
     }
 
+    /// The part of the area that another one does not cover. It is `NULL` if there is none.
     public func difference<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
@@ -204,6 +224,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         SQLQueryExpression(withoutElevation("ST_Difference(\(self), \(other))"))
     }
 
+    /// If another geometry is inside the area. What is only on the edge is not inside: `covers(_:)` also takes it.
     public func contains<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
@@ -211,6 +232,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         SQLQueryExpression("ST_Contains(\(self), \(other)) = 1")
     }
 
+    /// If no part of another geometry is outside of the area. It can be on the edge.
     public func covers<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
@@ -218,18 +240,22 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         SQLQueryExpression(covered("ST_Covers(\(self), \(other))", "\(self)", "\(other)"))
     }
 
+    /// The areas of all the rows, or of all the ones in a group, as one. What several of them have in common counts
+    /// only once.
     public func union() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_Union(\(self))"))
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Polygon {
+    /// The edge of the area as a line, without its holes.
     public func exteriorRing() -> SQLQueryExpression<Spatial<LineString, QueryValue.Reference, QueryValue.Nullability>> {
         SQLQueryExpression("ST_ExteriorRing(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    /// The part of the line that is inside an area. It is `NULL` if there is none.
     public func intersection<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
@@ -238,6 +264,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
     }
 
+    /// The part of the line that is outside of an area. It is `NULL` if there is none.
     public func difference<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
@@ -261,26 +288,32 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         )
     }
 
+    /// The lines of all the rows, or of all the ones in a group. What several of them have in common is there only
+    /// once, and they are cut where they cross.
     public func union() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Union(\(self))")
     }
 
+    /// All the points of the line.
     public func dissolvePoints() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_DissolvePoints(\(self))"))
     }
 
+    /// The line from its end to its start.
     public func reverse() -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, QueryValue.Nullability>> {
         SQLQueryExpression("ST_Reverse(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine {
+    /// Where the line starts.
     public func startPoint() -> SQLQueryExpression<
         Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, QueryValue.Nullability>
     > {
         SQLQueryExpression("ST_StartPoint(\(self))")
     }
 
+    /// Where the line ends.
     public func endPoint() -> SQLQueryExpression<
         Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, QueryValue.Nullability>
     > {
@@ -289,12 +322,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Sing
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
+    /// Where the first line starts.
     public func startPoint() -> SQLQueryExpression<
         Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>
     > {
         SQLQueryExpression("ST_StartPoint(ST_GeometryN(\(self), 1))")
     }
 
+    /// Where the last line ends.
     public func endPoint() -> SQLQueryExpression<
         Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>
     > {
@@ -336,6 +371,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
 }
 
 extension Geometry where Shape == Point {
+    /// A point from two numbers, for example from the columns of a table without geometries.
     public static func make(
         latitude: some QueryExpression<Double>,
         longitude: some QueryExpression<Double>
@@ -345,6 +381,8 @@ extension Geometry where Shape == Point {
 }
 
 extension Geometry where Shape == MultiLineString {
+    /// The lines of a GeoJSON geometry, without their elevation. It is `NULL` if the text is another thing: an area, or
+    /// a whole `Feature`.
     public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<MultiLineString>?> {
         SQLQueryExpression(
             "CastToMultiLineString(CastToXY(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue))))"
@@ -353,6 +391,7 @@ extension Geometry where Shape == MultiLineString {
 }
 
 extension Geometry where Shape == GeometryCollection {
+    /// A GeoJSON geometry of any shape. It is `NULL` if the text is another thing, for example a whole `Feature`.
     public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<GeometryCollection>?> {
         SQLQueryExpression(
             "CastToGeometryCollection(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue)))"
@@ -375,6 +414,7 @@ extension QueryExpression where QueryValue: SpatialValue {
         SQLQueryExpression("ST_Transform(\(self), \(raw: Reference.srid.rawValue))")
     }
 
+    /// The geometry in degrees, for example to read it after it was cut in meters.
     public func transformToWGS84() -> SQLQueryExpression<Spatial<QueryValue.Shape, WGS84, QueryValue.Nullability>> {
         transform(to: WGS84.self)
     }
@@ -382,6 +422,9 @@ extension QueryExpression where QueryValue: SpatialValue {
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
     // A type cannot combine the nullability of two geometries, so every distance is declared twice.
+
+    /// The meters to a point from the closest place of the geometry, on the WGS 84 ellipsoid. They are 0 if the point
+    /// is inside an area.
     public func distance<Other: QueryExpression>(
         to point: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
@@ -394,6 +437,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
     }
 
+    /// The meters to a point from the closest place of the geometry, on the WGS 84 ellipsoid. They are 0 if the point
+    /// is inside an area.
     @_disfavoredOverload
     public func distance<Other: QueryExpression>(
         to point: Other
@@ -402,12 +447,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Distance(\(closestPoint(to: point)), \(point), 1)")
     }
 
-    // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of
-    // latitude. The scale is how much shorter, on the WGS 84 ellipsoid, at the latitude of the point.
+    /// The point of the geometry that is closest to another point. If the other point is on a line or inside an area,
+    /// it is the same place.
     public func closestPoint<Other: QueryExpression>(
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
+        // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of
+        // latitude. The scale is how much shorter, on the WGS 84 ellipsoid, at the latitude of the point.
         let cosine: QueryFragment = "cos(radians(ST_Y(\(point))))"
         let scale: QueryFragment = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
         return SQLQueryExpression(
@@ -446,16 +493,19 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         fatalError()
     }
 
+    /// The geometry in GeoJSON. The precision is the number of decimals: with 6, it is some 10 centimeters.
     public func geoJSON(precision: Int = 6) -> SQLQueryExpression<QueryValue.Nullability.Text> {
         SQLQueryExpression("AsGeoJSON(\(self), \(precision))")
     }
 
+    /// The geometry as a text that is easy to read, as `POINT(2.17 41.387)`. It has 6 decimals.
     public func wkt() -> SQLQueryExpression<QueryValue.Nullability.Text> {
         SQLQueryExpression("AsText(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape == Point {
+    /// The meters between the two points, on the WGS 84 ellipsoid.
     public func distance<Other: QueryExpression>(
         to point: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
@@ -468,6 +518,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
     }
 
+    /// The meters between the two points, on the WGS 84 ellipsoid.
     @_disfavoredOverload
     public func distance<Other: QueryExpression>(
         to point: Other
@@ -476,6 +527,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
     }
 
+    /// The meters to the closest place of another geometry, on the WGS 84 ellipsoid. They are 0 if the point is inside
+    /// an area.
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
@@ -483,6 +536,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression(other.distance(to: self).queryFragment)
     }
 
+    /// The meters to the closest place of another geometry, on the WGS 84 ellipsoid. They are 0 if the point is inside
+    /// an area.
     @_disfavoredOverload
     public func distance<Other: QueryExpression>(
         to other: Other
@@ -493,28 +548,33 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Nullability == NotNull {
+    /// How many bytes the geometry takes in the database.
     public func byteCount() -> SQLQueryExpression<Int> {
         SQLQueryExpression("length(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference, QueryValue.Nullability == NotNull {
+    /// The result of a function as a geometry that the app can read.
     public func asGeometry() -> SQLQueryExpression<SpatialGeometry<QueryValue.Shape, QueryValue.Reference>> {
         SQLQueryExpression(queryFragment)
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference, QueryValue.Nullability == Nullable {
+    /// The result of a function as a geometry that the app can read. It is `nil` if the result is `NULL`.
     public func asGeometry() -> SQLQueryExpression<SpatialGeometry<QueryValue.Shape, QueryValue.Reference>?> {
         SQLQueryExpression(queryFragment)
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Lineal {
+    /// The length in meters, on the WGS 84 ellipsoid. If there are several lines, what is between them does not count.
     public func length() -> SQLQueryExpression<QueryValue.Nullability.Number> {
         SQLQueryExpression("ST_Length(\(self), 1)")
     }
 
+    /// The meters of the line that are inside an area or on its edge. They are `NULL` if there are none.
     public func length<Area: QueryExpression>(
         within area: Area
     ) -> SQLQueryExpression<Double?>
@@ -528,34 +588,45 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         )
     }
 
+    /// The line with fewer points: without the ones that are closer than this to the new line. A degree to the east is
+    /// shorter than one to the north, so project the line to use meters.
     public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, WGS84, Nullable>> {
         SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue {
+    /// The geometry in half the space, if it has many points. All of them are there, and they move less than a
+    /// millimeter. SpatiaLite and the app read it as any other.
     public func compressed() -> SQLQueryExpression<QueryValue> {
         SQLQueryExpression("CompressGeometry(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
+    /// The area up to a distance around the geometry. A degree to the east is shorter than one to the north, so project
+    /// the geometry to use meters.
     public func buffer(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
         SQLQueryExpression(buffered(by: degrees))
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Areal {
+    /// The area with fewer points: without the ones that are closer than this to the new edge. A degree to the east is
+    /// shorter than one to the north, so project the area to use meters.
     public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_SimplifyPreserveTopology(\(self), \(degrees))"))
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference {
+    /// The area up to a distance around the geometry. A negative distance makes an area smaller.
     public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(buffered(by: meters))
     }
 
+    /// The meters between the closest places of the two geometries. They are 0 if the geometries have something in
+    /// common.
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
@@ -563,6 +634,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         SQLQueryExpression("ST_Distance(\(self), \(other))")
     }
 
+    /// The meters between the closest places of the two geometries. They are 0 if the geometries have something in
+    /// common.
     @_disfavoredOverload
     public func distance<Other: QueryExpression>(
         to other: Other
@@ -571,6 +644,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         SQLQueryExpression("ST_Distance(\(self), \(other))")
     }
 
+    /// The point of the geometry that is closest to another geometry. Where they cross, it is one that both have.
     public func closestPoint<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
@@ -578,6 +652,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         SQLQueryExpression(closestPoint(toAny: other))
     }
 
+    /// How different two geometries are, in meters: how far from one of them the other goes. For example, it says how
+    /// much a line changed when it was simplified.
     public func hausdorffDistance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<Double?>
@@ -587,26 +663,32 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal {
+    /// The length in meters. If there are several lines, what is between them does not count.
     public func length() -> SQLQueryExpression<Double?> {
         SQLQueryExpression("ST_Length(\(self))")
     }
 
+    /// The line with fewer points: without the ones that are closer than this to the new line.
     public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Areal {
+    /// The area in square meters, without the holes.
     public func area() -> SQLQueryExpression<Double?> {
         SQLQueryExpression("ST_Area(\(self))")
     }
 
+    /// The area with fewer points: without the ones that are closer than this to the new edge.
     public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_SimplifyPreserveTopology(\(self), \(meters))"))
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: SingleLine {
+    /// The points along the line that are at the same distance from each other. The start and the end are not among
+    /// them, so there are none, and it is `NULL`, if the line is shorter than the distance.
     public func points(every meters: Double) -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         // The function never ends with a line that cannot be projected, and crashes with a line of one point. A value of
         // SQLite has 1 GB at most, which is 34 million points.
@@ -636,6 +718,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal {
+    /// How far along the line the closest place to a point is: 0 is the start, and 1 is the end.
     public func fraction<Other: QueryExpression>(
         closestTo point: Other
     ) -> SQLQueryExpression<Double?>
@@ -654,6 +737,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
+    /// A point that is always inside the area, for example to write its name there on a map.
     public func pointOnSurface() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_PointOnSurface(\(self))"))
     }

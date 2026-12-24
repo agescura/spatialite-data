@@ -81,7 +81,9 @@ public struct SpatialSchemaChange: QueryRepresentable {
 public struct SpatialSchemaError: Error, Equatable {
     /// The function of SpatiaLite, as `AddGeometryColumn`.
     public let function: String
+    /// The table that had to change.
     public let table: String
+    /// The column that had to change.
     public let column: String
 
     public init(function: String, table: String, column: String) {

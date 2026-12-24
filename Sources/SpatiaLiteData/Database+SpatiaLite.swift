@@ -3,6 +3,8 @@ import GRDB
 import SpatiaGIS
 
 extension Database {
+    /// Adds the functions of SpatiaLite to this connection. Every connection of a database needs them, so it is better
+    /// to call the one of `Configuration`.
     public func installSpatiaLite(projDatabasePath: String? = nil) throws {
         guard let sqlite = sqliteConnection else {
             throw SpatialiteError.invalidConnection
@@ -61,6 +63,10 @@ public enum ReferenceSystems: Sendable {
 }
 
 extension Configuration {
+    /// Adds the functions of SpatiaLite to every connection of the database.
+    ///
+    /// - Parameter projDatabasePath: Another `proj.db`, which has the definitions of the reference systems. The package
+    ///   has its own.
     public mutating func installSpatiaLite(projDatabasePath: String? = nil) {
         prepareDatabase { database in
             try database.installSpatiaLite(projDatabasePath: projDatabasePath)

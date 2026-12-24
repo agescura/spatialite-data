@@ -1,5 +1,8 @@
+/// What can go wrong when SpatiaLite starts.
 public enum SpatialiteError: Error, Hashable {
+    /// The connection to the database is closed.
     case invalidConnection
+    /// SpatiaLite could not reserve its memory.
     case initializationFailed
     /// SpatiaLite could not create its tables. It writes the reason in the console.
     case metadataNotCreated

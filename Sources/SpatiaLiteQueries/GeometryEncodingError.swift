@@ -4,9 +4,13 @@ import Foundation
 ///
 /// The database throws it inside the `underlyingError` of a `QueryBindingError`.
 public enum GeometryEncodingError: Error, Equatable {
+    /// It has no coordinates, or one of its parts has none.
     case empty
+    /// A line needs two points or more.
     case lineWithOnePoint
+    /// The ring of an area needs three points or more, without the one that closes it.
     case ringWithTooFewPoints
+    /// A coordinate is NaN or infinite.
     case notFinite
     /// There is nothing beyond the poles. Usually the latitude and the longitude are swapped, or are in meters.
     case latitudeOutOfRange

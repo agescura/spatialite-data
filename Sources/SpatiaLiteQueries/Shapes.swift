@@ -15,6 +15,7 @@ public protocol _GeometryCoding {
     static func _positions(_ coordinates: Coordinates) -> [Coordinate]
 }
 
+/// What a geometry is: a point, a line, an area, or several of them.
 public protocol GeometryShape: _GeometryCoding, Sendable {}
 
 /// One line or more, with elevation or without it.
@@ -33,6 +34,7 @@ public protocol Areal: GeometryShape {}
 
 /// Several points, lines or areas.
 public protocol MultiPart: GeometryShape where Coordinates == [Part.Coordinates] {
+    /// The shape of each one.
     associatedtype Part: GeometryShape
 }
 
@@ -114,6 +116,7 @@ extension _GeometryCoding {
     }
 }
 
+/// One place.
 public enum Point: GeometryShape {
     public static let _wkbType: UInt32 = 1
     public static let _geoJSONType = "Point"
@@ -139,6 +142,7 @@ public enum Point: GeometryShape {
     }
 }
 
+/// One line, for example a route. Its coordinates are two or more, in order.
 public enum LineString: SingleLine {
     public static let _wkbType: UInt32 = 2
     public static let _geoJSONType = "LineString"
@@ -160,6 +164,8 @@ public enum LineString: SingleLine {
     }
 }
 
+/// One area. The first of its rings is the edge, and the others are the holes. They do not have to repeat the first
+/// point at the end.
 public enum Polygon: Areal {
     public static let _wkbType: UInt32 = 3
     public static let _geoJSONType = "Polygon"
@@ -192,6 +198,7 @@ extension Array where Element: Position {
     }
 }
 
+/// Several points in one geometry.
 public enum MultiPoint: GeometryShape {
     public static let _wkbType: UInt32 = 4
     public static let _geoJSONType = "MultiPoint"
@@ -218,6 +225,7 @@ public enum MultiPoint: GeometryShape {
     }
 }
 
+/// Several lines in one geometry, for example a track with pauses.
 public enum MultiLineString: Lineal {
     public static let _wkbType: UInt32 = 5
     public static let _geoJSONType = "MultiLineString"
@@ -244,6 +252,7 @@ public enum MultiLineString: Lineal {
     }
 }
 
+/// Several areas in one geometry, for example a country with islands.
 public enum MultiPolygon: Areal {
     public static let _wkbType: UInt32 = 6
     public static let _geoJSONType = "MultiPolygon"
@@ -270,6 +279,7 @@ public enum MultiPolygon: Areal {
     }
 }
 
+/// One line or several: what a function gives, as an intersection. A column cannot have it.
 public enum Curves: Lineal {
     public static let _wkbType = MultiLineString._wkbType
     public static let _geoJSONType = MultiLineString._geoJSONType
@@ -297,6 +307,7 @@ public enum Curves: Lineal {
     }
 }
 
+/// One area or several: what a function gives, as a union. A column cannot have it.
 public enum Surface: Areal {
     public static let _wkbType = MultiPolygon._wkbType
     public static let _geoJSONType = MultiPolygon._geoJSONType
@@ -324,8 +335,11 @@ public enum Surface: Areal {
     }
 }
 
+/// A position with its elevation.
 public struct ElevatedCoordinate: Hashable, Sendable {
+    /// The position on the map.
     public var coordinate: Coordinate
+    /// The elevation in meters.
     public var elevation: Double
 
     public init(_ coordinate: Coordinate, elevation: Double) {
@@ -334,6 +348,7 @@ public struct ElevatedCoordinate: Hashable, Sendable {
     }
 }
 
+/// One line with elevation, for example a hike.
 public enum LineStringZ: SingleLine {
     public typealias PointShape = PointZ
     public typealias PartsShape = CurvesZ
@@ -358,6 +373,7 @@ public enum LineStringZ: SingleLine {
     }
 }
 
+/// Several lines with elevation in one geometry.
 public enum MultiLineStringZ: Lineal {
     public typealias PointShape = PointZ
     public typealias PartsShape = CurvesZ
@@ -387,6 +403,7 @@ public enum MultiLineStringZ: Lineal {
     }
 }
 
+/// One line with elevation or several: what a function gives, as an intersection. A column cannot have it.
 public enum CurvesZ: Lineal {
     public typealias PointShape = PointZ
     public typealias PartsShape = CurvesZ
@@ -417,6 +434,7 @@ public enum CurvesZ: Lineal {
     }
 }
 
+/// One place with its elevation.
 public enum PointZ: GeometryShape {
     public static let _wkbType: UInt32 = 1001
     public static let _geoJSONType = "Point"
@@ -445,6 +463,7 @@ public enum PointZ: GeometryShape {
     }
 }
 
+/// One area with the elevation of its edge.
 public enum PolygonZ: Areal {
     public static let _wkbType: UInt32 = 1003
     public static let _geoJSONType = "Polygon"
@@ -470,6 +489,7 @@ public enum PolygonZ: Areal {
     }
 }
 
+/// One of the geometries of a `GeometryCollection`.
 public enum GeometryMember: Hashable, Sendable {
     case point(Coordinate)
     case pointZ(ElevatedCoordinate)
@@ -567,6 +587,7 @@ public enum GeometryMember: Hashable, Sendable {
     }
 }
 
+/// Any mix of points, lines and areas, as the ones in a GeoJSON file. A column of them has no elevation.
 public enum GeometryCollection: GeometryShape {
     public static let _wkbType: UInt32 = 7
     public static let _elevatedWKBType: UInt32 = 1007
@@ -612,6 +633,7 @@ public enum GeometryCollection: GeometryShape {
     }
 }
 
+/// A shape that a column can have. `Curves` and `Surface` are only for the result of a function.
 public protocol ColumnShape: GeometryShape {
     static var _columnType: String { get }
     static var _dimension: String { get }

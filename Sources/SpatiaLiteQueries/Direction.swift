@@ -1,6 +1,6 @@
 import StructuredQueriesCore
 
-/// One of the eight main directions, from the north to the east.
+/// One of the eight main directions, in the order of a clock: the north is the first one, and the northwest the last.
 public enum CompassPoint: Int, CaseIterable, Sendable, QueryBindable {
     case north
     case northeast

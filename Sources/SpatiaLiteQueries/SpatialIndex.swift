@@ -130,6 +130,9 @@ extension TableColumn where Value: SpatialValue {
     // The virtual table "SpatialIndex" of SpatiaLite leaves a statement open for each row of a join, so this reads the
     // R*Tree. SpatiaLite rounds the coordinates to 12 decimals to save them there, and the margin makes up for it.
     // The subquery has no FROM, so SQLite evaluates the frame only once.
+    /// If the rectangle around the geometry touches the frame. It is fast because it only looks in the index, but the
+    /// geometry can still be outside of the frame. In a join of two tables, put it before `contains(_:)` or any other
+    /// relation.
     public func spatialIndexIntersects(_ frame: SpatialSearchFrame<Value.Reference>) -> SQLQueryExpression<Bool> {
         let frames = frame.rectangles.map { "SELECT \($0) AS \(quote: "frame")" as QueryFragment }
         return SQLQueryExpression(
@@ -144,6 +147,7 @@ extension TableColumn where Value: SpatialValue {
         )
     }
 
+    /// If the index has the geometry of the row. A row without a geometry is not in it.
     public func isInSpatialIndex() -> SQLQueryExpression<Bool> {
         SQLQueryExpression(
             """
@@ -155,6 +159,7 @@ extension TableColumn where Value: SpatialValue {
 }
 
 extension TableColumn where Value: SpatialValue, Value.Reference == WGS84 {
+    /// If a part of the geometry is inside a circle. It is measured in the UTM zone of the center.
     public func isWithin(meters: Double, of center: Coordinate) -> SQLQueryExpression<Bool> {
         let srid = SRID.utm(around: center)
         return SQLQueryExpression(
@@ -205,6 +210,7 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84 {
 }
 
 extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value.Shape == Point {
+    /// If the point is inside a circle.
     public func isWithin(meters: Double, of center: Coordinate) -> SQLQueryExpression<Bool> {
         SQLQueryExpression(
             spatialIndexIntersects(.circle(center: center, meters: meters))
@@ -212,6 +218,7 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
         )
     }
 
+    /// If the point is one of the closest of the whole table, without the other filters of the query.
     @available(
         *, deprecated,
         message: "It chooses the rows before the other filters of the query. Use 'nearest(_:to:within:by:)'."
