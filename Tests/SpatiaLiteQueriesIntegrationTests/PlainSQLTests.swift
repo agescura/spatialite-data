@@ -376,6 +376,40 @@ struct PlainSQLTests {
         )
     }
 
+    // The plain SQL measures in a projection that keeps the distances from the center. The radius is measured in UTM, which
+    // is up to 0.1% different, so nothing in the table is close to its edge.
+    @Test(arguments: [0, 41.387, -60], [1, 5, 1_000])
+    func findsTheNearestTracksAndZonesWithinARadius(latitude: Double, limit: Int) throws {
+        let center = Coordinate(latitude: latitude, longitude: 3)
+        try insertTracks(around: center)
+        try insertZones(around: center)
+        func plainSQL(_ table: String, where filter: String = "1") -> String {
+            let distance = """
+                ST_Distance(MakePoint(0, 0, 32631), ST_Transform(geometry, 32631, NULL, \
+                '+proj=longlat +datum=WGS84', '+proj=aeqd +lat_0=\(latitude) +lon_0=3 +datum=WGS84 +units=m'))
+                """
+            return """
+                SELECT id FROM \(table) WHERE \(filter) AND \(distance) <= 1014 ORDER BY \(distance) LIMIT \(limit)
+                """
+        }
+
+        try expectSameRows(
+            Track.nearest(limit, to: center, within: 1_014, by: \.geometry).select(\.id),
+            plainSQL("tracks")
+        )
+        try expectSameRows(
+            Track
+                .where { ($0.id % 7).eq(3) }
+                .nearest(limit, to: center, within: 1_014, by: \.geometry)
+                .select(\.id),
+            plainSQL("tracks", where: "id % 7 = 3")
+        )
+        try expectSameRows(
+            Zone.nearest(limit, to: center, within: 1_014, by: \.geometry).select(\.id),
+            plainSQL("zones")
+        )
+    }
+
     @Test(arguments: [0, -16.8, 78, 89], [179.9, -179.9, 180, -180])
     func findsTheSpotsOnBothSidesOfThe180Meridian(latitude: Double, longitude: Double) throws {
         let center = Coordinate(latitude: latitude, longitude: longitude)
@@ -622,6 +656,27 @@ extension PlainSQLTests {
         }
     }
 
+    // The center is inside the first zone.
+    private func insertZones(around center: Coordinate) throws {
+        let middles = [center] + spiral(Array(stride(from: 10.0, through: 2_500, by: 10)), around: center)
+        try database.write { db in
+            try Zone.insert {
+                for (index, middle) in middles.enumerated() {
+                    let south = middle.latitude - 0.000_01
+                    Zone(
+                        id: 100 + index,
+                        geometry: Geometry([[
+                            Coordinate(latitude: south, longitude: middle.longitude - 0.000_01),
+                            Coordinate(latitude: south, longitude: middle.longitude + 0.000_01),
+                            Coordinate(latitude: middle.latitude + 0.000_01, longitude: middle.longitude),
+                        ]])
+                    )
+                }
+            }
+            .execute(db)
+        }
+    }
+
     private func spiral(_ distances: [Double], around center: Coordinate) -> [Coordinate] {
         distances.enumerated().map { index, meters in
             let angle = Double(index) * 2.4
@@ -697,6 +752,7 @@ private func plainSQLDatabase() throws -> any DatabaseWriter {
             try SavedSpot.createSpatialIndex(\.geometry).fetchOne(db),
             try Street.addGeometryColumn(\.geometry).fetchOne(db),
             try Zone.addGeometryColumn(\.geometry).fetchOne(db),
+            try Zone.createSpatialIndex(\.geometry).fetchOne(db),
         ] {
             try #require(created == true)
         }

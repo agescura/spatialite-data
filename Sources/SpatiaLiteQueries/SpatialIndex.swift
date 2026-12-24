@@ -129,7 +129,20 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
     }
 }
 
+// Every function is declared twice because the points have a radius and a distance of their own, which are faster.
 extension Table {
+    /// The rows with the geometries closest to a coordinate, the closest first.
+    public static func nearest<Value: SpatialValue>(
+        _ limit: Int,
+        to center: Coordinate,
+        within meters: Double,
+        by column: KeyPath<TableColumns, TableColumn<Self, Value>>
+    ) -> SelectOf<Self> where Value.Reference == WGS84 {
+        Self.where { $0[keyPath: column].isWithin(meters: meters, of: center) }
+            .order { $0[keyPath: column].distance(to: Geometry<Point>(center)) }
+            .limit(limit)
+    }
+
     /// The rows with the points closest to a coordinate, the closest first.
     public static func nearest<Value: SpatialValue>(
         _ limit: Int,
@@ -144,6 +157,19 @@ extension Table {
 }
 
 extension Where {
+    /// The rows that pass the filter with the geometries closest to a coordinate, the closest first.
+    public func nearest<Value: SpatialValue>(
+        _ limit: Int,
+        to center: Coordinate,
+        within meters: Double,
+        by column: KeyPath<From.TableColumns, TableColumn<From, Value>>
+    ) -> SelectOf<From> where Value.Reference == WGS84 {
+        self
+            .where { $0[keyPath: column].isWithin(meters: meters, of: center) }
+            .order { $0[keyPath: column].distance(to: Geometry<Point>(center)) }
+            .limit(limit)
+    }
+
     /// The rows that pass the filter with the points closest to a coordinate, the closest first.
     public func nearest<Value: SpatialValue>(
         _ limit: Int,

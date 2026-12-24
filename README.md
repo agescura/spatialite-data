@@ -449,9 +449,9 @@ an area that is closest to another point:
 ```swift
 let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
 
-let closestTrack = try Track
-    .order { $0.geometry.distance(to: here) }
-    .fetchOne(db)
+let distances = try Track
+    .select { $0.geometry.distance(to: here) }
+    .fetchAll(db)
 let closestPoints = try Track
     .select { $0.geometry.closestPoint(to: here).asGeometry() }
     .fetchAll(db)
@@ -460,8 +460,16 @@ let closestPoints = try Track
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
-`nearest(_:to:within:by:)` gives the closest rows inside a radius, the closest first. After a `where`, it gives the
-closest ones that pass the filter:
+`nearest(_:to:within:by:)` gives the closest rows inside a radius, the closest first. An `order` by distance also gives
+them, but it measures every row of the table:
+
+```swift
+let closestTracks = try Track
+    .nearest(3, to: Coordinate(latitude: 41.387, longitude: 2.17), within: 2_000, by: \.geometry)
+    .fetchAll(db)
+```
+
+After a `where`, it gives the closest ones that pass the filter:
 
 ```swift
 @Table struct Fountain {
@@ -482,7 +490,27 @@ each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 `isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a table,
 which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 
-They find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
+`contains(_:)`, `intersects(_:)` and the other relations do not look in the index. In a join of two tables, look there
+first, or every row of one table is compared with every row of the other:
+
+```swift
+@Table struct District {
+    let id: Int
+    var name = ""
+    var boundary: Geometry<Polygon>
+}
+
+let fountainsInEachDistrict = try District
+    .group(by: \.id)
+    .join(Fountain.all) { districts, fountains in
+        fountains.location.spatialIndexIntersects(.bounds(of: districts.boundary))
+            && districts.boundary.contains(fountains.location)
+    }
+    .select { districts, fountains in (districts.name, fountains.count()) }
+    .fetchAll(db)
+```
+
+The searches find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
 closest point to a line or an area do not cross it: measured from the other side, the distance is too long.
 
 ---
