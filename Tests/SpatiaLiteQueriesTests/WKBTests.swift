@@ -69,6 +69,15 @@ struct WKBTests {
         }
     }
 
+    @Test func bindsTheNativeSpatiaLiteBlob() {
+        let lines = [[Coordinate(latitude: 2, longitude: 1), Coordinate(latitude: 4, longitude: 3)]]
+
+        #expect(Geometry<MultiLineString>(lines).queryBinding == .blob(spatiaLiteLine(srid: 4326)))
+        #expect(
+            SpatialGeometry<MultiLineString, ETRS89UTM31N>(lines).queryBinding == .blob(spatiaLiteLine(srid: 25831))
+        )
+    }
+
     @Test func doesNotMistakeWKBForASpatiaLiteBlob() {
         let point = Geometry<Point>(Coordinate(latitude: 0, longitude: 0))
 

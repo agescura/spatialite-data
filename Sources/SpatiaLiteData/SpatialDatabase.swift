@@ -33,6 +33,7 @@ private enum SpatialDatabaseKey: DependencyKey {
 }
 
 extension DependencyValues {
+    @available(*, deprecated, message: "Use 'defaultDatabase', the one that '@FetchAll' and '@FetchOne' read.")
     public var spatialDatabase: SpatialDatabase? {
         get { self[SpatialDatabaseKey.self] }
         set { self[SpatialDatabaseKey.self] = newValue }

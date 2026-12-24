@@ -187,6 +187,14 @@ If you do not need to control the database, `SpatialDatabase` opens a `DatabaseQ
 let database = try SpatialDatabase(path: path)
 ```
 
+`@FetchAll` and `@FetchOne` read the `defaultDatabase` of SQLiteData, so give them its `writer`:
+
+```swift
+prepareDependencies {
+    $0.defaultDatabase = database.writer
+}
+```
+
 ### Run spatial SQL
 
 Spatial operations can be expressed using SQL:
@@ -444,6 +452,9 @@ let closestPoints = try Track
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
+Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
+each geometry as a file of its own, a `CKAsset`, even if it is only a point.
+
 Searches have three limits:
 
 * `isWithin(meters:of:)` and `spatialIndexIntersects(_:)` need the spatial index of a table, which
@@ -515,6 +526,12 @@ Run the tests on the Mac:
 
 ```bash
 swift test
+```
+
+The `StrictDecoding` trait has a test of its own, which only runs with the trait:
+
+```bash
+swift test --traits StrictDecoding
 ```
 
 Or with Xcode for any other platform:

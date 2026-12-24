@@ -61,7 +61,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/pointfreeco/sqlite-data",
-            from: "1.9.0",
+            from: "1.10.0",
             traits: [
                 .trait(name: "CasePaths", condition: .when(traits: ["CasePaths"])),
                 .trait(name: "ColumnCoding", condition: .when(traits: ["ColumnCoding"])),
@@ -73,6 +73,7 @@ let package = Package(
                     name: "SuppressPlatformSQLiteAvailability",
                     condition: .when(traits: ["SuppressPlatformSQLiteAvailability"])
                 ),
+                .trait(name: "StrictDecoding", condition: .when(traits: ["StrictDecoding"])),
                 .trait(name: "Tagged", condition: .when(traits: ["Tagged"])),
             ]
         ),

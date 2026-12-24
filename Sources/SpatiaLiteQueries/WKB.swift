@@ -8,15 +8,41 @@ public enum GeometryDecodingError: Error, Equatable {
 
 public struct _WKBWriter {
     public private(set) var bytes: [UInt8] = []
+    private let format: _WKBReader.Format
+    private var minX = Double.infinity
+    private var minY = Double.infinity
+    private var maxX = -Double.infinity
+    private var maxY = -Double.infinity
 
-    init() {}
+    init(format: _WKBReader.Format = .wkb) {
+        self.format = format
+    }
+
+    // The frame goes before the coordinates, so the blob is built once they are written.
+    func spatiaLiteBlob(type: UInt32, srid: SRID) -> [UInt8] {
+        var blob = Self(format: .spatiaLite)
+        blob.bytes.reserveCapacity(bytes.count + 44)
+        blob.bytes += [0x00, 0x01]
+        blob.write(UInt32(bitPattern: Int32(truncatingIfNeeded: srid.rawValue)))
+        for limit in [minX, minY, maxX, maxY] {
+            blob.write(limit)
+        }
+        blob.bytes.append(0x7C)
+        blob.write(type)
+        blob.bytes += bytes
+        blob.bytes.append(0xFE)
+        return blob.bytes
+    }
 
     public mutating func writeHeader<Shape: _GeometryCoding>(_ shape: Shape.Type) {
         writeHeader(type: Shape._wkbType)
     }
 
     mutating func writeHeader(type: UInt32) {
-        bytes.append(1)
+        switch format {
+        case .wkb: bytes.append(0x01)
+        case .spatiaLite: bytes.append(0x69)
+        }
         write(type)
     }
 
@@ -29,6 +55,10 @@ public struct _WKBWriter {
     }
 
     public mutating func write(_ coordinate: Coordinate) {
+        minX = min(minX, coordinate.longitude)
+        minY = min(minY, coordinate.latitude)
+        maxX = max(maxX, coordinate.longitude)
+        maxY = max(maxY, coordinate.latitude)
         write(coordinate.longitude)
         write(coordinate.latitude)
     }
