@@ -34,6 +34,9 @@ struct RootView: View {
                     NavigationLink("Only what the map shows") {
                         VisibleRegionView()
                     }
+                    NavigationLink("Groups on a map") {
+                        ClustersView()
+                    }
                     NavigationLink("What is on the way?") {
                         OnTheWayView()
                     }

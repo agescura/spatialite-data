@@ -631,6 +631,17 @@ var fountains
 The fountains outside of every district go at the end, in a section whose name is `nil`. A fountain on the border of two
 districts is in both sections.
 
+A map with hundreds of points is hard to read, and slow. `gridCell(degrees:)` gives the cell of each point in a grid that
+covers the world, so the map can show one circle for each cell, with the number of points in it:
+
+```swift
+let groups = try Fountain
+    .where { $0.location.spatialIndexIntersects(.circle(center: here.coordinates, meters: 5_000)) }
+    .group { $0.location.gridCell(degrees: 0.01) }
+    .select { ($0.count(), $0.location.collect().centroid().asGeometry()) }
+    .fetchAll(db)
+```
+
 `length(upTo:)` measures a line from its start to the closest place to a point, so it sorts what is near a route in the
 order in which somebody passes by. `roundedDown(toMultipleOf:)` makes a section for every kilometer:
 
@@ -673,12 +684,13 @@ closest point to a line or an area do not cross it: measured from the other side
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 33 small examples, one idea each. 17 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 34 small examples, one idea each. 18 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
-* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, the ones near a route
+* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, the
+  ones near a route
 * **Relationships**: contain, cover, touch, intersect
 * **Processing**: buffer and union, clipping, simplifying
 * **Formats**: GeoJSON, elevation

@@ -144,9 +144,33 @@ extension QueryExpression where QueryValue: SpatialValue {
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Point {
+    /// The points of all the rows, or of all the ones in a group.
     public func collect() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         // ST_Collect gives a POINT if there is only one.
         SQLQueryExpression("CastToMultiPoint(ST_Collect(\(self)))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue {
+    /// The center of the geometry. After `collect()`, it is the average of all the points. The center of an area can be
+    /// outside of it, for example if it has the shape of a U: `pointOnSurface()` is always inside.
+    public func centroid() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_Centroid(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape == Point {
+    /// The center of the cell where the point is, in a grid that covers the world. To show how many points there are in each
+    /// part of a map, and not hundreds of them, group the rows by it.
+    public func gridCell(degrees: Double) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>> {
+        SQLQueryExpression("SnapToGrid(\(self), \(degrees))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == Point {
+    /// The center of the cell where the point is, in a grid of squares.
+    public func gridCell(meters: Double) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("SnapToGrid(\(self), \(meters))")
     }
 }
 

@@ -90,6 +90,52 @@ import Testing
         #expect(total == 15_000)
     }
 
+    @Test func groupsThePointsByTheCellsOfAGrid() throws {
+        try expectSameRows(
+            Fountain
+                .group { $0.location.gridCell(degrees: 0.018) }
+                .order { $0.id.min() }
+                .select {
+                    (
+                        $0.id.min(), $0.count(),
+                        $0.location.gridCell(degrees: 0.018).wkt(), $0.location.collect().centroid().wkt()
+                    )
+                },
+            """
+            SELECT min(id), count(*),
+                'POINT(' || printf('%!.6g', round(x / 0.018) * 0.018) || ' ' || printf('%!.6g', round(y / 0.018) * 0.018) || ')',
+                AsText(MakePoint(avg(x), avg(y)))
+            FROM (SELECT id, ST_X(location) AS x, ST_Y(location) AS y FROM fountains)
+            GROUP BY round(x / 0.018), round(y / 0.018) ORDER BY min(id)
+            """,
+            in: database
+        )
+        let utm = SRID.utm(around: center.coordinates)
+        try expectSameRows(
+            Fountain
+                .group { $0.location.transform(to: utm).gridCell(meters: 1_000) }
+                .order { $0.id.min() }
+                .select { ($0.id.min(), $0.count()) },
+            """
+            SELECT min(id), count(*) FROM (SELECT id, ST_Transform(location, 32631) AS g FROM fountains)
+            GROUP BY round(ST_X(g) / 1000), round(ST_Y(g) / 1000) ORDER BY min(id)
+            """,
+            in: database
+        )
+    }
+
+    // On a map they are together, but a cell never crosses the meridian: the average of both longitudes is on the other
+    // side of the world.
+    @Test func aCellDoesNotCrossThe180Meridian() throws {
+        let cells = try database.read { db in
+            try [179.99, -179.99].map { longitude in
+                let point = Geometry<Point>(Coordinate(latitude: 0.4, longitude: longitude))
+                return try #sql("SELECT \(point.gridCell(degrees: 1).asGeometry())", as: Geometry<Point>?.self).fetchOne(db)
+            }
+        }
+        #expect(cells.map { $0??.coordinates.longitude } == [180, -180])
+    }
+
     @Test func sectionsCanHaveTheSameSize() throws {
         try expectSameRows(
             Fountain.order(by: \.id).select { $0.location.distance(to: center).roundedDown(toMultipleOf: 250) },
