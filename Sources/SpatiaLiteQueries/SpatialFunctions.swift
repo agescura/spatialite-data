@@ -42,9 +42,14 @@ private func measured(_ measure: QueryFragment, _ geometry: QueryFragment, _ oth
 }
 
 extension QueryExpression where QueryValue: SpatialValue {
+    // If the geometry has elevation, so do the points and the areas that come out of it.
+    fileprivate func withoutElevation(_ result: QueryFragment) -> QueryFragment {
+        QueryValue.Shape.canHaveElevation ? "CastToXY(\(result))" : result
+    }
+
     // Too far from its zone, ST_Transform gives infinite coordinates, and with a line of them ST_Buffer crashes.
     fileprivate func buffered(by distance: Double) -> QueryFragment {
-        let buffer: QueryFragment = "ST_Buffer(\(self), \(distance))"
+        let buffer = withoutElevation("ST_Buffer(\(self), \(distance))")
         return QueryValue.Shape.canHaveLines ? "CASE WHEN MbrMaxX(\(self)) < 1e999 THEN \(buffer) END" : buffer
     }
 }
@@ -95,7 +100,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_ClosestPoint(\(self), \(point))")
+        SQLQueryExpression(withoutElevation("ST_ClosestPoint(\(self), \(point))"))
     }
 }
 
@@ -283,12 +288,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         let cosine: QueryFragment = "cos(radians(ST_Y(\(point))))"
         let scale: QueryFragment = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
         return SQLQueryExpression(
-            """
-            CASE ST_Intersects(\(self), \(point)) WHEN 1 THEN \(point) \
-            WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(\
-            ScaleCoords(\(self), \(scale), 1), ScaleCoords(\(point), \(scale), 1)\
-            ), 1 / \(scale), 1), \(point)) END
-            """
+            withoutElevation(
+                """
+                CASE ST_Intersects(\(self), \(point)) WHEN 1 THEN \(point) \
+                WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(\
+                ScaleCoords(\(self), \(scale), 1), ScaleCoords(\(point), \(scale), 1)\
+                ), 1 / \(scale), 1), \(point)) END
+                """
+            )
         )
     }
 
@@ -449,7 +456,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to other: Other
     ) -> SQLQueryExpression<Spatial<Point, Projected, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
-        SQLQueryExpression("ST_ClosestPoint(\(self), \(other))")
+        SQLQueryExpression(withoutElevation("ST_ClosestPoint(\(self), \(other))"))
     }
 
     public func hausdorffDistance<Other: QueryExpression>(

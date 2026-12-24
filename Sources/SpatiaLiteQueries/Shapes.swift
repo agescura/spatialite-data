@@ -41,6 +41,10 @@ extension _GeometryCoding {
         [LineString._wkbType, MultiLineString._wkbType, GeometryCollection._wkbType].contains(_wkbType % 1_000)
     }
 
+    static var canHaveElevation: Bool {
+        _wkbType > 1_000 || _wkbType == GeometryCollection._wkbType
+    }
+
     static func _wkb(_ coordinates: Coordinates) -> [UInt8] {
         var writer = _WKBWriter()
         writer.writeHeader(type: _wkbType(of: coordinates))

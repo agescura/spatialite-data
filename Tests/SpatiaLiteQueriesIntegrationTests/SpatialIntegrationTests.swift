@@ -205,7 +205,7 @@ extension SpatialIntegrationTests {
         }
         #expect(blob.map { Array($0[39..<43]) } == [0x42, 0x42, 0x0F, 0x00])
         #expect(line.map { isClose($0.coordinates, [a, b, c, d]) } == true)
-        #expect(lines.map { zip($0.coordinates, [[a, b, c], [c, d]]).allSatisfy(isClose) } == true)
+        #expect(lines.map { zip($0.coordinates, [[a, b, c], [c, d]]).allSatisfy { isClose($0, $1) } } == true)
         #expect(polygon.map { isClose($0.coordinates[0], [a, b, c, d, a]) } == true)
     }
 
@@ -911,6 +911,74 @@ extension SpatialIntegrationTests {
         #expect(nearest == 1)
     }
 
+    @Test func theClosestPointAndTheBufferHaveNoElevation() throws {
+        let a = ElevatedCoordinate(Coordinate(latitude: 41.38, longitude: 2.16), elevation: 100)
+        let b = ElevatedCoordinate(Coordinate(latitude: 41.39, longitude: 2.17), elevation: 200)
+        let c = ElevatedCoordinate(Coordinate(latitude: 41.38, longitude: 2.17), elevation: 50)
+
+        try expectNoElevation(Geometry<PointZ>(a), "POINTZ(2.16 41.38 100)")
+        try expectNoElevation(Geometry<LineStringZ>([a, b]), "LINESTRINGZ(2.16 41.38 100, 2.17 41.39 200)")
+        try expectNoElevation(
+            Geometry<MultiLineStringZ>([[a, c], [c, b]]),
+            "MULTILINESTRINGZ((2.16 41.38 100, 2.17 41.38 50), (2.17 41.38 50, 2.17 41.39 200))"
+        )
+        try expectNoElevation(
+            Geometry<PolygonZ>([[a, c, b, a]]),
+            "POLYGONZ((2.16 41.38 100, 2.17 41.38 50, 2.17 41.39 200, 2.16 41.38 100))"
+        )
+        try expectNoElevation(
+            Geometry<GeometryCollection>([.pointZ(c), .lineStringZ([a, b])]),
+            "GEOMETRYCOLLECTIONZ(POINTZ(2.17 41.38 50), LINESTRINGZ(2.16 41.38 100, 2.17 41.39 200))"
+        )
+    }
+
+    private func expectNoElevation<Shape>(
+        _ geometry: Geometry<Shape>,
+        _ wkt: String,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let position = Coordinate(latitude: 41.384, longitude: 2.172)
+        let spot = Geometry<Point>(position)
+        let utm = SRID.utm(around: position)
+        let projected = geometry.transform(to: utm)
+        let flat = "CastToXY(GeomFromText('\(wkt)', 4326))"
+        let plainPoint = """
+            SELECT ST_Transform(ST_ClosestPoint(\
+            ST_Transform(\(flat), 32631), ST_Transform(MakePoint(2.172, 41.384, 4326), 32631)), 4326)
+            """
+        let plainDegrees = "SELECT ST_Buffer(\(flat), 0.001)"
+        let plainMeters = "SELECT ST_Transform(ST_Buffer(ST_Transform(\(flat), 32631), 100), 4326)"
+
+        let (closest, closestInMeters, expected) = try database.read { db in
+            try (
+                #sql("SELECT \(geometry.closestPoint(to: spot))", as: Geometry<Point>.self).fetchOne(db),
+                #sql(
+                    "SELECT \(projected.closestPoint(to: spot.transform(to: utm)).transformToWGS84())",
+                    as: Geometry<Point>.self
+                )
+                .fetchOne(db),
+                #sql("\(raw: plainPoint)", as: Geometry<Point>.self).fetchOne(db)
+            )
+        }
+        #expect(closestInMeters == expected, sourceLocation: sourceLocation)
+        let points = [closest, expected].compactMap { $0?.coordinates }
+        try #require(points.count == 2, sourceLocation: sourceLocation)
+        #expect(isClose([points[0]], [points[1]], within: 1e-6), sourceLocation: sourceLocation)
+
+        let areas = try database.read { db in
+            try [
+                #sql("SELECT \(geometry.buffer(degrees: 0.001))", as: Geometry<Surface>.self).fetchOne(db),
+                #sql("\(raw: plainDegrees)", as: Geometry<Surface>.self).fetchOne(db),
+                #sql("SELECT \(projected.buffer(meters: 100).transformToWGS84())", as: Geometry<Surface>.self)
+                    .fetchOne(db),
+                #sql("\(raw: plainMeters)", as: Geometry<Surface>.self).fetchOne(db),
+            ]
+        }
+        #expect(!areas.contains(nil), sourceLocation: sourceLocation)
+        #expect(areas[0] == areas[1], sourceLocation: sourceLocation)
+        #expect(areas[2] == areas[3], sourceLocation: sourceLocation)
+    }
+
     @Test func collectsTheLinesOfManyTracks() throws {
         try database.write { db in
             try Track.insert {
@@ -932,9 +1000,9 @@ private func rounded(_ meters: Double?...) -> [Double?] {
     meters.map { $0?.rounded() }
 }
 
-private func isClose(_ lhs: [Coordinate], _ rhs: [Coordinate]) -> Bool {
+private func isClose(_ lhs: [Coordinate], _ rhs: [Coordinate], within degrees: Double = 1e-7) -> Bool {
     lhs.count == rhs.count && zip(lhs, rhs).allSatisfy {
-        abs($0.latitude - $1.latitude) < 1e-7 && abs($0.longitude - $1.longitude) < 1e-7
+        abs($0.latitude - $1.latitude) < degrees && abs($0.longitude - $1.longitude) < degrees
     }
 }
 
