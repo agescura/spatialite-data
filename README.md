@@ -423,7 +423,8 @@ default, Swift 6 rejects the conformance in an extension, unless the extension i
 
 An empty geometry, a line with only one point, a polygon with fewer than three points in one of its rings, or a geometry
 with a NaN or infinite coordinate cannot be saved or used in a query: the database throws a `QueryBindingError` whose
-`underlyingError` is a `GeometryEncodingError`.
+`underlyingError` is a `GeometryEncodingError`. The same happens with a latitude beyond 90°, which often means that the
+latitude and the longitude are swapped.
 
 SpatiaLite and GeoJSON need the first point of a ring again at the end. You do not have to repeat it: it is added when the
 polygon is saved or written, and it is there when you read the polygon back.
@@ -513,6 +514,7 @@ let fountainsInEachDistrict = try District
     .fetchAll(db)
 ```
 
+Save the longitudes between -180° and 180°. SpatiaLite measures the ones beyond well, but the searches do not find them.
 The searches find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
 closest point to a line or an area do not cross it: measured from the other side, the distance is too long.
 

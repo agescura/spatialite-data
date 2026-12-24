@@ -78,7 +78,7 @@ extension SpatialGeometry: QueryBindable {
     // ones that SpatiaLite writes, not WKB.
     public var queryBinding: QueryBinding {
         do {
-            try Shape._validate(coordinates)
+            try Shape._validate(coordinates, srid: Reference.srid)
             return .blob(Shape._spatiaLiteBlob(coordinates, srid: Reference.srid))
         } catch {
             return .invalid(error)
@@ -87,7 +87,7 @@ extension SpatialGeometry: QueryBindable {
 
     public var queryFragment: QueryFragment {
         do {
-            try Shape._validate(coordinates)
+            try Shape._validate(coordinates, srid: Reference.srid)
             return Shape._queryFragment(for: coordinates, srid: Reference.srid)
         } catch {
             return "\(QueryBinding.invalid(error))"

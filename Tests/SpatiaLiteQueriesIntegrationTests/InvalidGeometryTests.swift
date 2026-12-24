@@ -42,6 +42,30 @@ struct InvalidGeometryTests {
         """
 }
 
+// There is nothing beyond the poles, but beyond 180 degrees there is the other side of the meridian.
+extension InvalidGeometryTests {
+    @Test func aLatitudeBeyondThePolesCannotBeUsed() throws {
+        let origin = "MakePoint(0, 0, 4326)"
+        #expect(try plain(Double.self, "ST_Distance(\(origin), MakePoint(0, 95, 4326), 1)") == nil)
+        #expect(try plain(Double.self, "ST_Length(GeomFromText('LINESTRING(3 80, 3 95)', 4326), 1)") == nil)
+
+        let beyond = Geometry<Point>(Coordinate(latitude: 95, longitude: 0))
+        let error = #expect(throws: QueryBindingError.self) {
+            try fetch(Geometry<Point>(Coordinate(latitude: 0, longitude: 0)).distance(to: beyond))
+        }
+        #expect(error?.underlyingError as? GeometryEncodingError == .latitudeOutOfRange)
+    }
+
+    @Test func aLongitudeBeyond180DegreesIsTheOtherSide() throws {
+        let origin = Geometry<Point>(Coordinate(latitude: 0, longitude: 0))
+        let plainDistance = try plain(Double.self, "ST_Distance(MakePoint(0, 0, 4326), MakePoint(-179, 0, 4326), 1)")
+
+        let distance = try fetch(origin.distance(to: Geometry<Point>(Coordinate(latitude: 0, longitude: 181))))
+
+        #expect(isClose(distance, plainDistance))
+    }
+}
+
 // What the other functions answer for a bow tie that nobody has repaired.
 extension InvalidGeometryTests {
     @Test func theHalvesOfABowTieCancelEachOther() throws {

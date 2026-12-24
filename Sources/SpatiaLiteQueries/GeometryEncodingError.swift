@@ -8,6 +8,8 @@ public enum GeometryEncodingError: Error, Equatable {
     case lineWithOnePoint
     case ringWithTooFewPoints
     case notFinite
+    /// There is nothing beyond the poles. Usually the latitude and the longitude are swapped, or are in meters.
+    case latitudeOutOfRange
 }
 
 extension GeometryEncodingError: LocalizedError {
@@ -17,11 +19,13 @@ extension GeometryEncodingError: LocalizedError {
         case .lineWithOnePoint: "A line needs two points or more, but this one has only one."
         case .ringWithTooFewPoints: "A ring needs three points or more."
         case .notFinite: "A coordinate of the geometry is NaN or infinite."
+        case .latitudeOutOfRange: "A latitude of the geometry is not between -90 and 90."
         }
     }
 }
 
 protocol Position: Equatable {
+    var latitude: Double { get }
     var isFinite: Bool { get }
 }
 
@@ -30,24 +34,27 @@ extension Coordinate: Position {
 }
 
 extension ElevatedCoordinate: Position {
+    var latitude: Double { coordinate.latitude }
     var isFinite: Bool { coordinate.isFinite && elevation.isFinite }
 }
 
 extension GeometryEncodingError {
     // GEOS crashes if a ring starts at NaN: it is not equal to itself, so the ring is never closed.
-    static func checkPoint(_ position: some Position) throws {
+    static func checkPoint(_ position: some Position, srid: SRID) throws {
         guard position.isFinite else { throw Self.notFinite }
+        // Beyond 180 degrees of longitude there is the other side of the meridian, and the other systems are in meters.
+        guard srid != .wgs84 || abs(position.latitude) <= 90 else { throw Self.latitudeOutOfRange }
     }
 
-    static func checkLine(_ positions: [some Position]) throws {
+    static func checkLine(_ positions: [some Position], srid: SRID) throws {
         guard !positions.isEmpty else { throw Self.empty }
         guard positions.count > 1 else { throw Self.lineWithOnePoint }
-        try positions.forEach(checkPoint)
+        for position in positions { try checkPoint(position, srid: srid) }
     }
 
-    static func checkRings(_ rings: [[some Position]]) throws {
+    static func checkRings(_ rings: [[some Position]], srid: SRID) throws {
         guard !rings.isEmpty, !rings.contains(where: \.isEmpty) else { throw Self.empty }
-        try rings.joined().forEach(checkPoint)
+        for position in rings.joined() { try checkPoint(position, srid: srid) }
         // A point that is again at the end only closes the ring.
         let hasEnoughPoints = rings.allSatisfy { $0.count - ($0.first == $0.last ? 1 : 0) >= 3 }
         guard hasEnoughPoints else { throw Self.ringWithTooFewPoints }

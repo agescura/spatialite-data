@@ -11,7 +11,7 @@ public protocol _GeometryCoding {
     static func _geoJSON(_ coordinates: Coordinates, precision: Int) -> String
     static func _wkbType(of coordinates: Coordinates) -> UInt32
     static func _queryFragment(for coordinates: Coordinates, srid: SRID) -> QueryFragment
-    static func _validate(_ coordinates: Coordinates) throws
+    static func _validate(_ coordinates: Coordinates, srid: SRID) throws
 }
 
 public protocol GeometryShape: _GeometryCoding, Sendable {}
@@ -35,7 +35,7 @@ extension _GeometryCoding {
         "GeomFromWKB(\(QueryBinding.blob(_wkb(coordinates))), \(raw: srid.rawValue))"
     }
 
-    public static func _validate(_ coordinates: Coordinates) throws {}
+    public static func _validate(_ coordinates: Coordinates, srid: SRID) throws {}
 
     static var canHaveLines: Bool {
         [LineString._wkbType, MultiLineString._wkbType, GeometryCollection._wkbType].contains(_wkbType % 1_000)
@@ -79,8 +79,8 @@ public enum Point: GeometryShape {
         "MakePoint(\(coordinates.longitude), \(coordinates.latitude), \(raw: srid.rawValue))"
     }
 
-    public static func _validate(_ coordinates: Coordinate) throws {
-        try GeometryEncodingError.checkPoint(coordinates)
+    public static func _validate(_ coordinates: Coordinate, srid: SRID) throws {
+        try GeometryEncodingError.checkPoint(coordinates, srid: srid)
     }
 }
 
@@ -100,8 +100,8 @@ public enum LineString: Lineal {
         GeoJSONText.positions(coordinates, precision: precision)
     }
 
-    public static func _validate(_ coordinates: [Coordinate]) throws {
-        try GeometryEncodingError.checkLine(coordinates)
+    public static func _validate(_ coordinates: [Coordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkLine(coordinates, srid: srid)
     }
 }
 
@@ -125,8 +125,8 @@ public enum Polygon: Areal {
         GeoJSONText.list(rings) { GeoJSONText.positions($0.closed, precision: precision) }
     }
 
-    public static func _validate(_ rings: [[Coordinate]]) throws {
-        try GeometryEncodingError.checkRings(rings)
+    public static func _validate(_ rings: [[Coordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkRings(rings, srid: srid)
     }
 }
 
@@ -158,8 +158,8 @@ public enum MultiPoint: GeometryShape {
         GeoJSONText.positions(points, precision: precision)
     }
 
-    public static func _validate(_ points: [Coordinate]) throws {
-        try GeometryEncodingError.checkParts(points, Point._validate)
+    public static func _validate(_ points: [Coordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(points) { try Point._validate($0, srid: srid) }
     }
 }
 
@@ -184,8 +184,8 @@ public enum MultiLineString: Lineal {
         GeoJSONText.list(lines) { GeoJSONText.positions($0, precision: precision) }
     }
 
-    public static func _validate(_ lines: [[Coordinate]]) throws {
-        try GeometryEncodingError.checkParts(lines, LineString._validate)
+    public static func _validate(_ lines: [[Coordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(lines) { try LineString._validate($0, srid: srid) }
     }
 }
 
@@ -210,8 +210,8 @@ public enum MultiPolygon: Areal {
         GeoJSONText.list(polygons) { Polygon._geoJSONCoordinates($0, precision: precision) }
     }
 
-    public static func _validate(_ polygons: [[[Coordinate]]]) throws {
-        try GeometryEncodingError.checkParts(polygons, Polygon._validate)
+    public static func _validate(_ polygons: [[[Coordinate]]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(polygons) { try Polygon._validate($0, srid: srid) }
     }
 }
 
@@ -237,8 +237,8 @@ public enum Curves: Lineal {
         MultiLineString._geoJSONCoordinates(lines, precision: precision)
     }
 
-    public static func _validate(_ lines: [[Coordinate]]) throws {
-        try MultiLineString._validate(lines)
+    public static func _validate(_ lines: [[Coordinate]], srid: SRID) throws {
+        try MultiLineString._validate(lines, srid: srid)
     }
 }
 
@@ -264,8 +264,8 @@ public enum Surface: Areal {
         MultiPolygon._geoJSONCoordinates(polygons, precision: precision)
     }
 
-    public static func _validate(_ polygons: [[[Coordinate]]]) throws {
-        try MultiPolygon._validate(polygons)
+    public static func _validate(_ polygons: [[[Coordinate]]], srid: SRID) throws {
+        try MultiPolygon._validate(polygons, srid: srid)
     }
 }
 
@@ -295,8 +295,8 @@ public enum LineStringZ: GeometryShape {
         GeoJSONText.positions(positions, precision: precision)
     }
 
-    public static func _validate(_ positions: [ElevatedCoordinate]) throws {
-        try GeometryEncodingError.checkLine(positions)
+    public static func _validate(_ positions: [ElevatedCoordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkLine(positions, srid: srid)
     }
 }
 
@@ -321,8 +321,8 @@ public enum MultiLineStringZ: GeometryShape {
         GeoJSONText.list(lines) { GeoJSONText.positions($0, precision: precision) }
     }
 
-    public static func _validate(_ lines: [[ElevatedCoordinate]]) throws {
-        try GeometryEncodingError.checkParts(lines, LineStringZ._validate)
+    public static func _validate(_ lines: [[ElevatedCoordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(lines) { try LineStringZ._validate($0, srid: srid) }
     }
 }
 
@@ -349,8 +349,8 @@ public enum PointZ: GeometryShape {
         """
     }
 
-    public static func _validate(_ position: ElevatedCoordinate) throws {
-        try GeometryEncodingError.checkPoint(position)
+    public static func _validate(_ position: ElevatedCoordinate, srid: SRID) throws {
+        try GeometryEncodingError.checkPoint(position, srid: srid)
     }
 }
 
@@ -374,8 +374,8 @@ public enum PolygonZ: GeometryShape {
         GeoJSONText.list(rings) { GeoJSONText.positions($0.closed, precision: precision) }
     }
 
-    public static func _validate(_ rings: [[ElevatedCoordinate]]) throws {
-        try GeometryEncodingError.checkRings(rings)
+    public static func _validate(_ rings: [[ElevatedCoordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkRings(rings, srid: srid)
     }
 }
 
@@ -429,14 +429,14 @@ public enum GeometryMember: Equatable, Sendable {
         }
     }
 
-    func validate() throws {
+    func validate(srid: SRID) throws {
         switch self {
-        case .point(let point): try Point._validate(point)
-        case .pointZ(let point): try PointZ._validate(point)
-        case .lineString(let line): try LineString._validate(line)
-        case .lineStringZ(let line): try LineStringZ._validate(line)
-        case .polygon(let rings): try Polygon._validate(rings)
-        case .polygonZ(let rings): try PolygonZ._validate(rings)
+        case .point(let point): try Point._validate(point, srid: srid)
+        case .pointZ(let point): try PointZ._validate(point, srid: srid)
+        case .lineString(let line): try LineString._validate(line, srid: srid)
+        case .lineStringZ(let line): try LineStringZ._validate(line, srid: srid)
+        case .polygon(let rings): try Polygon._validate(rings, srid: srid)
+        case .polygonZ(let rings): try PolygonZ._validate(rings, srid: srid)
         }
     }
 
@@ -501,8 +501,8 @@ public enum GeometryCollection: GeometryShape {
         #"{"type":"GeometryCollection","geometries":\#(_geoJSONCoordinates(members, precision: precision))}"#
     }
 
-    public static func _validate(_ members: [GeometryMember]) throws {
-        try GeometryEncodingError.checkParts(members) { try $0.validate() }
+    public static func _validate(_ members: [GeometryMember], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(members) { try $0.validate(srid: srid) }
     }
 }
 

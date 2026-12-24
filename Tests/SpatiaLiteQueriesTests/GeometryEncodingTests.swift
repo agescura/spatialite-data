@@ -105,6 +105,49 @@ import Testing
         }
     }
 
+    @Test(arguments: [90.000_001, -91, 4_581_900])
+    func latitudesBeyondThePolesAreInvalid(latitude: Double) {
+        let beyond = Coordinate(latitude: latitude, longitude: 2.17)
+        let high = ElevatedCoordinate(beyond, elevation: 12)
+        let line = [Self.point, beyond]
+        let highLine = [Self.high, high]
+        let ring = [Self.point, Self.other, beyond]
+        let highRing = ring.map { ElevatedCoordinate($0, elevation: 12) }
+        let bindings = [
+            Geometry<Point>(beyond).queryBinding,
+            Geometry<PointZ>(high).queryBinding,
+            Geometry<LineString>(line).queryBinding,
+            Geometry<LineStringZ>(highLine).queryBinding,
+            Geometry<Polygon>([ring]).queryBinding,
+            Geometry<PolygonZ>([highRing]).queryBinding,
+            Geometry<MultiPoint>(line).queryBinding,
+            Geometry<MultiLineString>([line]).queryBinding,
+            Geometry<MultiLineStringZ>([highLine]).queryBinding,
+            Geometry<MultiPolygon>([[ring]]).queryBinding,
+            Geometry<Curves>([line]).queryBinding,
+            Geometry<Surface>([[ring]]).queryBinding,
+            Geometry<GeometryCollection>([.point(beyond)]).queryBinding,
+            Geometry<GeometryCollection>([.pointZ(high)]).queryBinding,
+            Geometry<GeometryCollection>([.lineString(line)]).queryBinding,
+            Geometry<GeometryCollection>([.lineStringZ(highLine)]).queryBinding,
+            Geometry<GeometryCollection>([.polygon([ring])]).queryBinding,
+            Geometry<GeometryCollection>([.polygonZ([highRing])]).queryBinding,
+        ]
+
+        #expect(bindings.map(error) == Array(repeating: .latitudeOutOfRange, count: bindings.count))
+    }
+
+    // Beyond 180 degrees there is the other side of the meridian, and in a projection the numbers are meters.
+    @Test func theOtherCoordinatesHaveNoLimits() {
+        let bindings = [
+            Geometry<Point>(Coordinate(latitude: 90, longitude: 180)).queryBinding,
+            Geometry<Point>(Coordinate(latitude: -90, longitude: 181)).queryBinding,
+            SpatialGeometry<Point, ETRS89UTM31N>(Coordinate(latitude: 4_581_900, longitude: 430_600)).queryBinding,
+        ]
+
+        #expect(bindings.map(error) == [nil, nil, nil])
+    }
+
     @Test func geometriesWithEnoughPointsAreValid() {
         let bindings = [
             Geometry<Point>(Self.point).queryBinding,
