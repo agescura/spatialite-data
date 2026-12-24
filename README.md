@@ -179,7 +179,7 @@ migrator.registerMigration("spatialMetadata") { db in
 }
 ```
 
-`initializeSpatialMetadata()` does nothing when the metadata already exists. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
+`initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatialiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
 
 If you do not need to control the database, `SpatialDatabase` opens a `DatabaseQueue` with SpatiaLite already installed:
 
@@ -387,12 +387,15 @@ import SQLiteData
     var geometry: Geometry<MultiLineString>
 }
 
-try Track.addGeometryColumn(\.geometry).fetchOne(db)
-try Track.createSpatialIndex(\.geometry).fetchOne(db)
+_ = try Track.addGeometryColumn(\.geometry).fetchOne(db)
+_ = try Track.createSpatialIndex(\.geometry).fetchOne(db)
 let nearby = try Track
     .where { $0.geometry.isWithin(meters: 500, of: Coordinate(latitude: 41.387, longitude: 2.17)) }
     .fetchAll(db)
 ```
+
+`addGeometryColumn(_:)` and `createSpatialIndex(_:)` give `true` if they changed the table, and `false` if that was already
+done. If they cannot do it, for example because the table does not exist, they throw a `SpatialSchemaError`.
 
 The rows that were in the table before `addGeometryColumn(_:)` have no geometry, and reading one of them throws. If there
 can be some, declare the property optional: `var geometry: Geometry<MultiLineString>?`. The distances and the searches work

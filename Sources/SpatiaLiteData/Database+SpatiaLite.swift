@@ -26,10 +26,17 @@ extension Database {
         )
     }
 
+    /// Creates the tables that SpatiaLite needs, if the database does not have them.
+    ///
+    /// It throws `SpatialiteError.metadataNotCreated` if they cannot be created, for example because another program made
+    /// tables with the same names.
     public func initializeSpatialMetadata() throws {
-        let status = try Int.fetchOne(self, sql: "SELECT CheckSpatialMetaData()") ?? 0
-        guard status != 3 else { return }
-        try execute(sql: "SELECT InitSpatialMetaData()")
+        // 1 is the metadata of the versions of SpatiaLite before 4.0, which also works.
+        let status = try Int.fetchOne(self, sql: "SELECT CheckSpatialMetaData()")
+        guard status != 1, status != 3 else { return }
+        guard try Bool.fetchOne(self, sql: "SELECT InitSpatialMetaData()") == true else {
+            throw SpatialiteError.metadataNotCreated
+        }
     }
 }
 

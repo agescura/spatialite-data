@@ -48,6 +48,62 @@ struct SpatiaLiteDataTests {
         #expect(status == 3)
     }
 
+    @Test(
+        arguments: [
+            "CREATE TABLE spatial_ref_sys (id INTEGER)",
+            // The metadata that GDAL creates.
+            """
+            CREATE TABLE spatial_ref_sys (srid INTEGER UNIQUE, auth_name TEXT, auth_srid TEXT, srtext TEXT);
+            CREATE TABLE geometry_columns (
+                f_table_name VARCHAR, f_geometry_column VARCHAR, geometry_type INTEGER, coord_dimension INTEGER,
+                srid INTEGER, geometry_format VARCHAR
+            )
+            """,
+        ]
+    )
+    func throwsIfTheSpatialMetadataCannotBeCreated(sql: String) throws {
+        let database = try DatabaseQueue(configuration: spatialConfiguration)
+
+        try database.write { db in
+            try db.execute(sql: sql)
+            #expect(throws: SpatialiteError.metadataNotCreated) { try db.initializeSpatialMetadata() }
+        }
+    }
+
+    @Test func keepsTheMetadataOfOldVersionsOfSpatiaLite() throws {
+        let database = try DatabaseQueue(configuration: spatialConfiguration)
+
+        let (status, added) = try database.write { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE spatial_ref_sys (
+                        srid INTEGER NOT NULL PRIMARY KEY, auth_name VARCHAR(256) NOT NULL, auth_srid INTEGER NOT NULL,
+                        ref_sys_name VARCHAR(256), proj4text VARCHAR(2048) NOT NULL
+                    );
+                    CREATE TABLE geometry_columns (
+                        f_table_name VARCHAR(256) NOT NULL, f_geometry_column VARCHAR(256) NOT NULL,
+                        type VARCHAR(30) NOT NULL, coord_dimension VARCHAR NOT NULL, srid INTEGER,
+                        spatial_index_enabled INTEGER NOT NULL
+                    );
+                    CREATE TABLE places (id INTEGER PRIMARY KEY);
+                    """
+            )
+            try db.initializeSpatialMetadata()
+            return try (
+                Int.fetchOne(db, sql: "SELECT CheckSpatialMetaData()"),
+                Bool.fetchOne(db, sql: "SELECT AddGeometryColumn('places', 'location', 4326, 'POINT', 'XY')")
+            )
+        }
+        #expect(status == 1)
+        #expect(added == true)
+    }
+
+    private var spatialConfiguration: Configuration {
+        var configuration = Configuration()
+        configuration.installSpatiaLite()
+        return configuration
+    }
+
     @Test func measuresGeodesicDistancesAndLengths() throws {
         let database = try makeDatabase()
 

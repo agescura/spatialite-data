@@ -10,6 +10,17 @@ import Testing
     var location: Geometry<Point>?
 }
 
+// The same table, with a line where the other one has a point.
+@Table("photos") private struct PhotoWithLine: Identifiable {
+    let id: Int
+    var location: Geometry<LineString>
+}
+
+@Table private struct Missing: Identifiable {
+    let id: Int
+    var location: Geometry<Point>
+}
+
 @Suite struct SchemaTests {
     private let database: any DatabaseWriter
 
@@ -67,6 +78,55 @@ import Testing
         #expect(within == [here])
         #expect(nearest == [here])
         #expect(distances == [nil, 0, nil])
+    }
+
+    @Test func tellsIfThereWasNothingToDo() throws {
+        let (added, indexed) = try database.write { db in
+            try (
+                [Photo.addGeometryColumn(\.location).fetchOne(db), Photo.addGeometryColumn(\.location).fetchOne(db)],
+                [Photo.createSpatialIndex(\.location).fetchOne(db), Photo.createSpatialIndex(\.location).fetchOne(db)]
+            )
+        }
+        #expect(added == [true, false])
+        #expect(indexed == [true, false])
+
+        let columns = try database.read { db in
+            try Row.fetchAll(db, sql: "SELECT geometry_type, srid, spatial_index_enabled FROM geometry_columns")
+        }
+        #expect(columns == [["geometry_type": 1, "srid": 4326, "spatial_index_enabled": 1]])
+    }
+
+    @Test func aColumnThatCannotBeAddedThrows() throws {
+        try database.write { db in
+            #expect(throws: SpatialSchemaError(function: "AddGeometryColumn", table: "missings", column: "location")) {
+                try Missing.addGeometryColumn(\.location).fetchOne(db)
+            }
+            _ = try Photo.addGeometryColumn(\.location).fetchOne(db)
+            #expect(throws: SpatialSchemaError(function: "AddGeometryColumn", table: "photos", column: "location")) {
+                try PhotoWithLine.addGeometryColumn(\.location).fetchOne(db)
+            }
+        }
+        let types = try database.read { try Int.fetchAll($0, sql: "SELECT geometry_type FROM geometry_columns") }
+        #expect(types == [1])
+    }
+
+    @Test func anIndexThatCannotBeCreatedThrows() throws {
+        #expect(throws: SpatialSchemaError(function: "CreateSpatialIndex", table: "photos", column: "location")) {
+            try database.write { try Photo.createSpatialIndex(\.location).fetchOne($0) }
+        }
+        let columns = try database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM geometry_columns") }
+        #expect(columns == 0)
+    }
+
+    @Test func aDatabaseWithoutMetadataSaysWhatItNeeds() throws {
+        var configuration = Configuration()
+        configuration.installSpatiaLite()
+        let database = try DatabaseQueue(configuration: configuration)
+        try database.write { db in
+            try db.execute(sql: "CREATE TABLE photos (id INTEGER PRIMARY KEY)")
+            let error = #expect(throws: DatabaseError.self) { try Photo.addGeometryColumn(\.location).fetchOne(db) }
+            #expect(error?.message == "no such table: geometry_columns")
+        }
     }
 
     @Test func aGeometryCanGoAndComeBack() throws {

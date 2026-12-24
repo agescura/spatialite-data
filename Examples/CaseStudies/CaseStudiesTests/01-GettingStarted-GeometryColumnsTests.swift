@@ -68,12 +68,24 @@ struct GeometryColumnsTests {
     @Test func generatesTheSQLInTheComments() {
         #expect(
             SavedPlace.addGeometryColumn(\.location).query.debugDescription == """
-                SELECT AddGeometryColumn('savedPlaces', 'location', 4326, 'POINT', 'XY')
+                SELECT CASE WHEN EXISTS (\
+                SELECT 1 FROM "geometry_columns" \
+                WHERE "f_table_name" = lower('savedPlaces') AND "f_geometry_column" = lower('location') \
+                AND "srid" = 4326 AND "geometry_type" = 1\
+                ) THEN 0 \
+                WHEN AddGeometryColumn('savedPlaces', 'location', 4326, 'POINT', 'XY') THEN 1 \
+                END, 'AddGeometryColumn', 'savedPlaces', 'location'
                 """
         )
         #expect(
             SavedPlace.createSpatialIndex(\.location).query.debugDescription == """
-                SELECT CreateSpatialIndex('savedPlaces', 'location')
+                SELECT CASE WHEN EXISTS (\
+                SELECT 1 FROM "geometry_columns" \
+                WHERE "f_table_name" = lower('savedPlaces') AND "f_geometry_column" = lower('location') \
+                AND "spatial_index_enabled" = 1\
+                ) THEN 0 \
+                WHEN CreateSpatialIndex('savedPlaces', 'location') THEN 1 \
+                END, 'CreateSpatialIndex', 'savedPlaces', 'location'
                 """
         )
         #expect(
