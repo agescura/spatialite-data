@@ -318,7 +318,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_Transform(ST_ClosestPoint(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)), 4326)
+            SELECT ST_Transform(CASE ST_Intersects(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)) WHEN 1 THEN ST_PointOnSurface(ST_Intersection(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631))) WHEN 0 THEN ST_ClosestPoint(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)) END, 4326)
             FROM "streets"
             """
         }
@@ -332,7 +332,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_ClosestPoint("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831))
+            SELECT CASE ST_Intersects("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831)) WHEN 1 THEN MakePoint(430600.0, 4581900.0, 25831) WHEN 0 THEN ifnull(ST_ClosestPoint("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831)), MakePoint(430600.0, 4581900.0, 25831)) END
             FROM "parcels"
             """
         }

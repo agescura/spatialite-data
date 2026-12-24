@@ -490,6 +490,50 @@ extension PlainSQLTests {
             .count
     }
 
+    // The point is on the first geometry, and as far from the second one as the geometries are.
+    @Test func theClosestPointOfGeometriesThatCrossIsWhereTheyCross() throws {
+        let square = "POLYGON((0 0, 100 0, 100 100, 0 100, 0 0))"
+
+        try expectClosestPoint(of: Polygon.self, square, to: Point.self, "POINT(40 50)", isCrossing: true)
+        try expectClosestPoint(of: Polygon.self, square, to: Point.self, "POINT(0 50)", isCrossing: true)
+        try expectClosestPoint(of: Polygon.self, square, to: Point.self, "POINT(-40 50)", isCrossing: false)
+        try expectClosestPoint(of: Polygon.self, square, to: LineString.self, "LINESTRING(40 50, 60 50)", isCrossing: true)
+        try expectClosestPoint(of: LineString.self, "LINESTRING(40 50, 60 50)", to: Polygon.self, square, isCrossing: true)
+        try expectClosestPoint(
+            of: Polygon.self, square, to: Polygon.self, "POLYGON((40 40, 60 40, 60 60, 40 40))", isCrossing: true
+        )
+        try expectClosestPoint(
+            of: LineString.self, "LINESTRING(0 0, 100 100)", to: LineString.self, "LINESTRING(0 100, 100 0)",
+            isCrossing: true
+        )
+        try expectClosestPoint(
+            of: LineString.self, "LINESTRING(0 0, 100 100)", to: LineString.self, "LINESTRING(200 0, 200 100)",
+            isCrossing: false
+        )
+        try expectClosestPoint(
+            of: GeometryCollection.self, "GEOMETRYCOLLECTION(POINT(300 300), \(square))", to: Point.self, "POINT(40 50)",
+            isCrossing: true
+        )
+    }
+
+    private func expectClosestPoint<Shape: GeometryShape, Other: GeometryShape>(
+        of shape: Shape.Type, _ wkt: String, to other: Other.Type, _ otherWKT: String, isCrossing: Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let geometry = SQLQueryExpression<Spatial<Shape, Projected, NotNull>>("GeomFromText(\(bind: wkt), 32631)")
+        let other = SQLQueryExpression<Spatial<Other, Projected, NotNull>>("GeomFromText(\(bind: otherWKT), 32631)")
+        let closest = geometry.closestPoint(to: other)
+        let plainDistance = "ST_Distance(GeomFromText('\(wkt)', 32631), GeomFromText('\(otherWKT)', 32631))"
+
+        try expectSameRows(
+            Select(closest.distance(to: geometry), closest.distance(to: other)),
+            "SELECT 0.0, \(plainDistance)",
+            sourceLocation: sourceLocation
+        )
+        let distance = try database.read { try Double.fetchOne($0, sql: "SELECT \(plainDistance)") }
+        #expect((distance == 0) == isCrossing, sourceLocation: sourceLocation)
+    }
+
     private func expectSameRows<each Value: QueryRepresentable>(
         _ query: some StructuredQueriesCore.Statement<(repeat each Value)>,
         _ sql: String,

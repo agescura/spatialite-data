@@ -47,6 +47,23 @@ extension QueryExpression where QueryValue: SpatialValue {
         QueryValue.Shape.canHaveElevation ? "CastToXY(\(result))" : result
     }
 
+    // Where the geometries cross, ST_ClosestPoint gives the end of a line, a point of the edge of an area, or NULL.
+    fileprivate func closestPoint<Other: QueryExpression>(toAny other: Other) -> QueryFragment
+    where Other.QueryValue: SpatialValue {
+        let common: QueryFragment
+        let closest: QueryFragment
+        if Other.QueryValue.Shape.self == Point.self {
+            common = "\(other)"
+            closest = "ifnull(ST_ClosestPoint(\(self), \(other)), \(other))"
+        } else {
+            common = "ST_PointOnSurface(ST_Intersection(\(self), \(other)))"
+            closest = "ST_ClosestPoint(\(self), \(other))"
+        }
+        return withoutElevation(
+            "CASE ST_Intersects(\(self), \(other)) WHEN 1 THEN \(common) WHEN 0 THEN \(closest) END"
+        )
+    }
+
     // Too far from its zone, ST_Transform gives infinite coordinates, and with a line of them ST_Buffer crashes.
     fileprivate func buffered(by distance: Double) -> QueryFragment {
         let buffer = withoutElevation("ST_Buffer(\(self), \(distance))")
@@ -100,7 +117,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression(withoutElevation("ST_ClosestPoint(\(self), \(point))"))
+        SQLQueryExpression(closestPoint(toAny: point))
     }
 }
 
@@ -456,7 +473,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to other: Other
     ) -> SQLQueryExpression<Spatial<Point, Projected, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
-        SQLQueryExpression(withoutElevation("ST_ClosestPoint(\(self), \(other))"))
+        SQLQueryExpression(closestPoint(toAny: other))
     }
 
     public func hausdorffDistance<Other: QueryExpression>(
