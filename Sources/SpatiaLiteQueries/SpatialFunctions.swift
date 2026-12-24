@@ -41,6 +41,14 @@ private func measured(_ measure: QueryFragment, _ geometry: QueryFragment, _ oth
     "CASE WHEN ST_Intersects(\(geometry), \(other)) IN (0, 1) THEN \(measure) END"
 }
 
+extension QueryExpression where QueryValue: SpatialValue {
+    // Too far from its zone, ST_Transform gives infinite coordinates, and with a line of them ST_Buffer crashes.
+    fileprivate func buffered(by distance: Double) -> QueryFragment {
+        let buffer: QueryFragment = "ST_Buffer(\(self), \(distance))"
+        return QueryValue.Shape.canHaveLines ? "CASE WHEN MbrMaxX(\(self)) < 1e999 THEN \(buffer) END" : buffer
+    }
+}
+
 // The checks also return -1 if the geometry is missing.
 extension QueryExpression where QueryValue: SpatialValue {
     public func isValid() -> SQLQueryExpression<Bool> {
@@ -403,7 +411,7 @@ extension QueryExpression where QueryValue: SpatialValue {
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
     public func buffer(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
-        SQLQueryExpression("ST_Buffer(\(self), \(degrees))")
+        SQLQueryExpression(buffered(by: degrees))
     }
 }
 
@@ -419,7 +427,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     }
 
     public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, Nullable>> {
-        SQLQueryExpression("ST_Buffer(\(self), \(meters))")
+        SQLQueryExpression(buffered(by: meters))
     }
 
     public func distance<Other: QueryExpression>(
@@ -474,7 +482,14 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape == LineString {
     public func points(every meters: Double) -> SQLQueryExpression<Spatial<MultiPoint, Projected, Nullable>> {
-        SQLQueryExpression("CastToXY(Line_Interpolate_Equidistant_Points(\(self), \(meters)))")
+        // The function never ends with a line that cannot be projected, and crashes with a line of one point. A value of
+        // SQLite has 1 GB at most, which is 34 million points.
+        SQLQueryExpression(
+            """
+            CASE WHEN ST_Length(\(self)) / \(meters) BETWEEN 1 AND 34000000 \
+            THEN CastToXY(Line_Interpolate_Equidistant_Points(\(self), \(meters))) END
+            """
+        )
     }
 }
 

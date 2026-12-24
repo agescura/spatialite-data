@@ -143,7 +143,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT AsText(ST_Transform(ST_Buffer(ST_Union(ST_Transform("tracks"."geometry", 32631)), 15.0), 4326))
+            SELECT AsText(ST_Transform(CASE WHEN MbrMaxX(ST_Union(ST_Transform("tracks"."geometry", 32631))) < 1e999 THEN ST_Buffer(ST_Union(ST_Transform("tracks"."geometry", 32631)), 15.0) END, 4326))
             FROM "tracks"
             """
         }
@@ -407,7 +407,7 @@ struct SpatialSQLTests {
         ) {
             """
             SELECT ST_Length(ST_Difference(ST_Transform("streets"."geometry", 32631), (
-              SELECT ST_Union(ST_Buffer(ST_Transform("tracks"."geometry", 32631), 15.0))
+              SELECT ST_Union(CASE WHEN MbrMaxX(ST_Transform("tracks"."geometry", 32631)) < 1e999 THEN ST_Buffer(ST_Transform("tracks"."geometry", 32631), 15.0) END)
               FROM "tracks"
             )))
             FROM "streets"

@@ -342,6 +342,53 @@ extension InvalidGeometryTests {
     }
 }
 
+// Too far from its zone, ST_Transform gives infinite coordinates instead of an error.
+extension InvalidGeometryTests {
+    static let linesTooFar = [
+        "LINESTRING(-78.5 -0.2, -78.4 -0.1)",
+        "LINESTRING(2.16 41.38, -78.4 -0.1)",
+        "LINESTRING(2.16 41.38, -78.4 -0.1, 2.17 41.39)",
+    ]
+
+    @Test(arguments: linesTooFar)
+    func aLineThatCannotBeProjectedHasNoPointsInIt(wkt: String) throws {
+        let line = SQLQueryExpression<Geometry<LineString>>("GeomFromText(\(bind: wkt), 4326)").transform(to: utm)
+
+        #expect(try plain(Double.self, "ST_Length(ST_Transform(GeomFromText('\(wkt)', 4326), 32631))")?.isFinite != true)
+        #expect(try fetch(line.points(every: 100).transformToWGS84().wkt()) == nil)
+    }
+
+    @Test(arguments: linesTooFar + ["MULTILINESTRING((2.16 41.38, 2.17 41.39), (-78.5 -0.2, -78.4 -0.1))"])
+    func aLineThatCannotBeProjectedHasNoBuffer(wkt: String) throws {
+        let line = SQLQueryExpression<Geometry<Curves>>("GeomFromText(\(bind: wkt), 4326)").transform(to: utm)
+        let right = polygon("2.16 41.38, 2.17 41.38, 2.17 41.39").transform(to: utm)
+        let plainRight = "ST_Transform(\(plainSQL(polygon("2.16 41.38, 2.17 41.38, 2.17 41.39, 2.16 41.38"))), 32631)"
+
+        #expect(try plain(Double.self, "MbrMaxX(ST_Transform(GeomFromText('\(wkt)', 4326), 32631))") == .infinity)
+        #expect(try fetch(line.buffer(meters: 10).transformToWGS84().wkt()) == nil)
+        #expect(try isClose(fetch(right.buffer(meters: 10).area()), plain(Double.self, "ST_Area(ST_Buffer(\(plainRight), 10))")))
+    }
+
+    @Test(arguments: [500, 1_389, 1_390, 1e9, .infinity, 0, -5, 1e-9])
+    func aLineHasThePointsThatFitInIt(meters: Double) throws {
+        let line = Geometry<LineString>(coordinates("2.16 41.38, 2.17 41.39")).transform(to: utm)
+        let plainLine = "ST_Transform(GeomFromText('LINESTRING(2.16 41.38, 2.17 41.39)', 4326), 32631)"
+        let plainPoints = "CastToXY(Line_Interpolate_Equidistant_Points(\(plainLine), \(meters)))"
+        // In steps of a nanometer there are more points than fit in a value of SQLite.
+        let expected = meters == 1e-9 ? nil : try plain(String.self, meters == .infinity ? "NULL" : "AsText(ST_Transform(\(plainPoints), 4326))")
+
+        #expect(try fetch(line.points(every: meters).transformToWGS84().wkt()) == expected)
+        #expect((expected == nil) == !(500...1_389).contains(meters))
+    }
+
+    @Test func aLineWithOnePointHasNoPointsInIt() throws {
+        let dot = Geometry<LineString>(coordinates("2.165 41.386"))
+
+        #expect(try plain(Double.self, "ST_Length(ST_Transform(\(plainSQL(dot)), 32631))") == nil)
+        #expect(try fetch(saved(dot).transform(to: utm).points(every: 100).transformToWGS84().wkt()) == nil)
+    }
+}
+
 extension InvalidGeometryTests {
     private func saved(_ area: Geometry<Polygon>) -> SQLQueryExpression<Geometry<Polygon>> {
         SQLQueryExpression("\(raw: plainSQL(area))")

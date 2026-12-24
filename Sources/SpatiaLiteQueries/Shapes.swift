@@ -37,6 +37,10 @@ extension _GeometryCoding {
 
     public static func _validate(_ coordinates: Coordinates) throws {}
 
+    static var canHaveLines: Bool {
+        [LineString._wkbType, MultiLineString._wkbType, GeometryCollection._wkbType].contains(_wkbType % 1_000)
+    }
+
     static func _wkb(_ coordinates: Coordinates) -> [UInt8] {
         var writer = _WKBWriter()
         writer.writeHeader(type: _wkbType(of: coordinates))

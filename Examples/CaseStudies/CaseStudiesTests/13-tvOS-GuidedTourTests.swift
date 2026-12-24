@@ -71,18 +71,22 @@
         }
 
         @Test func generatesTheSQLInTheComment() {
+            func points(of line: String) -> String {
+                """
+                ST_Transform(CASE WHEN ST_Length(\(line)) / 50.0 BETWEEN 1 AND 34000000 \
+                THEN CastToXY(Line_Interpolate_Equidistant_Points(\(line), 50.0)) END, 4326)
+                """
+            }
             #expect(
                 Route.stops(id: 3, every: 50).query.debugDescription == """
-                    SELECT ST_Transform(CastToXY(Line_Interpolate_Equidistant_Points(\
-                    ST_Transform("routes"."path", 32631), 50.0)), 4326)
+                    SELECT \(points(of: #"ST_Transform("routes"."path", 32631)"#))
                     FROM "routes"
                     WHERE (("routes"."id") = (3))
                     """
             )
             #expect(
                 District.stops(id: 1, every: 50).query.debugDescription == """
-                    SELECT ST_Transform(CastToXY(Line_Interpolate_Equidistant_Points(\
-                    ST_Transform(ST_ExteriorRing("districts"."boundary"), 32631), 50.0)), 4326)
+                    SELECT \(points(of: #"ST_Transform(ST_ExteriorRing("districts"."boundary"), 32631)"#))
                     FROM "districts"
                     WHERE (("districts"."id") = (1))
                     """
