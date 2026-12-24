@@ -16,7 +16,8 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
-# One job at a time: GitHub cancels the jobs that wait too long for a Mac.
+# The other platforms are in other-platforms.yml, which runs by hand: GitHub has too few Macs to test all of them in
+# every change. The jobs run one after the other, because GitHub cancels the ones that wait too long for a Mac.
 # Each job tests the package and the case studies, to wait for fewer Macs.
 jobs:
   macos:
@@ -41,36 +42,19 @@ jobs:
           -skipMacroValidation
           CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
 
-  simulators:
-    name: ${{ matrix.platform }}
+  ios:
+    name: iOS
     needs: macos
     if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - platform: iOS
-            device: iPhone 17
-            scheme: CaseStudies
-          - platform: tvOS
-            device: Apple TV 4K (4th generation)
-            scheme: CaseStudies
-          - platform: visionOS
-            device: Apple Vision Pro
-            scheme: CaseStudies
-          - platform: watchOS
-            device: Apple Watch Series 12 (46mm)
-            scheme: CaseStudiesWatch
     steps:
       - uses: actions/checkout@v7
       - name: Test the package
         run: >
           xcodebuild test
           -scheme spatialite-data-Package
-          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
+          -destination 'platform=iOS Simulator,name=iPhone 17'
           -skipMacroValidation
       - name: Test the case studies
         if: ${{ !cancelled() }}
@@ -78,6 +62,6 @@ jobs:
         run: >
           xcodebuild test
           -project CaseStudies.xcodeproj
-          -scheme ${{ matrix.scheme }}
-          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
+          -scheme CaseStudies
+          -destination 'platform=iOS Simulator,name=iPhone 17'
           -skipMacroValidation

@@ -1,0 +1,58 @@
+name: Other platforms
+
+# Run it by hand before a release: Actions > Other platforms > Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+# One job at a time: GitHub cancels the jobs that wait too long for a Mac.
+jobs:
+  simulators:
+    name: ${{ matrix.platform }}
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: tvOS
+            device: Apple TV 4K (4th generation)
+            scheme: CaseStudies
+          - platform: visionOS
+            device: Apple Vision Pro
+            scheme: CaseStudies
+          - platform: watchOS
+            device: Unpaired Watch
+            scheme: CaseStudiesWatch
+    steps:
+      - uses: actions/checkout@v7
+      # The Mac has the same watch in two versions of watchOS, each one paired with an iPhone. For a watch app,
+      # xcodebuild counts those iPhones too, and stops if more than one device has the name.
+      - name: Create a watch that is not paired
+        if: matrix.platform == 'watchOS'
+        run: xcrun simctl create '${{ matrix.device }}' 'Apple Watch Series 12 (46mm)'
+      - name: Test the package
+        run: >
+          xcodebuild test
+          -scheme spatialite-data-Package
+          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
+          -skipMacroValidation
+      - name: Test the case studies
+        if: ${{ !cancelled() }}
+        working-directory: Examples/CaseStudies
+        run: >
+          xcodebuild test
+          -project CaseStudies.xcodeproj
+          -scheme ${{ matrix.scheme }}
+          -destination 'platform=${{ matrix.platform }} Simulator,name=${{ matrix.device }}'
+          -skipMacroValidation
