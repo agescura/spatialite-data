@@ -24,7 +24,12 @@
                 Place.contained(in: 1).query.debugDescription == """
                     SELECT "places"."id", "places"."name", "places"."location"
                     FROM "places"
-                    JOIN "districts" ON ST_Contains("districts"."boundary", "places"."location") = 1
+                    JOIN "districts" ON (("places"."rowid" IN (\
+                    SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame") \
+                    CROSS JOIN "idx_places_location" \
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                    ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1)
                     WHERE (("districts"."id") = (1))
                     ORDER BY "places"."id"
                     """
@@ -36,7 +41,12 @@
                     THEN ST_Length("routes"."path", 1) \
                     ELSE ST_Length(ST_Intersection("routes"."path", "districts"."boundary"), 1) END)
                     FROM "routes"
-                    JOIN "districts" ON ST_Intersects("districts"."boundary", "routes"."path") = 1
+                    JOIN "districts" ON (("routes"."rowid" IN (\
+                    SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame") \
+                    CROSS JOIN "idx_routes_path" \
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                    ) AND "routes"."rowid" IS NOT NULL)) AND (ST_Intersects("districts"."boundary", "routes"."path") = 1)
                     WHERE (("districts"."id") = (1))
                     """
             )
