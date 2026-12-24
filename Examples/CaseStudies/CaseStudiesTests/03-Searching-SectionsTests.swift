@@ -4,13 +4,11 @@ import Testing
 @testable import CaseStudies
 
 struct SectionsTests {
-    @Test func theSectionsGoFromTheClosestToTheFarthest() throws {
-        let sections = try withDatabase { db in
-            try PlacesByDistance(center: Center.catalunya.coordinate).fetch(db)
-        }
-        #expect(sections.map(\.name) == [500, 1_000, 2_000, nil])
+    @Test func byDistanceTheClosestSectionIsFirst() throws {
+        let sections = try sections(by: .distance, from: .catalunya)
+        #expect(sections.map(\.title) == ["Up to 500 m", "Up to 1000 m", "Up to 2000 m", "Farther"])
         #expect(
-            sections.map { $0.map(\.name) } == [
+            sections.map { $0.places.map(\.name) } == [
                 ["Plaça de Catalunya", "Palau de la Música"],
                 ["La Boqueria", "Catedral", "Casa Batlló"],
                 ["Sagrada Família"],
@@ -19,11 +17,26 @@ struct SectionsTests {
         )
     }
 
-    @Test func aSectionWithoutPlacesIsNotShown() throws {
-        let sections = try withDatabase { db in
-            try PlacesByDistance(center: Center.sagradaFamilia.coordinate).fetch(db)
-        }
-        #expect(sections.map(\.name) == [500, 1_000, 2_000, nil])
+    @Test func byDirectionTheNorthIsFirst() throws {
+        let sections = try sections(by: .direction, from: .catalunya)
+        #expect(sections.map(\.title) == ["Here", "North", "Northeast", "East", "Southeast", "South", "Northwest"])
+        #expect(
+            sections.map { $0.places.map(\.name) } == [
+                ["Plaça de Catalunya"],
+                ["Sagrada Família", "Hospital de Sant Pau"],
+                ["Plaça de les Glòries"],
+                ["Palau de la Música"],
+                ["Catedral"],
+                ["La Boqueria"],
+                ["Casa Batlló"],
+            ]
+        )
+    }
+
+    @Test(arguments: PlaceSections.Grouping.allCases, Center.allCases)
+    func everyPlaceIsInOneSection(grouping: PlaceSections.Grouping, center: Center) throws {
+        let places = try sections(by: grouping, from: center).flatMap(\.places)
+        #expect(places.map(\.id).sorted() == Array(1...8))
     }
 
     @Test func generatesTheSQLInTheComment() throws {
@@ -37,7 +50,7 @@ struct SectionsTests {
             var statements: [String] = []
             db.trace { statements.append($0.expandedDescription) }
             defer { db.trace(options: []) }
-            _ = try PlacesByDistance(center: Center.catalunya.coordinate).fetch(db)
+            _ = try PlaceSections(grouping: .distance, center: Center.catalunya.coordinate).fetch(db)
             return statements
         }
         #expect(
@@ -47,5 +60,11 @@ struct SectionsTests {
                 ORDER BY \(limit) ASC NULLS LAST, \(distance)
                 """
         )
+    }
+
+    private func sections(by grouping: PlaceSections.Grouping, from center: Center) throws -> [PlaceSection] {
+        try withDatabase { db in
+            try PlaceSections(grouping: grouping, center: center.coordinate).fetch(db)
+        }
     }
 }

@@ -598,6 +598,15 @@ struct FountainsByDistance: FetchKeyRequest {
 
 The last section has no limit, and is `nil`. `roundedUp(to:)` works with any other measure, like a length or an area.
 
+`bearing(to:)` gives the direction from one point to another, in degrees from the north, and `compassPoint(to:)` gives it
+as one of the eight directions of a compass, which also makes good sections:
+
+```swift
+let sections = try Fountain
+    .order { $0.location.distance(to: here) }
+    .fetchAll(db, sectionBy: { here.compassPoint(to: $0.location) })
+```
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 

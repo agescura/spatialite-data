@@ -15,23 +15,29 @@
         and use the slider to turn around.
 
         To accomplish this, every new position asks the database for one place with \
-        `nearest(_:to:within:by:)`, and `distance(to:)` says how far away it is. SpatiaLite has no \
-        function for the direction here, so `bearing(to:)` computes it in Swift. The arrow is the \
-        bearing minus the heading that `startUpdatingHeading` gives.
+        `nearest(_:to:within:by:)`. In the same query, `distance(to:)` says how far away it is, and \
+        `bearing(to:)` in which direction. The arrow is the bearing minus the heading that \
+        `startUpdatingHeading` gives.
         """
 
     @Selection
     struct Destination: Equatable {
         let name: String
-        let location: Geometry<SpatiaLiteQueries.Point>
         let distance: Double
+        /// It is `nil` when you are there.
+        let bearing: Double?
     }
 
     extension Place {
-        // The SQL from Plaça de Catalunya:
+        // The SQL from Plaça de Catalunya, where point is MakePoint(2.17, 41.387, 4326):
         //
-        // SELECT "places"."name" AS "name", "places"."location" AS "location",
-        //   ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
+        // SELECT "places"."name" AS "name", ST_Distance("places"."location", point, 1) AS "distance",
+        //   (SELECT degrees(atan2("x", "y")) + 360 * ("x" < 0) FROM (
+        //     SELECT sin("turn") * cos("end") AS "x",
+        //       cos("start") * sin("end") - sin("start") * cos("end") * cos("turn") AS "y"
+        //     FROM (SELECT radians(ST_Y(point)) AS "start", radians(ST_Y("places"."location")) AS "end",
+        //       radians(ST_X("places"."location") - ST_X(point)) AS "turn")
+        //   ) WHERE "x" <> 0 OR "y" <> 0) AS "bearing"
         // FROM "places"
         // WHERE ((("places"."rowid" IN (
         //   SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame")
@@ -39,18 +45,19 @@
         //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
         //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
         // ) AND "places"."rowid" IS NOT NULL)) AND (
-        //   PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)
+        //   PtDistWithin("places"."location", point, 5000.0, 1)
         // ))
-        // ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)
+        // ORDER BY ST_Distance("places"."location", point, 1)
         // LIMIT 1
         static func destination(from position: Coordinate) -> Select<Destination, Place, ()> {
-            Place
+            let point = Geometry<SpatiaLiteQueries.Point>(position)
+            return Place
                 .nearest(1, to: position, within: 5_000, by: \.location)
                 .select {
                     Destination.Columns(
                         name: $0.name,
-                        location: $0.location,
-                        distance: $0.location.distance(to: Geometry<SpatiaLiteQueries.Point>(position))
+                        distance: $0.location.distance(to: point),
+                        bearing: point.bearing(to: $0.location)
                     )
                 }
         }
@@ -69,8 +76,7 @@
         @ObservationIgnored @Dependency(HeadingClient.self) private var heading
 
         var bearing: Double? {
-            guard let position, let destination else { return nil }
-            return position.bearing(to: destination.location.coordinates)
+            destination.map { $0.bearing ?? 0 }
         }
 
         /// How much the arrow turns from the top of the screen.

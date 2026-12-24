@@ -2,8 +2,8 @@ import Foundation
 import SpatiaLiteQueries
 
 extension Coordinate {
-    /// The direction from here to another coordinate, in degrees from the north. It is computed in
-    /// Swift because the SpatiaLite of the package has no `ST_Azimuth`.
+    /// The direction from here to another coordinate, in degrees from the north. The one of the
+    /// package is for queries, and this one is for coordinates that are already in memory.
     func bearing(to other: Coordinate) -> Double {
         let latitude = latitude * .pi / 180
         let otherLatitude = other.latitude * .pi / 180

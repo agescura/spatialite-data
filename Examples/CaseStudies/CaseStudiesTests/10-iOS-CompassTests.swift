@@ -17,6 +17,7 @@
             let place = try #require(destination)
             #expect(place.name == "La Boqueria")
             #expect(abs(place.distance - 111) < 1)
+            #expect(abs(try #require(place.bearing)) < 0.01)
         }
 
         @Test func findsNothingFarAway() throws {
@@ -65,8 +66,15 @@
             let catalunya = Coordinate(latitude: 41.3870, longitude: 2.1700)
             #expect(
                 Place.destination(from: catalunya).query.debugDescription == """
-                    SELECT "places"."name" AS "name", "places"."location" AS "location", \
-                    ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
+                    SELECT "places"."name" AS "name", \
+                    ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance", \
+                    (SELECT degrees(atan2("x", "y")) + 360 * ("x" < 0) FROM (SELECT \
+                    sin("turn") * cos("end") AS "x", \
+                    cos("start") * sin("end") - sin("start") * cos("end") * cos("turn") AS "y" \
+                    FROM (SELECT radians(ST_Y(MakePoint(2.17, 41.387, 4326))) AS "start", \
+                    radians(ST_Y("places"."location")) AS "end", \
+                    radians(ST_X("places"."location") - ST_X(MakePoint(2.17, 41.387, 4326))) AS "turn")) \
+                    WHERE "x" <> 0 OR "y" <> 0) AS "bearing"
                     FROM "places"
                     WHERE ((("places"."rowid" IN (\
                     SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame") \
