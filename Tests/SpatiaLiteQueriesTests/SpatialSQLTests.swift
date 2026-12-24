@@ -162,18 +162,31 @@ struct SpatialSQLTests {
         }
     }
 
-    @Test func pointsUseTheGeodesicDistanceAndTheNearestNeighbours() {
+    @Test func pointsUseTheGeodesicDistance() {
         assertInlineSnapshot(
-            of: SavedSpot.where {
-                $0.geometry.isNearest(3, to: center, within: 50) && $0.geometry.isWithin(meters: 50, of: center)
-            }
-            .select(\.id),
+            of: SavedSpot.where { $0.name.eq("Home") }.nearest(3, to: center, within: 50, by: \.geometry).select(\.id),
             as: .sql
         ) {
             """
             SELECT "savedSpots"."id"
             FROM "savedSpots"
-            WHERE (((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))) AND ((("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
+            WHERE (("savedSpots"."name") = ('Home')) AND ((("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1)))
+            ORDER BY ST_Distance("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 1)
+            LIMIT 3
+            """
+        }
+    }
+
+    @available(*, deprecated)
+    @Test func pointsCanAskForTheNearestNeighbours() {
+        assertInlineSnapshot(
+            of: SavedSpot.where { $0.geometry.isNearest(3, to: center, within: 50) }.select(\.id),
+            as: .sql
+        ) {
+            """
+            SELECT "savedSpots"."id"
+            FROM "savedSpots"
+            WHERE ((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1)))
             """
         }
     }

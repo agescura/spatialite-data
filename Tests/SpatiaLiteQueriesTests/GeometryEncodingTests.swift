@@ -124,7 +124,7 @@ import Testing
             let fragments = [
                 Zone.columns.geometry.isWithin(meters: 100, of: center).queryFragment,
                 SavedSpot.columns.geometry.isWithin(meters: 100, of: center).queryFragment,
-                SavedSpot.columns.geometry.isNearest(1, to: center, within: 100).queryFragment,
+                SavedSpot.nearest(1, to: center, within: 100, by: \.geometry).query,
             ]
             for fragment in fragments {
                 #expect(fragment.segments.contains(.binding(Geometry<Point>(center).queryBinding)))

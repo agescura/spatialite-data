@@ -67,6 +67,10 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
         )
     }
 
+    @available(
+        *, deprecated,
+        message: "It chooses the rows before the other filters of the query. Use 'nearest(_:to:within:by:)'."
+    )
     public func isNearest(_ limit: Int, to center: Coordinate, within meters: Double) -> SQLQueryExpression<Bool> {
         let degrees = degreesCovering(meters: meters, around: center)
         return SQLQueryExpression(
@@ -84,6 +88,35 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
             )
                 && SQLQueryExpression<Bool>("PtDistWithin(\(self), \(Geometry<Point>(center)), \(meters), 1)")
         )
+    }
+}
+
+extension Table {
+    /// The rows with the points closest to a coordinate, the closest first.
+    public static func nearest<Value: SpatialValue>(
+        _ limit: Int,
+        to center: Coordinate,
+        within meters: Double,
+        by column: KeyPath<TableColumns, TableColumn<Self, Value>>
+    ) -> SelectOf<Self> where Value.Reference == WGS84, Value.Shape == Point {
+        Self.where { $0[keyPath: column].isWithin(meters: meters, of: center) }
+            .order { $0[keyPath: column].distance(to: Geometry<Point>(center)) }
+            .limit(limit)
+    }
+}
+
+extension Where {
+    /// The rows that pass the filter with the points closest to a coordinate, the closest first.
+    public func nearest<Value: SpatialValue>(
+        _ limit: Int,
+        to center: Coordinate,
+        within meters: Double,
+        by column: KeyPath<From.TableColumns, TableColumn<From, Value>>
+    ) -> SelectOf<From> where Value.Reference == WGS84, Value.Shape == Point {
+        self
+            .where { $0[keyPath: column].isWithin(meters: meters, of: center) }
+            .order { $0[keyPath: column].distance(to: Geometry<Point>(center)) }
+            .limit(limit)
     }
 }
 

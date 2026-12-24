@@ -347,14 +347,30 @@ struct PlainSQLTests {
         try insertSpots(around: center)
 
         try expectSameRows(
-            SavedSpot
-                .where { $0.geometry.isNearest(limit, to: center, within: 1_500) }
-                .order { $0.geometry.distance(to: Geometry<Point>(center)) }
-                .select(\.id),
+            SavedSpot.nearest(limit, to: center, within: 1_500, by: \.geometry).select(\.id),
             """
             SELECT id FROM savedSpots
             WHERE ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1) <= 1500
             ORDER BY ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1)
+            LIMIT \(limit)
+            """
+        )
+    }
+
+    @Test(arguments: [1, 5, 1_000])
+    func findsTheNearestSpotsThatPassAnotherFilter(limit: Int) throws {
+        let center = Coordinate(latitude: 41.387, longitude: 2.17)
+        try insertSpots(around: center)
+
+        try expectSameRows(
+            SavedSpot
+                .where { ($0.id % 7).eq(3) }
+                .nearest(limit, to: center, within: 1_500, by: \.geometry)
+                .select(\.id),
+            """
+            SELECT id FROM savedSpots
+            WHERE id % 7 = 3 AND ST_Distance(geometry, MakePoint(2.17, 41.387, 4326), 1) <= 1500
+            ORDER BY ST_Distance(geometry, MakePoint(2.17, 41.387, 4326), 1)
             LIMIT \(limit)
             """
         )

@@ -647,6 +647,7 @@ extension SpatialIntegrationTests {
         #expect(try database.read { try Track.all.fetchAll($0) } == [gracia])
     }
 
+    @available(*, deprecated)
     @Test func aMissingRowIsNotNearby() throws {
         let center = Coordinate(latitude: 41.387, longitude: 2.165)
         try database.write { db in
@@ -850,8 +851,7 @@ extension SpatialIntegrationTests {
 
         let nearest = try database.read { db in
             try SavedSpot
-                .where { $0.geometry.isNearest(2, to: Coordinate(latitude: 41.39, longitude: 2.1711), within: 100) }
-                .order { $0.geometry.distance(to: Geometry<Point>(Coordinate(latitude: 41.39, longitude: 2.1711))) }
+                .nearest(2, to: Coordinate(latitude: 41.39, longitude: 2.1711), within: 100, by: \.geometry)
                 .select(\.id)
                 .fetchAll(db)
         }
@@ -859,7 +859,7 @@ extension SpatialIntegrationTests {
 
         let nothingClose = try database.read { db in
             try SavedSpot
-                .where { $0.geometry.isNearest(2, to: Coordinate(latitude: 41.40, longitude: 2.17), within: 50) }
+                .nearest(2, to: Coordinate(latitude: 41.40, longitude: 2.17), within: 50, by: \.geometry)
                 .fetchCount(db)
         }
         #expect(nothingClose == 0)
@@ -882,11 +882,7 @@ extension SpatialIntegrationTests {
         }
 
         let nearest = try database.read { db in
-            try SavedSpot
-                .where { $0.geometry.isNearest(4, to: center, within: 1500) }
-                .order { $0.geometry.distance(to: Geometry<Point>(center)) }
-                .select(\.id)
-                .fetchAll(db)
+            try SavedSpot.nearest(4, to: center, within: 1500, by: \.geometry).select(\.id).fetchAll(db)
         }
 
         #expect(nearest == [3, 1])
@@ -907,7 +903,7 @@ extension SpatialIntegrationTests {
         let (within, nearest) = try database.read { db in
             try (
                 SavedSpot.where { $0.geometry.isWithin(meters: meters, of: center) }.fetchCount(db),
-                SavedSpot.where { $0.geometry.isNearest(1, to: center, within: meters) }.fetchCount(db)
+                SavedSpot.nearest(1, to: center, within: meters, by: \.geometry).fetchCount(db)
             )
         }
 

@@ -11,9 +11,9 @@ private let readMe = """
     Use the pickers to change the starting point and the number of places. The list shows them, the \
     closest first.
 
-    To accomplish this, `isNearest(_:to:within:)` asks the spatial index for the closest places. It \
-    needs a radius to know where to look, 5 km here. It chooses the places but does not sort them, \
-    so the query also orders them by `distance(to:)`.
+    To accomplish this, `nearest(_:to:within:by:)` asks the spatial index for the places inside a \
+    radius, 5 km here, and gives the closest ones. After a `where`, it gives the closest ones that \
+    pass the filter.
     """
 
 @Selection
@@ -30,21 +30,21 @@ extension Place {
     //   ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
     // FROM "places"
     // WHERE ((("places"."rowid" IN (
-    //   SELECT "fid" FROM "KNN2"
-    //   WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location'
-    //   AND "ref_geometry" = MakePoint(2.17, 41.387, 4326)
-    //   AND "radius" = 0.06027032455902142 AND "max_items" = 3
+    //   SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame")
+    //   CROSS JOIN "idx_places_location"
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
     // ) AND "places"."rowid" IS NOT NULL)) AND (
     //   PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)
     // ))
     // ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)
+    // LIMIT 3
     static func nearest(
         _ limit: Int,
         to center: Coordinate
     ) -> some SelectStatement<NearestPlace, Place, ()> {
         Place
-            .where { $0.location.isNearest(limit, to: center, within: 5_000) }
-            .order { $0.location.distance(to: Geometry<SpatiaLiteQueries.Point>(center)) }
+            .nearest(limit, to: center, within: 5_000, by: \.location)
             .select {
                 NearestPlace.Columns(
                     id: $0.id,

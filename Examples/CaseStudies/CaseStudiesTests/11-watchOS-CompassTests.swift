@@ -52,13 +52,14 @@
                     "places"."location" AS "location", \
                     ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
                     FROM "places"
-                    WHERE ((("places"."rowid" IN (SELECT "fid" FROM "KNN2" \
-                    WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location' \
-                    AND "ref_geometry" = MakePoint(2.17, 41.387, 4326) \
-                    AND "radius" = 0.06027032455902142 AND "max_items" = 2) \
-                    AND "places"."rowid" IS NOT NULL)) AND \
-                    (PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1))) \
-                    AND (NOT (("places"."id") IN ((1))))
+                    WHERE (NOT (("places"."id") IN ((1)))) AND ((("places"."rowid" IN (\
+                    SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame") \
+                    CROSS JOIN "idx_places_location" \
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                    ) AND "places"."rowid" IS NOT NULL)) AND (\
+                    PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)\
+                    ))
                     ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)
                     LIMIT 1
                     """

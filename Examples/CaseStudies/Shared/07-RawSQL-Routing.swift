@@ -16,7 +16,7 @@ private let readMe = """
     To accomplish this, `CreateRouting` builds a routing table from the table of streets. A \
     query with `NodeFrom` and `NodeTo` gives the route and its streets, and one with `NodeFrom` \
     and `Cost` gives every corner that is not farther. Both are written with `#sql`, because \
-    this package has no routing. `isNearest(_:to:within:)` finds the corner where the walk starts.
+    this package has no routing. `nearest(_:to:within:by:)` finds the corner where the walk starts.
     """
 
 @Table
@@ -107,7 +107,7 @@ struct ReachableCorner: Identifiable, Equatable {
 extension Corner {
     static func nearest(to coordinate: Coordinate) -> Select<Int, Corner, ()> {
         Corner
-            .where { $0.location.isNearest(1, to: coordinate, within: 200) }
+            .nearest(1, to: coordinate, within: 200, by: \.location)
             .select(\.id)
     }
 }

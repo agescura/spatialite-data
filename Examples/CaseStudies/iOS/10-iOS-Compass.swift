@@ -15,7 +15,7 @@
         and use the slider to turn around.
 
         To accomplish this, every new position asks the database for one place with \
-        `isNearest(_:to:within:)`, and `distance(to:)` says how far away it is. SpatiaLite has no \
+        `nearest(_:to:within:by:)`, and `distance(to:)` says how far away it is. SpatiaLite has no \
         function for the direction here, so `bearing(to:)` computes it in Swift. The arrow is the \
         bearing minus the heading that `startUpdatingHeading` gives.
         """
@@ -34,16 +34,18 @@
         //   ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
         // FROM "places"
         // WHERE ((("places"."rowid" IN (
-        //   SELECT "fid" FROM "KNN2"
-        //   WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location'
-        //   AND "ref_geometry" = MakePoint(2.17, 41.387, 4326)
-        //   AND "radius" = 0.06027032455902142 AND "max_items" = 1
+        //   SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame")
+        //   CROSS JOIN "idx_places_location"
+        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
+        //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
         // ) AND "places"."rowid" IS NOT NULL)) AND (
         //   PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)
         // ))
+        // ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)
+        // LIMIT 1
         static func destination(from position: Coordinate) -> Select<Destination, Place, ()> {
             Place
-                .where { $0.location.isNearest(1, to: position, within: 5_000) }
+                .nearest(1, to: position, within: 5_000, by: \.location)
                 .select {
                     Destination.Columns(
                         name: $0.name,
