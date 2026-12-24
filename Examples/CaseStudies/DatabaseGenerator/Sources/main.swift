@@ -41,8 +41,8 @@ try? FileManager.default.removeItem(at: file)
 
 let database = try SpatialDatabase(path: file.path())
 try database.write { db in
-    // Without the 'WGS84', the table of reference systems takes 6 MB.
-    _ = try #sql("SELECT InitSpatialMetaData('WGS84')", as: Bool.self).fetchOne(db)
+    // With all the reference systems, the file would take 7 MB more.
+    try db.initializeSpatialMetadata(.wgs84)
     try #sql(
         """
         CREATE TABLE "fountains" (

@@ -30,14 +30,34 @@ extension Database {
     ///
     /// It throws `SpatialiteError.metadataNotCreated` if they cannot be created, for example because another program made
     /// tables with the same names.
-    public func initializeSpatialMetadata() throws {
+    ///
+    /// - Parameters:
+    ///   - systems: The coordinate reference systems of a new database. All of them take 7 MB.
+    ///   - srids: The EPSG codes of other systems, which are also added to a database that already has the tables.
+    public func initializeSpatialMetadata(_ systems: ReferenceSystems = .all, and srids: [Int] = []) throws {
         // 1 is the metadata of the versions of SpatiaLite before 4.0, which also works.
         let status = try Int.fetchOne(self, sql: "SELECT CheckSpatialMetaData()")
-        guard status != 1, status != 3 else { return }
-        guard try Bool.fetchOne(self, sql: "SELECT InitSpatialMetaData()") == true else {
-            throw SpatialiteError.metadataNotCreated
+        if status != 1, status != 3 {
+            let isCreated = try Bool.fetchOne(self, sql: "SELECT InitSpatialMetaData(\(systems == .all ? "" : "'WGS84'"))")
+            guard isCreated == true else { throw SpatialiteError.metadataNotCreated }
+        }
+        for srid in srids {
+            let sql = """
+                SELECT EXISTS (SELECT 1 FROM spatial_ref_sys WHERE srid = :srid) OR InsertEpsgSrid(:srid)
+                """
+            guard try Bool.fetchOne(self, sql: sql, arguments: ["srid": srid]) == true else {
+                throw SpatialiteError.unknownReferenceSystem(srid)
+            }
         }
     }
+}
+
+/// The coordinate reference systems that a database knows. The functions that transform a geometry need them.
+public enum ReferenceSystems: Sendable {
+    /// The 6,500 systems of the EPSG dataset, which take 7 MB.
+    case all
+    /// WGS 84 and all its UTM zones, which take 0.3 MB.
+    case wgs84
 }
 
 extension Configuration {

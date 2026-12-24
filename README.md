@@ -181,6 +181,12 @@ migrator.registerMigration("spatialMetadata") { db in
 
 `initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatialiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
 
+The metadata has 6,500 coordinate reference systems, which take 7 MB in every database. WGS 84 and its UTM zones are enough for most apps, and take 0.3 MB. If you need any other, give its EPSG code:
+
+```swift
+try db.initializeSpatialMetadata(.wgs84, and: [25831])
+```
+
 If you do not need to control the database, `SpatialDatabase` opens a `DatabaseQueue` with SpatiaLite already installed:
 
 ```swift

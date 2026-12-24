@@ -48,6 +48,54 @@ struct SpatiaLiteDataTests {
         #expect(status == 3)
     }
 
+    @Test func theSystemsOfWGS84AreEnoughForUTM() throws {
+        let transform = "SELECT AsText(ST_Transform(MakePoint(2.17, 41.387, 4326), 32631))"
+        let complete = try DatabaseQueue(configuration: spatialConfiguration)
+        let small = try DatabaseQueue(configuration: spatialConfiguration)
+        try complete.write { try $0.initializeSpatialMetadata() }
+        try small.write { try $0.initializeSpatialMetadata(.wgs84) }
+
+        let point = try complete.read { try String.fetchOne($0, sql: transform) }
+        #expect(point?.hasPrefix("POINT(430605.3") == true)
+        #expect(try small.read { try String.fetchOne($0, sql: transform) } == point)
+        #expect(try size(of: complete) > 6_000_000)
+        #expect(try size(of: small) < 400_000)
+    }
+
+    @Test func addsOtherSystemsToTheOnesOfWGS84() throws {
+        let transform = "SELECT AsText(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831))"
+        let complete = try DatabaseQueue(configuration: spatialConfiguration)
+        let small = try DatabaseQueue(configuration: spatialConfiguration)
+        try complete.write { try $0.initializeSpatialMetadata() }
+        try small.write { try $0.initializeSpatialMetadata(.wgs84) }
+        #expect(throws: DatabaseError.self) { try small.read { try String.fetchOne($0, sql: transform) } }
+
+        // The second time there is nothing to add.
+        for _ in 1...2 {
+            try small.write { try $0.initializeSpatialMetadata(.wgs84, and: [25831, 32631]) }
+        }
+
+        let point = try complete.read { try String.fetchOne($0, sql: transform) }
+        #expect(point?.hasPrefix("POINT(430605.3") == true)
+        #expect(try small.read { try String.fetchOne($0, sql: transform) } == point)
+    }
+
+    @Test func throwsIfAReferenceSystemDoesNotExist() throws {
+        let database = try DatabaseQueue(configuration: spatialConfiguration)
+
+        #expect(throws: SpatialiteError.unknownReferenceSystem(99_999_999)) {
+            try database.write { try $0.initializeSpatialMetadata(.wgs84, and: [99_999_999]) }
+        }
+    }
+
+    private func size(of database: DatabaseQueue) throws -> Int {
+        try #require(
+            try database.read {
+                try Int.fetchOne($0, sql: "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size")
+            }
+        )
+    }
+
     @Test(
         arguments: [
             "CREATE TABLE spatial_ref_sys (id INTEGER)",
