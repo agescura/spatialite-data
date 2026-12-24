@@ -394,6 +394,10 @@ let nearby = try Track
     .fetchAll(db)
 ```
 
+The rows that were in the table before `addGeometryColumn(_:)` have no geometry, and reading one of them throws. If there
+can be some, declare the property optional: `var geometry: Geometry<MultiLineString>?`. The distances and the searches work
+the same way, and leave those rows out.
+
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
 its own `StoredReference`:
 
