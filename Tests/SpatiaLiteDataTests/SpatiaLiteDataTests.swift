@@ -5,13 +5,21 @@ import Testing
 
 @testable import SpatiaLiteData
 
-struct SpatiaLiteDataTests {
-    func temporaryPath() -> String {
-        NSTemporaryDirectory() + "spatialite-data-\(UUID().uuidString).sqlite"
+// Every test has its own suite, and its database has 7 MB, so it is deleted at the end.
+final class SpatiaLiteDataTests {
+    private let directory = URL.temporaryDirectory.appending(path: "spatialite-data-\(UUID())")
+    private var path: String { directory.appending(path: "test.sqlite").path(percentEncoded: false) }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
     }
 
     func makeDatabase() throws -> SpatialDatabase {
-        let database = try SpatialDatabase(path: temporaryPath())
+        let database = try SpatialDatabase(path: path)
         try database.write { try $0.initializeSpatialMetadata() }
         return database
     }
@@ -33,7 +41,7 @@ struct SpatiaLiteDataTests {
     }
 
     @Test func createsTheSpatialMetadataOnlyOnce() throws {
-        let database = try SpatialDatabase(path: temporaryPath())
+        let database = try SpatialDatabase(path: path)
 
         try database.write { try $0.initializeSpatialMetadata() }
         try database.write { try $0.initializeSpatialMetadata() }
@@ -261,7 +269,7 @@ struct SpatiaLiteDataTests {
     @Test func installsSpatiaLiteOnEveryConnectionOfAPool() throws {
         var configuration = Configuration()
         configuration.installSpatiaLite()
-        let pool = try DatabasePool(path: temporaryPath(), configuration: configuration)
+        let pool = try DatabasePool(path: path, configuration: configuration)
         try pool.write { try $0.initializeSpatialMetadata() }
 
         let fromWriter = try pool.write { try String.fetchOne($0, sql: "SELECT spatialite_version()") }
