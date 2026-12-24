@@ -88,13 +88,15 @@
                 WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(ScaleCoords("routes"."path", \(scale), 1), \
                 ScaleCoords(\(point), \(scale), 1)), 1 / \(scale), 1), \(point)) END
                 """
+            let line = #"ST_Transform("routes"."path", 32631)"#
+            let position = "ST_Transform(\(point), 32631)"
             #expect(
                 Route.progress(of: quarter, along: 1, isReversed: false).query.debugDescription == """
                     SELECT "routes"."path" AS "path", ST_StartPoint("routes"."path") AS "start", \
                     ST_EndPoint("routes"."path") AS "end", \(closest) AS "closest", \
                     ST_Distance(\(closest), \(point), 1) AS "distance", \
-                    Line_Locate_Point(ST_Transform("routes"."path", 32631), \
-                    ST_Transform(\(point), 32631)) AS "fraction", \
+                    CASE WHEN ST_Intersects(\(line), \(position)) IN (0, 1) \
+                    THEN Line_Locate_Point(\(line), \(position)) END AS "fraction", \
                     ST_Length("routes"."path", 1) AS "length"
                     FROM "routes"
                     WHERE (("routes"."id") IN ((1)))

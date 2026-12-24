@@ -27,8 +27,18 @@ extension QueryExpression where QueryValue: SpatialValue {
         by other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_CoveredBy(\(self), \(other)) = 1")
+        SQLQueryExpression(covered("ST_CoveredBy(\(self), \(other))", "\(self)", "\(other)"))
     }
+}
+
+// Some functions crash if GEOS cannot build one of the geometries, for example an area with a ring of one point.
+// ST_Intersects finds those before it asks GEOS, and then it does not answer 0 or 1.
+private func covered(_ relation: QueryFragment, _ geometry: QueryFragment, _ other: QueryFragment) -> QueryFragment {
+    "CASE ST_Intersects(\(geometry), \(other)) WHEN 1 THEN \(relation) = 1 ELSE 0 END"
+}
+
+private func measured(_ measure: QueryFragment, _ geometry: QueryFragment, _ other: QueryFragment) -> QueryFragment {
+    "CASE WHEN ST_Intersects(\(geometry), \(other)) IN (0, 1) THEN \(measure) END"
 }
 
 // The checks also return -1 if the geometry is missing.
@@ -140,7 +150,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Covers(\(self), \(other)) = 1")
+        SQLQueryExpression(covered("ST_Covers(\(self), \(other))", "\(self)", "\(other)"))
     }
 
     public func union() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
@@ -371,9 +381,10 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         within area: Area
     ) -> SQLQueryExpression<Double?>
     where Area.QueryValue: SpatialValue, Area.QueryValue.Shape: Areal, Area.QueryValue.Reference == WGS84 {
+        // A line on the edge is not within the area, and then the intersection is the whole line.
         SQLQueryExpression(
             """
-            CASE WHEN \(isCovered(by: area)) THEN ST_Length(\(self), 1) \
+            CASE WHEN \(within(area)) THEN ST_Length(\(self), 1) \
             ELSE ST_Length(ST_Intersection(\(self), \(area)), 1) END
             """
         )
@@ -437,7 +448,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to other: Other
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
-        SQLQueryExpression("ST_HausdorffDistance(\(self), \(other))")
+        SQLQueryExpression(measured("ST_HausdorffDistance(\(self), \(other))", "\(self)", "\(other)"))
     }
 }
 
@@ -472,7 +483,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         closestTo point: Other
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == Projected {
-        SQLQueryExpression("Line_Locate_Point(\(self), \(point))")
+        SQLQueryExpression(measured("Line_Locate_Point(\(self), \(point))", "\(self)", "\(point)"))
     }
 }
 

@@ -62,16 +62,17 @@ struct GeometryBindingTests {
     @Test func aCollectionWithSomeElevationsKeepsItsCoordinates() throws {
         let a = Coordinate(latitude: 41.38, longitude: 2.16)
         let b = Coordinate(latitude: 41.39, longitude: 2.17)
+        let c = Coordinate(latitude: 41.38, longitude: 2.17)
         let top = ElevatedCoordinate(a, elevation: 12)
-        let ground = [a, b].map { ElevatedCoordinate($0, elevation: 0) }
+        let ground = [a, b, c, a].map { ElevatedCoordinate($0, elevation: 0) }
         // SpatiaLite saves the points first, then the lines and then the areas.
-        let mixed = Geometry<GeometryCollection>([.pointZ(top), .lineString([a, b]), .polygon([[a, b, a]])])
+        let mixed = Geometry<GeometryCollection>([.pointZ(top), .lineString([a, b]), .polygon([[a, b, c, a]])])
 
         let saved = try database.read { db in
             try #sql("SELECT \(mixed)", as: Geometry<GeometryCollection>.self).fetchOne(db)
         }
 
-        #expect(saved?.coordinates == [.pointZ(top), .lineStringZ(ground), .polygonZ([ground + [ground[0]]])])
+        #expect(saved?.coordinates == [.pointZ(top), .lineStringZ(Array(ground.prefix(2))), .polygonZ([ground])])
     }
 
     @Test func aDatabaseFunctionReturnsAGeometry() throws {

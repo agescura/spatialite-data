@@ -43,14 +43,15 @@
     }
 
     extension Route {
-        // The SQL, where `point` is MakePoint(2.155375, 41.375, 4326) and `closest` is all that it
-        // takes to find the closest point in meters, because ST_ClosestPoint looks for it in degrees:
+        // The SQL, where `point` is MakePoint(2.155375, 41.375, 4326), `line` and `position` are the
+        // route and the point in UTM, and `closest` is all that it takes to find the closest point in
+        // meters, because ST_ClosestPoint looks for it in degrees:
         //
         // SELECT "routes"."path" AS "path", ST_StartPoint("routes"."path") AS "start",
         //   ST_EndPoint("routes"."path") AS "end", closest AS "closest",
         //   ST_Distance(closest, point, 1) AS "distance",
-        //   Line_Locate_Point(ST_Transform("routes"."path", 32631), ST_Transform(point, 32631))
-        //     AS "fraction",
+        //   CASE WHEN ST_Intersects(line, position) IN (0, 1)
+        //     THEN Line_Locate_Point(line, position) END AS "fraction",
         //   ST_Length("routes"."path", 1) AS "length"
         // FROM "routes"
         // WHERE (("routes"."id") IN ((1)))

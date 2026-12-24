@@ -414,8 +414,9 @@ in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
 Conform to `StoredReference` where you declare the type, as above. In a module that is main actor by
 default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
 
-An empty geometry, a line with only one point, or a geometry with a NaN or infinite coordinate cannot be saved or
-used in a query: the database throws a `QueryBindingError` whose `underlyingError` is a `GeometryEncodingError`.
+An empty geometry, a line with only one point, a polygon with fewer than three points in one of its rings, or a geometry
+with a NaN or infinite coordinate cannot be saved or used in a query: the database throws a `QueryBindingError` whose
+`underlyingError` is a `GeometryEncodingError`.
 
 A polygon whose edges cross, like a bow tie, can be saved, but it is not valid: its `area()` can be 0, and its
 `intersection(_:)` and `difference(_:)` with another area are `nil`. Check the geometries that come from outside, and

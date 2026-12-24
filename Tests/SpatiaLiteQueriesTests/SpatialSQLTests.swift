@@ -360,7 +360,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_HausdorffDistance(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)), ST_Distance(ST_EndPoint(ST_GeometryN("tracks"."geometry", ST_NumGeometries("tracks"."geometry"))), MakePoint(2.166, 41.39, 4326), 1)
+            SELECT CASE WHEN ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) IN (0, 1) THEN ST_HausdorffDistance(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) END, ST_Distance(ST_EndPoint(ST_GeometryN("tracks"."geometry", ST_NumGeometries("tracks"."geometry"))), MakePoint(2.166, 41.39, 4326), 1)
             FROM "tracks"
             """
         }
@@ -376,9 +376,23 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT CASE WHEN ST_CoveredBy("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1 THEN ST_Length("tracks"."geometry", 1) ELSE ST_Length(ST_Intersection("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END, ST_Difference("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01))
+            SELECT CASE WHEN ST_Within("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1 THEN ST_Length("tracks"."geometry", 1) ELSE ST_Length(ST_Intersection("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END, ST_Difference("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01))
             FROM "tracks"
             WHERE (ST_Within("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1)
+            """
+        }
+    }
+
+    @Test func asksIfAnAreaCoversOnlyWhatItIntersects() {
+        assertInlineSnapshot(
+            of: Zone.select {
+                ($0.geometry.covers(Geometry<Point>(center)), Geometry<Point>(center).isCovered(by: $0.geometry))
+            },
+            as: .sql
+        ) {
+            """
+            SELECT CASE ST_Intersects("zones"."geometry", MakePoint(2.166, 41.39, 4326)) WHEN 1 THEN ST_Covers("zones"."geometry", MakePoint(2.166, 41.39, 4326)) = 1 ELSE 0 END, CASE ST_Intersects(MakePoint(2.166, 41.39, 4326), "zones"."geometry") WHEN 1 THEN ST_CoveredBy(MakePoint(2.166, 41.39, 4326), "zones"."geometry") = 1 ELSE 0 END
+            FROM "zones"
             """
         }
     }

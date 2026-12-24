@@ -102,8 +102,8 @@ extension InvalidGeometryTests {
         ("one point", "0 0", false, "Invalid: Toxic Geometry ... too few points"),
     ] as [(String, String, Bool, String?)])
     func explainsWhyAnAreaIsNotValid(name: String, rings: String, isValid: Bool, reason: String?) throws {
-        let area = polygon(rings)
-        let plainArea = "GeomFromWKB(x'\(hex(area.wkb))', 4326)"
+        let area = saved(polygon(rings))
+        let plainArea = plainSQL(polygon(rings))
 
         #expect(try fetch(area.isValid()) == isValid)
         #expect(try fetch(area.invalidReason()) == reason)
@@ -206,7 +206,7 @@ extension InvalidGeometryTests {
     func aRepairedAreaIsValid(rings: String) throws {
         let area = polygon(rings)
 
-        #expect(try plain(Int.self, "ST_IsValid(GEOSMakeValid(GeomFromWKB(x'\(hex(area.wkb))', 4326), 0))") == 0)
+        #expect(try plain(Int.self, "ST_IsValid(GEOSMakeValid(\(plainSQL(area)), 0))") == 0)
         #expect(try fetch(area.makeValid().isValid()))
     }
 
@@ -233,7 +233,7 @@ extension InvalidGeometryTests {
         "0 0, 2 0, 2 2, 0 2, 0 0; 1 1",
     ])
     func whatHasNoAreaCannotBeRepaired(rings: String) throws {
-        let area = polygon(rings)
+        let area = saved(polygon(rings))
 
         #expect(try !fetch(area.isValid()))
         #expect(try fetch(area.makeValid().asGeometry()) == nil)
@@ -256,7 +256,64 @@ extension InvalidGeometryTests {
     }
 }
 
+// GEOS cannot build these. Swift does not save them, but they can already be in the database or come from plain SQL.
 extension InvalidGeometryTests {
+    static let ringsWithTooFewPoints = [
+        "2.16 41.38",
+        "2.16 41.38, 2.16 41.38",
+        "2.16 41.38, 2.17 41.39",
+        "2.16 41.38, 2.17 41.39, 2.16 41.38",
+        "2.15 41.37, 2.18 41.37, 2.18 41.4, 2.15 41.4, 2.15 41.37; 2.165 41.386",
+    ]
+
+    @Test(arguments: ringsWithTooFewPoints)
+    func anAreaWithTooFewPointsIsNotSaved(rings: String) throws {
+        let error = #expect(throws: QueryBindingError.self) {
+            try insert(polygon(rings))
+        }
+
+        #expect(error?.underlyingError as? GeometryEncodingError == .ringWithTooFewPoints)
+        #expect(try database.read { try Plot.fetchCount($0) } == 0)
+    }
+
+    @Test(arguments: ringsWithTooFewPoints)
+    func anAreaWithTooFewPointsHasNothingInside(rings: String) throws {
+        let area = saved(polygon(rings))
+        let plainArea = plainSQL(polygon(rings))
+        let plainLine = plainSQL(line)
+        let plainSquare = plainSQL(square)
+
+        #expect(try plain(Int.self, "ST_Contains(\(plainArea), \(plainLine))") == -1)
+        #expect(try plain(Int.self, "ST_Within(\(plainArea), \(plainSquare))") == -1)
+        #expect(try plain(Double.self, "ST_Length(ST_Intersection(\(plainLine), \(plainArea)), 1)") == nil)
+        #expect(try plain(Double.self, "ST_Distance(\(plainArea), \(plainLine))") == nil)
+
+        #expect(try !fetch(area.contains(line)))
+        #expect(try !fetch(area.covers(line)))
+        #expect(try !fetch(square.covers(area)))
+        #expect(try !fetch(area.isCovered(by: square)))
+        #expect(try !fetch(line.isCovered(by: area)))
+        #expect(try fetch(line.length(within: area)) == nil)
+        #expect(try fetch(area.transform(to: utm).hausdorffDistance(to: line.transform(to: utm))) == nil)
+    }
+
+    @Test func aLineWithOnePointHasNoFraction() throws {
+        let dot = Geometry<LineString>(coordinates("2.165 41.386"))
+
+        #expect(try plain(Int.self, "ST_Intersects(\(plainSQL(dot)), \(plainSQL(west)))") == -1)
+        #expect(try fetch(saved(dot).transform(to: utm).fraction(closestTo: west.transform(to: utm))) == nil)
+    }
+}
+
+extension InvalidGeometryTests {
+    private func saved<Shape>(_ geometry: Geometry<Shape>) -> SQLQueryExpression<Geometry<Shape>> {
+        SQLQueryExpression("\(raw: plainSQL(geometry))")
+    }
+
+    private func plainSQL<Shape>(_ geometry: Geometry<Shape>) -> String {
+        "GeomFromWKB(x'\(hex(geometry.wkb))', 4326)"
+    }
+
     private func fetch<Value: QueryRepresentable>(_ expression: SQLQueryExpression<Value>) throws -> Value.QueryOutput {
         try #require(try database.read { try Select<Value, _, _>(expression).fetchOne($0) })
     }

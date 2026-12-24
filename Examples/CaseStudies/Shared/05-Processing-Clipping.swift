@@ -35,7 +35,7 @@ extension Route {
     //     AS "inside",
     //   ST_Difference("routes"."path", "districts"."boundary") AS "outside",
     //   ST_Length("routes"."path", 1) AS "total",
-    //   CASE WHEN ST_CoveredBy("routes"."path", "districts"."boundary") = 1
+    //   CASE WHEN ST_Within("routes"."path", "districts"."boundary") = 1
     //     THEN ST_Length("routes"."path", 1)
     //     ELSE ST_Length(ST_Intersection("routes"."path", "districts"."boundary"), 1)
     //     END AS "metersInside",

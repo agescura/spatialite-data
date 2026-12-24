@@ -59,7 +59,7 @@
         // The SQL for Ciutat Vella:
         //
         // SELECT total(
-        //   CASE WHEN ST_CoveredBy("routes"."path", "districts"."boundary") = 1
+        //   CASE WHEN ST_Within("routes"."path", "districts"."boundary") = 1
         //   THEN ST_Length("routes"."path", 1)
         //   ELSE ST_Length(ST_Intersection("routes"."path", "districts"."boundary"), 1) END
         // )

@@ -5,6 +5,7 @@ import Testing
 @Suite struct GeometryEncodingTests {
     static let point = Coordinate(latitude: 41.387, longitude: 2.17)
     static let other = Coordinate(latitude: 41.388, longitude: 2.17)
+    static let corner = Coordinate(latitude: 41.388, longitude: 2.18)
     static let high = ElevatedCoordinate(point, elevation: 12)
 
     @Test func emptyGeometriesAreInvalid() {
@@ -40,6 +41,30 @@ import Testing
         ]
 
         #expect(bindings.map(error) == Array(repeating: .lineWithOnePoint, count: bindings.count))
+    }
+
+    @Test func ringsWithTooFewPointsAreInvalid() {
+        let square = [Self.point, Self.other, Self.corner, Self.point]
+        let rings = [
+            [Self.point],
+            [Self.point, Self.point],
+            [Self.point, Self.other],
+            [Self.point, Self.other, Self.point],
+        ]
+
+        for ring in rings {
+            let highRing = ring.map { ElevatedCoordinate($0, elevation: 12) }
+            let bindings = [
+                Geometry<Polygon>([ring]).queryBinding,
+                Geometry<Polygon>([square, ring]).queryBinding,
+                Geometry<PolygonZ>([highRing]).queryBinding,
+                Geometry<MultiPolygon>([[square], [ring]]).queryBinding,
+                Geometry<Surface>([[ring]]).queryBinding,
+                Geometry<GeometryCollection>([.point(Self.point), .polygon([ring])]).queryBinding,
+                Geometry<GeometryCollection>([.polygonZ([highRing])]).queryBinding,
+            ]
+            #expect(bindings.map(error) == Array(repeating: .ringWithTooFewPoints, count: bindings.count))
+        }
     }
 
     @Test(arguments: [Double.nan, .infinity, -.infinity])
@@ -86,6 +111,7 @@ import Testing
             Geometry<MultiPoint>([Self.point]).queryBinding,
             Geometry<LineString>([Self.point, Self.other]).queryBinding,
             Geometry<MultiLineString>([[Self.point, Self.other]]).queryBinding,
+            Geometry<Polygon>([[Self.point, Self.other, Self.corner, Self.point]]).queryBinding,
             Geometry<GeometryCollection>([.point(Self.point)]).queryBinding,
         ]
 
