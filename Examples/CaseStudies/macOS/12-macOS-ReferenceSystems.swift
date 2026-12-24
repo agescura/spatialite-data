@@ -18,8 +18,8 @@
         systems, is a `@Table` like any other. The system is only known when you select it, so \
         `ST_Transform` is written with `#sql`. When you know the system as you write the code, \
         conform a type to `StoredReference`, like `ETRS89UTM31N` in the case study about areas. Then \
-        `SpatialGeometry<Point, ETRS89UTM31N>` has its coordinates in 25831, and the compiler does \
-        not let you mix it with the others.
+        `transform(to: ETRS89UTM31N.self)` gives the coordinates in 25831, and the compiler does not \
+        let you mix them with the others.
         """
 
     @Table("spatial_ref_sys")
@@ -101,7 +101,7 @@
                             """
                         ),
                         distanceOnTheGround: place.location.distance(to: other.location),
-                        official: #sql("ST_Transform(\(place.location), \(raw: ETRS89UTM31N.srid.rawValue))")
+                        official: place.location.transform(to: ETRS89UTM31N.self).asGeometry()
                     )
                 }
         }

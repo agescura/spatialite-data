@@ -76,9 +76,7 @@
                     return DistrictBlock.Columns(
                         id: districts.id,
                         name: districts.name,
-                        boundary: #sql(
-                            "ST_Transform(\(districts.boundary), \(raw: ETRS89UTM31N.srid.rawValue))"
-                        ),
+                        boundary: districts.boundary.transform(to: ETRS89UTM31N.self).asGeometry(),
                         value: blockValue
                     )
                 }

@@ -10,7 +10,12 @@ public enum WGS84: StoredReference {
     public static let srid = SRID.wgs84
 }
 
-public enum Projected: SpatialReference {}
+/// A reference system in meters, as the UTM zones, where lengths and areas can be measured.
+///
+/// Web Mercator (EPSG:3857) is not one of them: its meters are only true at the equator.
+public protocol MetricReference: SpatialReference, SendableMetatype {}
+
+public enum Projected: MetricReference {}
 
 public protocol SpatialNullability {
     associatedtype Number: QueryRepresentable

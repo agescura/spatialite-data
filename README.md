@@ -408,10 +408,10 @@ can be some, declare the property optional: `var geometry: Geometry<MultiLineStr
 the same way, and leave those rows out.
 
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
-its own `StoredReference`:
+its own `StoredReference`. If the system is in meters, `MetricReference` lets you measure in it:
 
 ```swift
-enum ETRS89UTM31N: StoredReference {
+enum ETRS89UTM31N: StoredReference, MetricReference {
     static let srid: SRID = 25831
 }
 
@@ -422,9 +422,29 @@ enum ETRS89UTM31N: StoredReference {
 ```
 
 `Parcel.addGeometryColumn(\.geometry)` then creates the column with SRID 25831, and decoding a geometry
-in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
+in a different SRID throws `GeometryDecodingError.unexpectedSRID`. Geometries in two systems cannot be compared, so
+`transform(to:)` moves them from one to the other:
 
-Conform to `StoredReference` where you declare the type, as above. In a module that is main actor by
+```swift
+let position = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+    .transform(to: ETRS89UTM31N.self)
+
+let parcelsHere = try Parcel
+    .where { $0.geometry.contains(position) }
+    .fetchAll(db)
+let areas = try Parcel
+    .where { $0.geometry.isWithin(meters: 500, of: Coordinate(latitude: 41.387, longitude: 2.17)) }
+    .select { $0.geometry.area() }
+    .fetchAll(db)
+let boundaries = try Parcel
+    .select { $0.geometry.transformToWGS84().asGeometry() }
+    .fetchAll(db)
+```
+
+The meters of Web Mercator (EPSG:3857) are only true at the equator, so it is not a `MetricReference`. And SpatiaLite only
+remembers the last transformation: a query that moves each row to one system and back can take 10 ms for each of them.
+
+Conform to both protocols where you declare the type, as above. In a module that is main actor by
 default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
 
 An empty geometry, a line with only one point, a polygon with fewer than three points in one of its rings, or a geometry

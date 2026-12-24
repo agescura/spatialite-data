@@ -1,10 +1,23 @@
 import Foundation
 import StructuredQueriesCore
 
-public struct SearchFrame: Sendable {
-    // The index has the longitudes from -180 to 180, so a frame that crosses the 180° meridian is two rectangles.
+/// A rectangle in degrees, to search in a column in WGS 84.
+public typealias SearchFrame = SpatialSearchFrame<WGS84>
+
+/// A rectangle to search in the spatial index of a column. It is in the reference system of the column.
+public struct SpatialSearchFrame<Reference: SpatialReference>: Sendable {
     let rectangles: [QueryFragment]
 
+    /// The rectangle around a geometry.
+    public static func bounds<Frame: QueryExpression>(
+        of geometry: Frame
+    ) -> Self where Frame.QueryValue: SpatialValue, Frame.QueryValue.Reference == Reference {
+        Self(rectangles: [geometry.queryFragment])
+    }
+}
+
+// The index has the longitudes from -180 to 180, so a frame that crosses the 180° meridian is two rectangles.
+extension SpatialSearchFrame where Reference == WGS84 {
     /// The rectangle around a circle.
     public static func circle(center: Coordinate, meters: Double) -> Self {
         let degrees = degreesCovering(meters: meters, around: center)
@@ -43,13 +56,6 @@ public struct SearchFrame: Sendable {
             rectangles: [rectangle(west: wrapped(west), east: 180), rectangle(west: -180, east: wrapped(east))]
         )
     }
-
-    /// The rectangle around a geometry.
-    public static func bounds<Frame: QueryExpression>(
-        of geometry: Frame
-    ) -> Self where Frame.QueryValue: SpatialValue, Frame.QueryValue.Reference == WGS84 {
-        Self(rectangles: [geometry.queryFragment])
-    }
 }
 
 private func wrapped(_ longitude: Double) -> Double {
@@ -62,7 +68,7 @@ extension TableColumn where Value: SpatialValue {
     // The virtual table "SpatialIndex" of SpatiaLite leaves a statement open for each row of a join, so this reads the
     // R*Tree. SpatiaLite rounds the coordinates to 12 decimals to save them there, and the margin makes up for it.
     // The subquery has no FROM, so SQLite evaluates the frame only once.
-    public func spatialIndexIntersects(_ frame: SearchFrame) -> SQLQueryExpression<Bool> {
+    public func spatialIndexIntersects(_ frame: SpatialSearchFrame<Value.Reference>) -> SQLQueryExpression<Bool> {
         let frames = frame.rectangles.map { "SELECT \($0) AS \(quote: "frame")" as QueryFragment }
         return SQLQueryExpression(
             """
@@ -125,6 +131,17 @@ extension TableColumn where Value: SpatialValue, Value.Reference == WGS84, Value
                 """
             )
                 && SQLQueryExpression<Bool>("PtDistWithin(\(self), \(Geometry<Point>(center)), \(meters), 1)")
+        )
+    }
+}
+
+extension TableColumn where Value: SpatialValue, Value.Reference: StoredReference & MetricReference {
+    /// If a part of the geometry is inside a circle. The radius is in the meters of the column.
+    public func isWithin(meters: Double, of center: Coordinate) -> SQLQueryExpression<Bool> {
+        let center = Geometry<Point>(center).transform(to: Value.Reference.self)
+        return SQLQueryExpression(
+            spatialIndexIntersects(.bounds(of: center.buffer(meters: meters)))
+                && SQLQueryExpression<Bool>("ST_Distance(\(self), \(center)) <= \(meters)")
         )
     }
 }

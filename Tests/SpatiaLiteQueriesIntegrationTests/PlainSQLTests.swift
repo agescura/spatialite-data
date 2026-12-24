@@ -17,7 +17,6 @@ import Testing
     var geometry: Geometry<Polygon>
 }
 
-// The plain SQL answers what each function promises. It is not a copy of the SQL the library generates.
 @Suite(
     .dependencies {
         $0.defaultDatabase = try plainSQLDatabase()
@@ -573,25 +572,7 @@ extension PlainSQLTests {
         _ sql: String,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws where repeat (each Value).QueryOutput: DatabaseValueConvertible {
-        let typed = try database.read { db in
-            try query.fetchAll(db).map { (row: (repeat (each Value).QueryOutput)) in
-                var values: [DatabaseValue] = []
-                repeat values.append((each row).databaseValue)
-                return values
-            }
-        }
-        try expectSameColumns(typed, sql, sourceLocation: sourceLocation)
-    }
-
-    private func expectSameColumns(_ rows: [[DatabaseValue]], _ sql: String, sourceLocation: SourceLocation) throws {
-        let plainRows = try database.read { try Row.fetchAll($0, sql: sql) }
-        let columns = try #require(plainRows.first, sourceLocation: sourceLocation).columnNames
-        for (index, column) in columns.enumerated() {
-            let typed = rows.map { $0[index] }
-            let plain = plainRows.map { Array($0.databaseValues)[index] }
-            #expect(typed.elementsEqual(plain, by: isClose), "\(column)", sourceLocation: sourceLocation)
-            #expect(plain.contains { !$0.isNull }, "\(column)", sourceLocation: sourceLocation)
-        }
+        try SpatiaLiteQueriesIntegrationTests.expectSameRows(query, sql, in: database, sourceLocation: sourceLocation)
     }
 
     private func expectSameBytes<Shape>(
@@ -686,13 +667,6 @@ extension PlainSQLTests {
             )
         }
     }
-}
-
-private func isClose(_ lhs: DatabaseValue, _ rhs: DatabaseValue) -> Bool {
-    if case .double(let lhs) = lhs.storage, case .double(let rhs) = rhs.storage {
-        return abs(lhs - rhs) < 1e-6
-    }
-    return lhs == rhs
 }
 
 private func coordinates(_ text: String) -> [Coordinate] {

@@ -13,11 +13,12 @@ private let readMe = """
 
     To accomplish this, `transform(to:)` projects the boundary to UTM, a flat map in meters, and \
     `area()` measures it there. A second table stores the boundaries in ETRS89 / UTM zone 31N, the \
-    system of the official maps, which is already in meters: a `StoredReference` declares it. \
-    `squareMeters` calculates the area in Swift, without the database.
+    system of the official maps: a `StoredReference` declares it, and `MetricReference` says that it \
+    is already in meters, so `area()` can measure it as it is. `squareMeters` calculates the area in \
+    Swift, without the database.
     """
 
-enum ETRS89UTM31N: StoredReference {
+enum ETRS89UTM31N: StoredReference, MetricReference {
     static let srid: SRID = 25831
 }
 
@@ -50,15 +51,7 @@ extension ProjectedDistrict {
         ProjectedDistrict.insert {
             ($0.id, $0.boundary)
         } select: {
-            District.select {
-                (
-                    $0.id,
-                    #sql(
-                        "ST_Transform(\($0.boundary), \(raw: ETRS89UTM31N.srid.rawValue))",
-                        as: SpatialGeometry<SpatiaLiteQueries.Polygon, ETRS89UTM31N>.self
-                    )
-                )
-            }
+            District.select { ($0.id, $0.boundary.transform(to: ETRS89UTM31N.self).asGeometry()) }
         }
     }
 }
@@ -69,7 +62,7 @@ struct DistrictArea: Identifiable, Equatable {
     let name: String
     let boundary: Geometry<SpatiaLiteQueries.Polygon>
     let projected: Double?
-    let stored: Double
+    let stored: Double?
     let degrees: Double
 }
 
@@ -101,7 +94,7 @@ extension District {
                     name: districts.name,
                     boundary: districts.boundary,
                     projected: districts.boundary.transform(to: SRID.utm(around: barcelona)).area(),
-                    stored: #sql("ST_Area(\(projectedDistricts.boundary))"),
+                    stored: projectedDistricts.boundary.area(),
                     degrees: #sql("ST_Area(\(districts.boundary))")
                 )
             }
@@ -129,7 +122,9 @@ struct AreaAndProjectionView: View {
                     if let projected = district.projected {
                         LabeledContent("Projected to UTM", value: squareMeters(projected))
                     }
-                    LabeledContent("Stored in ETRS89", value: squareMeters(district.stored))
+                    if let stored = district.stored {
+                        LabeledContent("Stored in ETRS89", value: squareMeters(stored))
+                    }
                     LabeledContent("In Swift", value: squareMeters(district.squareMeters))
                     LabeledContent("In degrees", value: squareDegrees(district.degrees))
                 }

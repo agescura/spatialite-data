@@ -113,6 +113,7 @@ private func repaired(_ geometry: QueryFragment) -> QueryFragment {
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: StoredReference {
+    @_disfavoredOverload
     public func closestPoint<Other: QueryExpression>(
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
@@ -268,13 +269,27 @@ extension Geometry where Shape == GeometryCollection {
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
+extension QueryExpression where QueryValue: SpatialValue {
+    /// The geometry in meters, to measure it.
     public func transform(
         to srid: ProjectedSRID
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape, Projected, QueryValue.Nullability>> {
         SQLQueryExpression("ST_Transform(\(self), \(srid.rawValue))")
     }
 
+    /// The geometry in the reference system of a column, to save it there or to compare it with the geometries of others.
+    public func transform<Reference: StoredReference>(
+        to reference: Reference.Type
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape, Reference, QueryValue.Nullability>> {
+        SQLQueryExpression("ST_Transform(\(self), \(raw: Reference.srid.rawValue))")
+    }
+
+    public func transformToWGS84() -> SQLQueryExpression<Spatial<QueryValue.Shape, WGS84, QueryValue.Nullability>> {
+        transform(to: WGS84.self)
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
     // A type cannot combine the nullability of two geometries, so every distance is declared twice.
     public func distance<Other: QueryExpression>(
         to point: Other
@@ -445,19 +460,15 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected {
-    public func transformToWGS84() -> SQLQueryExpression<Spatial<QueryValue.Shape, WGS84, QueryValue.Nullability>> {
-        SQLQueryExpression("ST_Transform(\(self), \(raw: SRID.wgs84.rawValue))")
-    }
-
-    public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, Nullable>> {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference {
+    public func buffer(meters: Double) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(buffered(by: meters))
     }
 
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected, Other.QueryValue.Nullability == NotNull {
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference, Other.QueryValue.Nullability == NotNull {
         SQLQueryExpression("ST_Distance(\(self), \(other))")
     }
 
@@ -465,47 +476,47 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     public func distance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression("ST_Distance(\(self), \(other))")
     }
 
     public func closestPoint<Other: QueryExpression>(
         to other: Other
-    ) -> SQLQueryExpression<Spatial<Point, Projected, Nullable>>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
+    ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression(closestPoint(toAny: other))
     }
 
     public func hausdorffDistance<Other: QueryExpression>(
         to other: Other
     ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == Projected {
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression(measured("ST_HausdorffDistance(\(self), \(other))", "\(self)", "\(other)"))
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Lineal {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal {
     public func length() -> SQLQueryExpression<Double?> {
         SQLQueryExpression("ST_Length(\(self))")
     }
 
-    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Curves, Projected, Nullable>> {
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Areal {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Areal {
     public func area() -> SQLQueryExpression<Double?> {
         SQLQueryExpression("ST_Area(\(self))")
     }
 
-    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Surface, Projected, Nullable>> {
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape == LineString {
-    public func points(every meters: Double) -> SQLQueryExpression<Spatial<MultiPoint, Projected, Nullable>> {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == LineString {
+    public func points(every meters: Double) -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         // The function never ends with a line that cannot be projected, and crashes with a line of one point. A value of
         // SQLite has 1 GB at most, which is 34 million points.
         SQLQueryExpression(
@@ -517,11 +528,11 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == Projected, QueryValue.Shape: Lineal {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal {
     public func fraction<Other: QueryExpression>(
         closestTo point: Other
     ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == Projected {
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression(measured("Line_Locate_Point(\(self), \(point))", "\(self)", "\(point)"))
     }
 }
