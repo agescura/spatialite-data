@@ -94,12 +94,12 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         let areas: QueryFragment = """
             ST_CollectionExtract(\(repaired("EnsureClosedRings(\(self))")), \(raw: Polygon._wkbType))
             """
-        return SQLQueryExpression("ST_UnaryUnion(\(areas))")
+        return SQLQueryExpression(withoutElevation("ST_UnaryUnion(\(areas))"))
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
-    public func makeValid() -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+    public func makeValid() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(repaired("\(self)"))
     }
 }
@@ -143,7 +143,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Po
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
-    public func collect() -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+    public func collect() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Collect(\(self))")
     }
 }
@@ -160,14 +160,16 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
     ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
         // Where two areas only touch, ST_Intersection gives lines and points.
-        SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: Polygon._wkbType))")
+        SQLQueryExpression(
+            withoutElevation("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: Polygon._wkbType))")
+        )
     }
 
     public func difference<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Difference(\(self), \(other))")
+        SQLQueryExpression(withoutElevation("ST_Difference(\(self), \(other))"))
     }
 
     public func contains<Other: QueryExpression>(
@@ -185,7 +187,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
     }
 
     public func union() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_Union(\(self))")
+        SQLQueryExpression(withoutElevation("ST_Union(\(self))"))
     }
 }
 
@@ -198,7 +200,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Po
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     public func intersection<Other: QueryExpression>(
         _ other: Other
-    ) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>>
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
         // Where a line only touches an area, ST_Intersection gives points.
         SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
@@ -206,17 +208,17 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
 
     public func difference<Other: QueryExpression>(
         _ other: Other
-    ) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>>
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression("ST_Difference(\(self), \(other))")
     }
 
-    public func union() -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+    public func union() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Union(\(self))")
     }
 
     public func dissolvePoints() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_DissolvePoints(\(self))")
+        SQLQueryExpression(withoutElevation("ST_DissolvePoints(\(self))"))
     }
 
     public func reverse() -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, QueryValue.Nullability>> {
@@ -224,22 +226,30 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == LineString {
-    public func startPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, QueryValue.Nullability>> {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine {
+    public func startPoint() -> SQLQueryExpression<
+        Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, QueryValue.Nullability>
+    > {
         SQLQueryExpression("ST_StartPoint(\(self))")
     }
 
-    public func endPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, QueryValue.Nullability>> {
+    public func endPoint() -> SQLQueryExpression<
+        Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, QueryValue.Nullability>
+    > {
         SQLQueryExpression("ST_EndPoint(\(self))")
     }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
-    public func startPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+    public func startPoint() -> SQLQueryExpression<
+        Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>
+    > {
         SQLQueryExpression("ST_StartPoint(ST_GeometryN(\(self), 1))")
     }
 
-    public func endPoint() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
+    public func endPoint() -> SQLQueryExpression<
+        Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>
+    > {
         SQLQueryExpression("ST_EndPoint(ST_GeometryN(\(self), ST_NumGeometries(\(self))))")
     }
 }
@@ -437,7 +447,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         )
     }
 
-    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<Curves, WGS84, Nullable>> {
+    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, WGS84, Nullable>> {
         SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
     }
 }
@@ -456,7 +466,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Areal {
     public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
-        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
+        SQLQueryExpression(withoutElevation("ST_SimplifyPreserveTopology(\(self), \(degrees))"))
     }
 }
 
@@ -500,7 +510,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         SQLQueryExpression("ST_Length(\(self))")
     }
 
-    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
     }
 }
@@ -511,11 +521,11 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     }
 
     public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
+        SQLQueryExpression(withoutElevation("ST_SimplifyPreserveTopology(\(self), \(meters))"))
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == LineString {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: SingleLine {
     public func points(every meters: Double) -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         // The function never ends with a line that cannot be projected, and crashes with a line of one point. A value of
         // SQLite has 1 GB at most, which is 34 million points.
@@ -539,6 +549,6 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
     public func pointOnSurface() -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_PointOnSurface(\(self))")
+        SQLQueryExpression(withoutElevation("ST_PointOnSurface(\(self))"))
     }
 }

@@ -15,7 +15,19 @@ public protocol _GeometryCoding {
 }
 
 public protocol GeometryShape: _GeometryCoding, Sendable {}
-public protocol Lineal: GeometryShape {}
+
+/// One line or more, with elevation or without it.
+public protocol Lineal: GeometryShape {
+    /// The shape of its points: `PointZ` if the line has elevation.
+    associatedtype PointShape: GeometryShape = Point
+    /// The shape of what comes out of it, as a cut: one line or more, with elevation if the line has it.
+    associatedtype PartsShape: Lineal = Curves
+}
+
+/// Only one line, so it has one start and one end.
+public protocol SingleLine: Lineal {}
+
+/// One area or more. If it has elevation, what comes out of it does not.
 public protocol Areal: GeometryShape {}
 
 extension _GeometryCoding {
@@ -84,7 +96,7 @@ public enum Point: GeometryShape {
     }
 }
 
-public enum LineString: Lineal {
+public enum LineString: SingleLine {
     public static let _wkbType: UInt32 = 2
     public static let _geoJSONType = "LineString"
 
@@ -279,7 +291,10 @@ public struct ElevatedCoordinate: Equatable, Sendable {
     }
 }
 
-public enum LineStringZ: GeometryShape {
+public enum LineStringZ: SingleLine {
+    public typealias PointShape = PointZ
+    public typealias PartsShape = CurvesZ
+
     public static let _wkbType: UInt32 = 1002
     public static let _geoJSONType = "LineString"
 
@@ -300,7 +315,10 @@ public enum LineStringZ: GeometryShape {
     }
 }
 
-public enum MultiLineStringZ: GeometryShape {
+public enum MultiLineStringZ: Lineal {
+    public typealias PointShape = PointZ
+    public typealias PartsShape = CurvesZ
+
     public static let _wkbType: UInt32 = 1005
     public static let _geoJSONType = "MultiLineString"
 
@@ -323,6 +341,36 @@ public enum MultiLineStringZ: GeometryShape {
 
     public static func _validate(_ lines: [[ElevatedCoordinate]], srid: SRID) throws {
         try GeometryEncodingError.checkParts(lines) { try LineStringZ._validate($0, srid: srid) }
+    }
+}
+
+public enum CurvesZ: Lineal {
+    public typealias PointShape = PointZ
+    public typealias PartsShape = CurvesZ
+
+    public static let _wkbType = MultiLineStringZ._wkbType
+    public static let _geoJSONType = MultiLineStringZ._geoJSONType
+
+    public static func _accepts(_ type: UInt32) -> Bool {
+        type == LineStringZ._wkbType || type == MultiLineStringZ._wkbType
+    }
+
+    public static func _write(_ lines: [[ElevatedCoordinate]], into writer: inout _WKBWriter) {
+        MultiLineStringZ._write(lines, into: &writer)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[ElevatedCoordinate]] {
+        reader.geometryType == LineStringZ._wkbType
+            ? [try LineStringZ._read(from: &reader)]
+            : try MultiLineStringZ._read(from: &reader)
+    }
+
+    public static func _geoJSONCoordinates(_ lines: [[ElevatedCoordinate]], precision: Int) -> String {
+        MultiLineStringZ._geoJSONCoordinates(lines, precision: precision)
+    }
+
+    public static func _validate(_ lines: [[ElevatedCoordinate]], srid: SRID) throws {
+        try MultiLineStringZ._validate(lines, srid: srid)
     }
 }
 
@@ -354,7 +402,7 @@ public enum PointZ: GeometryShape {
     }
 }
 
-public enum PolygonZ: GeometryShape {
+public enum PolygonZ: Areal {
     public static let _wkbType: UInt32 = 1003
     public static let _geoJSONType = "Polygon"
 
@@ -537,6 +585,21 @@ extension MultiLineString: ColumnShape {
 
 extension MultiPolygon: ColumnShape {
     public static let _columnType = "MULTIPOLYGON"
+}
+
+// The column has no elevation, so the shapes that have it cannot be saved there.
+extension GeometryCollection: ColumnShape {
+    public static let _columnType = "GEOMETRYCOLLECTION"
+}
+
+extension PointZ: ColumnShape {
+    public static let _columnType = "POINT"
+    public static let _dimension = "XYZ"
+}
+
+extension PolygonZ: ColumnShape {
+    public static let _columnType = "POLYGON"
+    public static let _dimension = "XYZ"
 }
 
 extension LineStringZ: ColumnShape {

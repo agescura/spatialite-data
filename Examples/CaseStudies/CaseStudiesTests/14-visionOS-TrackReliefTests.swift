@@ -9,7 +9,7 @@
     struct TrackReliefTests {
         @Test func movesTheHikeToTheOrigin() throws {
             try withDatabase { db in
-                let path = try #require(try Hike.simplifiedPath(id: 1, tolerance: 0).fetchOne(db))
+                let path = try #require(try Hike.simplifiedPath(id: 1, tolerance: 0).fetchOne(db) ?? nil)
                 let track = TrackRelief(path)
                 let points = track.lines.joined()
                 let xs = points.map(\.x)
@@ -38,7 +38,7 @@
         @Test func simplifiesAndKeepsTheElevation() throws {
             try withDatabase { db in
                 let elevations = try [0.0, 30, 100, 400].map { tolerance in
-                    try Hike.simplifiedPath(id: 2, tolerance: tolerance).fetchOne(db)?
+                    try (Hike.simplifiedPath(id: 2, tolerance: tolerance).fetchOne(db) ?? nil)?
                         .coordinates.joined().map(\.elevation)
                 }
                 #expect(elevations[0] == [45, 80, 120, 173, 90, 15])
@@ -59,8 +59,7 @@
         @Test func generatesTheSQLInTheComment() {
             #expect(
                 Hike.simplifiedPath(id: 2, tolerance: 100).query.debugDescription == """
-                    SELECT CastToMulti(ST_SimplifyPreserveTopology(\
-                    ST_Transform("hikes"."path", 25831), 100.0))
+                    SELECT ST_SimplifyPreserveTopology(ST_Transform("hikes"."path", 25831), 100.0)
                     FROM "hikes"
                     WHERE (("hikes"."id") = (2))
                     """

@@ -407,6 +407,11 @@ The rows that were in the table before `addGeometryColumn(_:)` have no geometry,
 can be some, declare the property optional: `var geometry: Geometry<MultiLineString>?`. The distances and the searches work
 the same way, and leave those rows out.
 
+The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
+`PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
+simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
+the elevation does not change them.
+
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
 its own `StoredReference`. If the system is in meters, `MetricReference` lets you measure in it:
 

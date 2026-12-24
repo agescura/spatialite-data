@@ -93,7 +93,7 @@ extension RecordedHike {
                 SavedHike.Columns(
                     id: $0.id,
                     ascent: $0.ascent,
-                    length: #sql("ST_Length(\($0.path), 1)"),
+                    length: $0.path.length(),
                     recordedPointsCount: $0.recordedPointsCount,
                     savedPointsCount: #sql("ST_NPoints(\($0.path))")
                 )
