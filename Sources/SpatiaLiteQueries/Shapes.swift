@@ -12,6 +12,7 @@ public protocol _GeometryCoding {
     static func _wkbType(of coordinates: Coordinates) -> UInt32
     static func _queryFragment(for coordinates: Coordinates, srid: SRID) -> QueryFragment
     static func _validate(_ coordinates: Coordinates, srid: SRID) throws
+    static func _positions(_ coordinates: Coordinates) -> [Coordinate]
 }
 
 public protocol GeometryShape: _GeometryCoding, Sendable {}
@@ -29,6 +30,35 @@ public protocol SingleLine: Lineal {}
 
 /// One area or more. If it has elevation, what comes out of it does not.
 public protocol Areal: GeometryShape {}
+
+// Every coordinate of a geometry, without its elevation.
+extension _GeometryCoding where Coordinates == Coordinate {
+    public static func _positions(_ coordinate: Coordinate) -> [Coordinate] { [coordinate] }
+}
+
+extension _GeometryCoding where Coordinates == [Coordinate] {
+    public static func _positions(_ line: [Coordinate]) -> [Coordinate] { line }
+}
+
+extension _GeometryCoding where Coordinates == [[Coordinate]] {
+    public static func _positions(_ lines: [[Coordinate]]) -> [Coordinate] { Array(lines.joined()) }
+}
+
+extension _GeometryCoding where Coordinates == [[[Coordinate]]] {
+    public static func _positions(_ areas: [[[Coordinate]]]) -> [Coordinate] { Array(areas.joined().joined()) }
+}
+
+extension _GeometryCoding where Coordinates == ElevatedCoordinate {
+    public static func _positions(_ position: ElevatedCoordinate) -> [Coordinate] { [position.coordinate] }
+}
+
+extension _GeometryCoding where Coordinates == [ElevatedCoordinate] {
+    public static func _positions(_ line: [ElevatedCoordinate]) -> [Coordinate] { line.map(\.coordinate) }
+}
+
+extension _GeometryCoding where Coordinates == [[ElevatedCoordinate]] {
+    public static func _positions(_ lines: [[ElevatedCoordinate]]) -> [Coordinate] { lines.joined().map(\.coordinate) }
+}
 
 extension _GeometryCoding {
     public static func _accepts(_ type: UInt32) -> Bool {
@@ -488,6 +518,17 @@ public enum GeometryMember: Hashable, Sendable {
         }
     }
 
+    var positions: [Coordinate] {
+        switch self {
+        case .point(let point): Point._positions(point)
+        case .pointZ(let point): PointZ._positions(point)
+        case .lineString(let line): LineString._positions(line)
+        case .lineStringZ(let line): LineStringZ._positions(line)
+        case .polygon(let rings): Polygon._positions(rings)
+        case .polygonZ(let rings): PolygonZ._positions(rings)
+        }
+    }
+
     static func read(from reader: inout _WKBReader) throws -> GeometryMember {
         let type = try reader.readMemberHeader()
         switch type {
@@ -551,6 +592,10 @@ public enum GeometryCollection: GeometryShape {
 
     public static func _validate(_ members: [GeometryMember], srid: SRID) throws {
         try GeometryEncodingError.checkParts(members) { try $0.validate(srid: srid) }
+    }
+
+    public static func _positions(_ members: [GeometryMember]) -> [Coordinate] {
+        members.flatMap(\.positions)
     }
 }
 

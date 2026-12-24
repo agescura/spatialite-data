@@ -162,6 +162,23 @@ struct SpatialSQLTests {
         }
     }
 
+    @Test func searchesNearTheLinesOfAnotherTable() {
+        assertInlineSnapshot(
+            of: Track
+                .join(SavedSpot.all) { tracks, savedSpots in
+                    savedSpots.geometry.isWithin(meters: 100, of: tracks.geometry, in: SRID.utm(around: center))
+                }
+                .select { ($0.id, $1.id) },
+            as: .sql
+        ) {
+            """
+            SELECT "tracks"."id", "savedSpots"."id"
+            FROM "tracks"
+            JOIN "savedSpots" ON (("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)) AS "frame" UNION ALL SELECT ShiftCoords(ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)), 360, 0) AS "frame" UNION ALL SELECT ShiftCoords(ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)), -360, 0) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (CASE WHEN MbrMaxX(ST_Transform("savedSpots"."geometry", 32631)) + MbrMaxX(ST_Transform("tracks"."geometry", 32631)) < 1e999 THEN ST_Distance(ST_Transform("savedSpots"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) <= 100.0 ELSE 0 END)
+            """
+        }
+    }
+
     @Test func pointsUseTheGeodesicDistance() {
         assertInlineSnapshot(
             of: SavedSpot.where { $0.name.eq("Home") }.nearest(3, to: center, within: 50, by: \.geometry).select(\.id),

@@ -173,6 +173,21 @@ private enum ETRS89UTM31N: StoredReference, MetricReference {
         )
     }
 
+    @Test func searchesNearThePathsOfAnotherTable() throws {
+        try expectSameRows(
+            Path
+                .where { $0.id <= 20 }
+                .join(Parcel.all) { paths, parcels in parcels.geometry.isWithin(meters: 60, of: paths.geometry) }
+                .order { paths, parcels in (paths.id, parcels.id) }
+                .select { paths, parcels in (paths.id, parcels.id) },
+            """
+            SELECT paths.id, parcels.id FROM paths JOIN parcels ON ST_Distance(parcels.geometry, paths.geometry) <= 60
+            WHERE paths.id <= 20 ORDER BY paths.id, parcels.id
+            """,
+            in: database
+        )
+    }
+
     @Test func looksInTheIndexForWhatIsInTheRectangleOfAGeometry() throws {
         let area = Geometry<Polygon>([[
             Coordinate(latitude: 41.385, longitude: 2.168), Coordinate(latitude: 41.385, longitude: 2.172),

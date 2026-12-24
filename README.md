@@ -519,6 +519,32 @@ let fountains = try Fountain
     .fetchAll(db)
 ```
 
+`isWithin(meters:of:)` also takes a geometry, for example to find what is near the route that somebody follows:
+
+```swift
+let route = Geometry<LineString>([
+    Coordinate(latitude: 41.387, longitude: 2.17), Coordinate(latitude: 41.403, longitude: 2.174),
+])
+
+let fountainsOnTheWay = try Fountain
+    .where { $0.location.isWithin(meters: 200, of: route) }
+    .fetchAll(db)
+```
+
+It measures in the UTM zone of the middle of the route. If the geometry comes from another table, choose the zone:
+
+```swift
+let zone = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.17))
+
+let fountainsOfEachTrack = try Track
+    .group(by: \.id)
+    .leftJoin(Fountain.all) { tracks, fountains in
+        fountains.location.isWithin(meters: 200, of: tracks.geometry, in: zone)
+    }
+    .select { tracks, fountains in (tracks.id, fountains.count()) }
+    .fetchAll(db)
+```
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 
