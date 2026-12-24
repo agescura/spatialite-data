@@ -120,6 +120,32 @@ import Testing
         )
     }
 
+    // The plain SQL measures the part of the line before the point.
+    @Test func theLengthCanEndAtTheClosestPoint() throws {
+        try expectSameRows(
+            Route.order(by: \.id).select {
+                let path = $0.path.transform(to: utm)
+                return (
+                    path.length(upTo: here.transform(to: utm)),
+                    path.length(upTo: there.transform(to: utm)),
+                    path.length(upTo: path.startPoint()),
+                    path.length(upTo: path.endPoint())
+                )
+            },
+            """
+            SELECT
+                ST_Length(ST_Line_Substring(g, 0, ST_Line_Locate_Point(g, a))),
+                ST_Length(ST_Line_Substring(g, 0, ST_Line_Locate_Point(g, b))),
+                0.0,
+                ST_Length(g)
+            FROM (SELECT id, ST_Transform(path, 32631) AS g, ST_Transform(MakePoint(2.168, 41.389, 4326), 32631) AS a,
+                ST_Transform(MakePoint(2.174, 41.393, 4326), 32631) AS b FROM routes)
+            ORDER BY id
+            """,
+            in: database
+        )
+    }
+
     @Test func thereIsNoPortionWithoutALengthOrAFraction() throws {
         let missing = SQLQueryExpression<Double?>("NULL")
         let portions = try database.read { db in

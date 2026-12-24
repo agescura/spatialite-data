@@ -41,6 +41,7 @@ work, use an iPhone.
 | [Places in sections](Shared/03-Searching-Sections.swift)                     | Group the places by their distance, direction or district        |
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
+| [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |

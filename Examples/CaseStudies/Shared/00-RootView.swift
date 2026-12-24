@@ -34,6 +34,9 @@ struct RootView: View {
                     NavigationLink("Only what the map shows") {
                         VisibleRegionView()
                     }
+                    NavigationLink("What is on the way?") {
+                        OnTheWayView()
+                    }
                 }
                 Section("Relationships") {
                     NavigationLink("Contain, cover, touch, intersect") {

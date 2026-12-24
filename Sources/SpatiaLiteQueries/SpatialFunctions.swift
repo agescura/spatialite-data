@@ -618,6 +618,15 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
         SQLQueryExpression(measured("Line_Locate_Point(\(self), \(point))", "\(self)", "\(point)"))
     }
+
+    /// The length from the start of the line to the closest place to a point. It sorts what is near a route in the order in
+    /// which somebody passes by.
+    public func length<Other: QueryExpression>(
+        upTo point: Other
+    ) -> SQLQueryExpression<Double?>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("(ST_Length(\(self)) * \(fraction(closestTo: point)))")
+    }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {

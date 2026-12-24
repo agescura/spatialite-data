@@ -631,6 +631,20 @@ var fountains
 The fountains outside of every district go at the end, in a section whose name is `nil`. A fountain on the border of two
 districts is in both sections.
 
+`length(upTo:)` measures a line from its start to the closest place to a point, so it sorts what is near a route in the
+order in which somebody passes by. `roundedDown(toMultipleOf:)` makes a section for every kilometer:
+
+```swift
+let path = route.transform(to: zone)
+
+let fountainsByKilometer = try Fountain
+    .where { $0.location.isWithin(meters: 200, of: route) }
+    .order { path.length(upTo: $0.location.transform(to: zone)) }
+    .fetchAll(db, sectionBy: {
+        path.length(upTo: $0.location.transform(to: zone)).roundedDown(toMultipleOf: 1_000)
+    })
+```
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 
@@ -659,12 +673,12 @@ closest point to a line or an area do not cross it: measured from the other side
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 32 small examples, one idea each. 16 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 33 small examples, one idea each. 17 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
-* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows
+* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, the ones near a route
 * **Relationships**: contain, cover, touch, intersect
 * **Processing**: buffer and union, clipping, simplifying
 * **Formats**: GeoJSON, elevation

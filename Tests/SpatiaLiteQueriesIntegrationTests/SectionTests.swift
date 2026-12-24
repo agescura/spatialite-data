@@ -90,6 +90,20 @@ import Testing
         #expect(total == 15_000)
     }
 
+    @Test func sectionsCanHaveTheSameSize() throws {
+        try expectSameRows(
+            Fountain.order(by: \.id).select { $0.location.distance(to: center).roundedDown(toMultipleOf: 250) },
+            "SELECT CAST(ST_Distance(location, \(plainCenter), 1) / 250 AS INTEGER) * 250.0 FROM fountains ORDER BY id",
+            in: database
+        )
+        let numbers = try database.read { db in
+            try [0, 999.999, 1_000, 1_999, -1].map { number in
+                try #sql("SELECT \(number.roundedDown(toMultipleOf: 1_000))", as: Double?.self).fetchOne(db) ?? nil
+            }
+        }
+        #expect(numbers == [0, 0, 1_000, 1_000, -1_000])
+    }
+
     @Test func aLimitIsInItsOwnGroup() throws {
         let numbers = try database.read { db in
             try [0, 250, 250.001, 1_000, 1_000.001].map { number in

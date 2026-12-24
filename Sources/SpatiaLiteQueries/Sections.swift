@@ -11,4 +11,10 @@ extension QueryExpression where QueryValue: _OptionalPromotable, QueryValue._Opt
             "(SELECT CASE \(cases.joined(separator: " ")) END FROM (SELECT \(self) AS \"value\"))"
         )
     }
+
+    /// The start of the section where this number is, if they all have the same size. In sections of 1,000 meters, the
+    /// ones of 1,000 and of 1,999 meters go together.
+    public func roundedDown(toMultipleOf size: Double) -> SQLQueryExpression<Double?> {
+        SQLQueryExpression("(floor(\(self) / \(size)) * \(size))")
+    }
 }
