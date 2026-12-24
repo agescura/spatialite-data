@@ -46,7 +46,7 @@ public enum Spatial<
 
 public typealias Geometry<Shape: GeometryShape> = SpatialGeometry<Shape, WGS84>
 
-public struct SpatialGeometry<Shape: GeometryShape, Reference: StoredReference>: SpatialValue, Equatable, Sendable {
+public struct SpatialGeometry<Shape: GeometryShape, Reference: StoredReference>: SpatialValue, Hashable, Sendable {
     public typealias Nullability = NotNull
 
     public var coordinates: Shape.Coordinates

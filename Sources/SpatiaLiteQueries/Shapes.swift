@@ -1,7 +1,7 @@
 import StructuredQueriesCore
 
 public protocol _GeometryCoding {
-    associatedtype Coordinates: Equatable & Sendable
+    associatedtype Coordinates: Hashable & Sendable
     static var _wkbType: UInt32 { get }
     static var _geoJSONType: String { get }
     static func _accepts(_ type: UInt32) -> Bool
@@ -281,7 +281,7 @@ public enum Surface: Areal {
     }
 }
 
-public struct ElevatedCoordinate: Equatable, Sendable {
+public struct ElevatedCoordinate: Hashable, Sendable {
     public var coordinate: Coordinate
     public var elevation: Double
 
@@ -427,7 +427,7 @@ public enum PolygonZ: Areal {
     }
 }
 
-public enum GeometryMember: Equatable, Sendable {
+public enum GeometryMember: Hashable, Sendable {
     case point(Coordinate)
     case pointZ(ElevatedCoordinate)
     case lineString([Coordinate])

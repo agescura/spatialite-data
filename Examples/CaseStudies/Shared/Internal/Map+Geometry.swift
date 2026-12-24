@@ -27,25 +27,14 @@ extension CGFloat {
 }
 
 struct MapCoordinates: Hashable {
-    var coordinates: [CLLocationCoordinate2D]
+    private let line: [Coordinate]
 
-    static func == (lhs: MapCoordinates, rhs: MapCoordinates) -> Bool {
-        lhs.coordinates.elementsEqual(rhs.coordinates) {
-            $0.latitude == $1.latitude && $0.longitude == $1.longitude
-        }
+    init(_ line: [Coordinate]) {
+        self.line = line
     }
 
-    func hash(into hasher: inout Hasher) {
-        for coordinate in coordinates {
-            hasher.combine(coordinate.latitude)
-            hasher.combine(coordinate.longitude)
-        }
-    }
-}
-
-extension MapCoordinates {
-    init(_ coordinates: [Coordinate]) {
-        self.init(coordinates: coordinates.map { CLLocationCoordinate2D($0) })
+    var coordinates: [CLLocationCoordinate2D] {
+        line.map { CLLocationCoordinate2D($0) }
     }
 }
 

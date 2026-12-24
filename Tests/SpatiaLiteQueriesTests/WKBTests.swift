@@ -187,6 +187,17 @@ struct WKBTests {
         #expect(Geometry<Surface>([[[a, b, a]]]).geoJSONString(precision: 2) == #"{"type":"MultiPolygon","coordinates":[[[[2.17,41.39],[2.12,0],[2.17,41.39]]]]}"#)
     }
 
+    @Test func aGeometryCanBeAKey() {
+        let here = Coordinate(latitude: 41.387, longitude: 2.17)
+        let there = Coordinate(latitude: 41.39, longitude: 2.171)
+        let high = ElevatedCoordinate(there, elevation: 12)
+
+        #expect(Set([Geometry<LineString>([here, there]), Geometry([there, here]), Geometry([here, there])]).count == 2)
+        #expect(Set([Geometry<PointZ>(high), Geometry(ElevatedCoordinate(there, elevation: 14)), Geometry(high)]).count == 2)
+        #expect(Set([Geometry<GeometryCollection>([.point(here)]), Geometry([.lineString([here, there])])]).count == 2)
+        #expect([Geometry<Point>(here): "here"][Geometry(Coordinate(latitude: 41.387, longitude: 2.17))] == "here")
+    }
+
     @Test func roundTripsLinesWithElevation() throws {
         let lines = Geometry<MultiLineStringZ>([[
             ElevatedCoordinate(Coordinate(latitude: 41.387, longitude: 2.17), elevation: 12),
