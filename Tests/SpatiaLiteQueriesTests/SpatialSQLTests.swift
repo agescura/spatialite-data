@@ -396,6 +396,21 @@ struct SpatialSQLTests {
         }
     }
 
+    @Test func searchesOnBothSidesOfThe180Meridian() {
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: -20, longitude: 175),
+            northEast: Coordinate(latitude: -15, longitude: -175)
+        )
+
+        assertInlineSnapshot(of: Track.where { $0.geometry.spatialIndexIntersects(box) }.select(\.id), as: .sql) {
+            """
+            SELECT "tracks"."id"
+            FROM "tracks"
+            WHERE (("tracks"."rowid" IN (SELECT "pkid" FROM (SELECT BuildMbr(175.0, -20.0, 180.0, -15.0, 4326) AS "frame" UNION ALL SELECT BuildMbr(-180.0, -20.0, -175.0, -15.0, 4326) AS "frame") CROSS JOIN "idx_tracks_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "tracks"."rowid" IS NOT NULL))
+            """
+        }
+    }
+
     @Test func asksIfAnAreaCoversOnlyWhatItIntersects() {
         assertInlineSnapshot(
             of: Zone.select {

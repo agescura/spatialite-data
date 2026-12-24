@@ -376,6 +376,90 @@ struct PlainSQLTests {
         )
     }
 
+    @Test(arguments: [0, -16.8, 78, 89], [179.9, -179.9, 180, -180])
+    func findsTheSpotsOnBothSidesOfThe180Meridian(latitude: Double, longitude: Double) throws {
+        let center = Coordinate(latitude: latitude, longitude: longitude)
+        let plainCenter = "MakePoint(\(longitude), \(latitude), 4326)"
+        try insertSpotsAroundThe180Meridian(latitude: latitude)
+
+        try expectSameRows(
+            SavedSpot.where { $0.geometry.isWithin(meters: 30_000, of: center) }.order(by: \.id).select(\.id),
+            "SELECT id FROM savedSpots WHERE ST_Distance(geometry, \(plainCenter), 1) <= 30000 ORDER BY id"
+        )
+        try expectSameRows(
+            SavedSpot.nearest(7, to: center, within: 30_000, by: \.geometry).order(by: \.id).select(\.id),
+            """
+            SELECT id FROM savedSpots WHERE ST_Distance(geometry, \(plainCenter), 1) <= 30000
+            ORDER BY ST_Distance(geometry, \(plainCenter), 1), id LIMIT 7
+            """
+        )
+    }
+
+    // The same rectangle can come as 179.9 to -179.8, or as 179.9 to 180.2.
+    @Test(arguments: [
+        (179.9, -179.8, "ST_X(geometry) >= 179.9 OR ST_X(geometry) <= -179.8"),
+        (179.9, 180.2, "ST_X(geometry) >= 179.9 OR ST_X(geometry) <= -179.8"),
+        (-180.1, -179.8, "ST_X(geometry) >= 179.9 OR ST_X(geometry) <= -179.8"),
+        (180.05, 180.2, "ST_X(geometry) BETWEEN -179.95 AND -179.8"),
+        (-180.2, -180.05, "ST_X(geometry) BETWEEN 179.8 AND 179.95"),
+        (179.8, 180, "ST_X(geometry) BETWEEN 179.8 AND 180"),
+        (-179.9, 179.9, "ST_X(geometry) BETWEEN -179.9 AND 179.9"),
+        (-180, 180, "1"),
+        (-100, 260.5, "1"),
+        (-.infinity, .infinity, "1"),
+    ])
+    func findsTheSpotsOfABoxAroundThe180Meridian(west: Double, east: Double, condition: String) throws {
+        try insertSpotsAroundThe180Meridian(latitude: -16.8)
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: -16.85, longitude: west),
+            northEast: Coordinate(latitude: -16.75, longitude: east)
+        )
+
+        try expectSameRows(
+            SavedSpot.where { $0.geometry.spatialIndexIntersects(box) }.order(by: \.id).select(\.id),
+            "SELECT id FROM savedSpots WHERE ST_Y(geometry) BETWEEN -16.85 AND -16.75 AND (\(condition)) ORDER BY id"
+        )
+    }
+
+    @Test(arguments: [Double.nan, .infinity])
+    func aBoxWithoutLongitudesFindsNothing(longitude: Double) throws {
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: -90, longitude: longitude),
+            northEast: Coordinate(latitude: 90, longitude: longitude)
+        )
+
+        let found = try database.read { db in
+            try SavedSpot.where { $0.geometry.spatialIndexIntersects(box) }.fetchCount(db)
+        }
+
+        #expect(found == 0)
+    }
+
+    @Test(arguments: [179.95, -179.95])
+    func findsTheTracksOnBothSidesOfThe180Meridian(longitude: Double) throws {
+        let center = Coordinate(latitude: -17, longitude: longitude)
+        try database.write { db in
+            try Track.insert {
+                for (id, west) in [179.7, 179.8, 179.95, -180, -179.95, -179.8].enumerated() {
+                    Track(id: 100 + id, geometry: Geometry([[
+                        Coordinate(latitude: -17, longitude: west),
+                        Coordinate(latitude: -17.01, longitude: west + 0.05),
+                    ]]))
+                }
+            }
+            .execute(db)
+        }
+
+        try expectSameRows(
+            Track.where { $0.geometry.isWithin(meters: 20_000, of: center) }.order(by: \.id).select(\.id),
+            """
+            SELECT id FROM tracks
+            WHERE ST_Distance(ST_Transform(geometry, 32760), ST_Transform(MakePoint(\(longitude), -17, 4326), 32760)) <= 20000
+            ORDER BY id
+            """
+        )
+    }
+
     @Test(arguments: [0, 41.387, 78])
     func findsTheTracksWithinARadius(latitude: Double) throws {
         let center = Coordinate(latitude: latitude, longitude: 2.17)
@@ -463,6 +547,19 @@ extension PlainSQLTests {
             try SavedSpot.insert {
                 for (index, coordinate) in spiral(Array(nearAndFar) + onBothSidesOfTheRadius, around: center).enumerated() {
                     SavedSpot(id: 100 + index, geometry: Geometry(coordinate))
+                }
+            }
+            .execute(db)
+        }
+    }
+
+    private func insertSpotsAroundThe180Meridian(latitude: Double) throws {
+        let longitudes = stride(from: 17_970, through: 18_000, by: 5).map { Double($0) / 100 }
+        try database.write { db in
+            try SavedSpot.insert {
+                for (index, longitude) in (longitudes + longitudes.map { -$0 } + [2.17]).enumerated() {
+                    SavedSpot(id: 100 + index, geometry: Geometry(Coordinate(latitude: latitude, longitude: longitude)))
+                    SavedSpot(id: 200 + index, geometry: Geometry(Coordinate(latitude: latitude + 0.1, longitude: longitude)))
                 }
             }
             .execute(db)

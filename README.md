@@ -475,12 +475,11 @@ let fountains = try Fountain
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 
-Searches have two limits:
+`isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a table,
+which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 
-* `isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a
-  table, which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
-* `isWithin(meters:of:)` and `nearest(_:to:within:by:)` do not cross the 180° meridian: they leave out the places
-  on the other side, even if they are inside the radius.
+They find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
+closest point to a line or an area do not cross it: measured from the other side, the distance is too long.
 
 ---
 

@@ -2,22 +2,59 @@ import Foundation
 import StructuredQueriesCore
 
 public struct SearchFrame: Sendable {
-    let queryFragment: QueryFragment
+    // The index has the longitudes from -180 to 180, so a frame that crosses the 180° meridian is two rectangles.
+    let rectangles: [QueryFragment]
 
+    /// The rectangle around a circle.
     public static func circle(center: Coordinate, meters: Double) -> Self {
         let degrees = degreesCovering(meters: meters, around: center)
-        return Self(queryFragment: "BuildCircleMbr(\(center.longitude), \(center.latitude), \(degrees), \(raw: SRID.wgs84.rawValue))")
+        let west = center.longitude - degrees
+        let east = center.longitude + degrees
+        // Beyond both sides there are all the longitudes, as around the poles.
+        guard (west < -180) != (east > 180) else {
+            return Self(
+                rectangles: [
+                    "BuildCircleMbr(\(center.longitude), \(center.latitude), \(degrees), \(raw: SRID.wgs84.rawValue))"
+                ]
+            )
+        }
+        return .box(
+            southWest: Coordinate(latitude: center.latitude - degrees, longitude: west),
+            northEast: Coordinate(latitude: center.latitude + degrees, longitude: east)
+        )
     }
 
+    /// The rectangle between two corners. It crosses the 180° meridian if the west is greater than the east, or if one of
+    /// them is beyond 180°, as in the region of a map.
     public static func box(southWest: Coordinate, northEast: Coordinate) -> Self {
-        Self(queryFragment: "BuildMbr(\(southWest.longitude), \(southWest.latitude), \(northEast.longitude), \(northEast.latitude), \(raw: SRID.wgs84.rawValue))")
+        func rectangle(west: Double, east: Double) -> QueryFragment {
+            "BuildMbr(\(west), \(southWest.latitude), \(east), \(northEast.latitude), \(raw: SRID.wgs84.rawValue))"
+        }
+        let west = southWest.longitude
+        let east = northEast.longitude
+        guard west < -180 || east > 180 || west > east else {
+            return Self(rectangles: [rectangle(west: west, east: east)])
+        }
+        if east - west >= 360 { return Self(rectangles: [rectangle(west: -180, east: 180)]) }
+        guard wrapped(west) > wrapped(east) else {
+            return Self(rectangles: [rectangle(west: wrapped(west), east: wrapped(east))])
+        }
+        return Self(
+            rectangles: [rectangle(west: wrapped(west), east: 180), rectangle(west: -180, east: wrapped(east))]
+        )
     }
 
+    /// The rectangle around a geometry.
     public static func bounds<Frame: QueryExpression>(
         of geometry: Frame
     ) -> Self where Frame.QueryValue: SpatialValue, Frame.QueryValue.Reference == WGS84 {
-        Self(queryFragment: geometry.queryFragment)
+        Self(rectangles: [geometry.queryFragment])
     }
+}
+
+private func wrapped(_ longitude: Double) -> Double {
+    guard abs(longitude) > 180 else { return longitude }
+    return longitude - 360 * ((longitude + 180) / 360).rounded(.down)
 }
 
 // The rowid is NULL if a left join finds no row, and then IN gives NULL. The second condition makes it false.
@@ -26,10 +63,11 @@ extension TableColumn where Value: SpatialValue {
     // R*Tree. SpatiaLite rounds the coordinates to 12 decimals to save them there, and the margin makes up for it.
     // The subquery has no FROM, so SQLite evaluates the frame only once.
     public func spatialIndexIntersects(_ frame: SearchFrame) -> SQLQueryExpression<Bool> {
-        SQLQueryExpression(
+        let frames = frame.rectangles.map { "SELECT \($0) AS \(quote: "frame")" as QueryFragment }
+        return SQLQueryExpression(
             """
             (\(Root.self)."rowid" IN (\
-            SELECT "pkid" FROM (SELECT \(frame.queryFragment) AS "frame") \
+            SELECT "pkid" FROM (\(frames.joined(separator: " UNION ALL "))) \
             CROSS JOIN \(quote: "idx_\(Root.tableName)_\(name)") \
             WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
             AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) \
