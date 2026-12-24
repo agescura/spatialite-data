@@ -25,6 +25,9 @@ struct RootView: View {
                     NavigationLink("What is near me?") {
                         NearbyView()
                     }
+                    NavigationLink("Places in sections") {
+                        SectionsView()
+                    }
                     NavigationLink("Nearest neighbours") {
                         NearestView()
                     }

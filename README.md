@@ -579,6 +579,25 @@ let rectangle = try Fountain
     .fetchOne(db) ?? nil
 ```
 
+To show the rows in sections by their distance, round it up to the limit of its section. The limit is a number, so read the
+sections with the `@Fetch` of SQLiteData. A text would put the section "1 km" before "250 m":
+
+```swift
+struct FountainsByDistance: FetchKeyRequest {
+    let center: Geometry<Point>
+
+    func fetch(_ db: Database) throws -> ResultsSectionCollection<Fountain, Double?> {
+        try Fountain
+            .order { $0.location.distance(to: center) }
+            .fetchAll(db, sectionBy: {
+                $0.location.distance(to: center).roundedUp(to: [250, 1_000, 5_000]).asc(nulls: .last)
+            })
+    }
+}
+```
+
+The last section has no limit, and is `nil`. `roundedUp(to:)` works with any other measure, like a length or an area.
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 
@@ -613,12 +632,12 @@ closest point to a line or an area do not cross it: measured from the other side
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 31 small examples, one idea each. 15 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 32 small examples, one idea each. 16 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
-* **Searching**: places inside a radius, the nearest ones, the ones that a map shows
+* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows
 * **Relationships**: contain, cover, touch, intersect
 * **Processing**: buffer and union, clipping, simplifying
 * **Formats**: GeoJSON, elevation

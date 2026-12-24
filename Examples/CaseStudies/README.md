@@ -38,6 +38,7 @@ work, use an iPhone.
 | [Distances and lengths](Shared/02-Measuring-DistanceAndLength.swift)         | Measure in meters                                                |
 | [Areas and coordinate systems](Shared/02-Measuring-AreaAndProjection.swift)  | Measure areas, and store geometries in another coordinate system |
 | [What is near me?](Shared/03-Searching-Nearby.swift)                         | Find the places inside a radius                                  |
+| [Places in sections](Shared/03-Searching-Sections.swift)                     | Group the places by their distance                               |
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
