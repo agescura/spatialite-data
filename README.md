@@ -731,13 +731,15 @@ For larger changes, opening an issue first is recommended so the proposed approa
 
 ## License
 
-SpatiaLiteData is released under the **MIT License**.
+The Swift code of SpatiaLiteData is released under the **MIT License**.
 
 See [LICENSE](LICENSE) for details.
 
 ### Third-Party Software
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the licenses of the bundled components.
+The native library is linked statically into your app, and its components keep their own licenses, which are not all MIT:
+GEOS is LGPL 2.1, and SpatiaLite is MPL 1.1, GPL 2.0 or later, or LGPL 2.1 or later. Check their terms before you
+distribute an app. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for all of them.
 
 SpatiaLiteData builds on open-source projects including:
 
