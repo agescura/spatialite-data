@@ -104,7 +104,7 @@ public enum Polygon: Areal {
     public static func _write(_ rings: [[Coordinate]], into writer: inout _WKBWriter) {
         writer.write(UInt32(rings.count))
         for ring in rings {
-            writer.write(ring)
+            writer.write(ring.closed)
         }
     }
 
@@ -114,11 +114,18 @@ public enum Polygon: Areal {
     }
 
     public static func _geoJSONCoordinates(_ rings: [[Coordinate]], precision: Int) -> String {
-        GeoJSONText.list(rings) { GeoJSONText.positions($0, precision: precision) }
+        GeoJSONText.list(rings) { GeoJSONText.positions($0.closed, precision: precision) }
     }
 
     public static func _validate(_ rings: [[Coordinate]]) throws {
         try GeometryEncodingError.checkRings(rings)
+    }
+}
+
+extension Array where Element: Position {
+    // SpatiaLite needs the first point of a ring again at the end, and GeoJSON too.
+    fileprivate var closed: Self {
+        first == last ? self : self + prefix(1)
     }
 }
 
@@ -346,7 +353,7 @@ public enum PolygonZ: GeometryShape {
     public static func _write(_ rings: [[ElevatedCoordinate]], into writer: inout _WKBWriter) {
         writer.write(UInt32(rings.count))
         for ring in rings {
-            writer.write(ring)
+            writer.write(ring.closed)
         }
     }
 
@@ -356,7 +363,7 @@ public enum PolygonZ: GeometryShape {
     }
 
     public static func _geoJSONCoordinates(_ rings: [[ElevatedCoordinate]], precision: Int) -> String {
-        GeoJSONText.list(rings) { GeoJSONText.positions($0, precision: precision) }
+        GeoJSONText.list(rings) { GeoJSONText.positions($0.closed, precision: precision) }
     }
 
     public static func _validate(_ rings: [[ElevatedCoordinate]]) throws {

@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 import SpatiaLiteData
 import SpatiaLiteQueries
@@ -192,7 +193,7 @@ extension InvalidGeometryTests {
         ("a hole outside", "0 0, 2 0, 2 2, 0 2, 0 0; 5 5, 6 5, 6 6, 5 5", "((0 0, 2 0, 2 2, 0 2, 0 0)), ((5 5, 6 5, 6 6, 5 5))"),
     ])
     func repairsAnArea(name: String, rings: String, expected: String) throws {
-        let repaired = polygon(rings).makeValid()
+        let repaired = saved(polygon(rings)).makeValid()
 
         #expect(try fetch(repaired.isValid()))
         #expect(try isEqual(repaired, "GeomFromText('MULTIPOLYGON(\(expected))', 4326)"))
@@ -256,6 +257,42 @@ extension InvalidGeometryTests {
     }
 }
 
+// SpatiaLite needs the first point of a ring again at the end, or most functions have no answer.
+extension InvalidGeometryTests {
+    @Test(arguments: [
+        ("a triangle", "2.16 41.38, 2.18 41.38, 2.18 41.39", "((2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.38))"),
+        (
+            "a square with a hole",
+            "2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.39; 2.165 41.382, 2.17 41.382, 2.17 41.386",
+            """
+            ((2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.39, 2.16 41.38), \
+            (2.165 41.382, 2.17 41.382, 2.17 41.386, 2.165 41.382))
+            """
+        ),
+    ])
+    func aRingIsClosedWhenItIsSaved(name: String, rings: String, closed: String) throws {
+        let area = polygon(rings)
+        let corner = Geometry<Point>(Coordinate(latitude: 41.382, longitude: 2.177))
+        let plainArea = "GeomFromText('POLYGON\(closed)', 4326)"
+        try insert(area)
+
+        let (contains, meters, union) = try database.read { db in
+            (
+                try Plot.select { $0.geometry.contains(corner) }.fetchOne(db),
+                try Plot.select { $0.geometry.transform(to: utm).area() }.fetchOne(db) ?? nil,
+                try Plot.select { $0.geometry.union().wkt() }.fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(try plain(Int.self, "ST_Contains(\(plainArea), MakePoint(2.177, 41.382, 4326))") == 1)
+        #expect(contains == true)
+        #expect(try isClose(meters, plain(Double.self, "ST_Area(ST_Transform(\(plainArea), 32631))")))
+        #expect(try union == plain(String.self, "AsText(ST_Union(\(plainArea)))"))
+        #expect(try area.wkb == plain(Data.self, "ST_AsBinary(\(plainArea))").map(Array.init))
+        #expect(try area.geoJSONString() == plain(String.self, "AsGeoJSON(\(plainArea), 6)"))
+    }
+}
+
 // GEOS cannot build these. Swift does not save them, but they can already be in the database or come from plain SQL.
 extension InvalidGeometryTests {
     static let ringsWithTooFewPoints = [
@@ -300,18 +337,29 @@ extension InvalidGeometryTests {
     @Test func aLineWithOnePointHasNoFraction() throws {
         let dot = Geometry<LineString>(coordinates("2.165 41.386"))
 
-        #expect(try plain(Int.self, "ST_Intersects(\(plainSQL(dot)), \(plainSQL(west)))") == -1)
+        #expect(try plain(Int.self, "ST_Intersects(\(plainSQL(dot)), MakePoint(2.162, 41.385, 4326))") == -1)
         #expect(try fetch(saved(dot).transform(to: utm).fraction(closestTo: west.transform(to: utm))) == nil)
     }
 }
 
 extension InvalidGeometryTests {
-    private func saved<Shape>(_ geometry: Geometry<Shape>) -> SQLQueryExpression<Geometry<Shape>> {
-        SQLQueryExpression("\(raw: plainSQL(geometry))")
+    private func saved(_ area: Geometry<Polygon>) -> SQLQueryExpression<Geometry<Polygon>> {
+        SQLQueryExpression("\(raw: plainSQL(area))")
     }
 
-    private func plainSQL<Shape>(_ geometry: Geometry<Shape>) -> String {
-        "GeomFromWKB(x'\(hex(geometry.wkb))', 4326)"
+    private func saved(_ line: Geometry<LineString>) -> SQLQueryExpression<Geometry<LineString>> {
+        SQLQueryExpression("\(raw: plainSQL(line))")
+    }
+
+    // The WKB of a polygon closes its rings, and what comes from outside can be open. A ring is written like a line.
+    private func plainSQL(_ area: Geometry<Polygon>) -> String {
+        let rings = area.coordinates.map { Geometry<LineString>($0).wkb.dropFirst(5) }
+        let header = [0x01, 0x03, 0x00, 0x00, 0x00, UInt8(rings.count), 0x00, 0x00, 0x00]
+        return "GeomFromWKB(x'\(hex(header + rings.joined()))', 4326)"
+    }
+
+    private func plainSQL(_ line: Geometry<LineString>) -> String {
+        "GeomFromWKB(x'\(hex(line.wkb))', 4326)"
     }
 
     private func fetch<Value: QueryRepresentable>(_ expression: SQLQueryExpression<Value>) throws -> Value.QueryOutput {

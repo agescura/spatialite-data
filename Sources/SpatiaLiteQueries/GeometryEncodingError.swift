@@ -15,7 +15,7 @@ extension GeometryEncodingError: LocalizedError {
         switch self {
         case .empty: "The geometry, or one of its parts, is empty."
         case .lineWithOnePoint: "A line needs two points or more, but this one has only one."
-        case .ringWithTooFewPoints: "A ring needs three points or more, and the first one again at the end."
+        case .ringWithTooFewPoints: "A ring needs three points or more."
         case .notFinite: "A coordinate of the geometry is NaN or infinite."
         }
     }
@@ -48,7 +48,7 @@ extension GeometryEncodingError {
     static func checkRings(_ rings: [[some Position]]) throws {
         guard !rings.isEmpty, !rings.contains(where: \.isEmpty) else { throw Self.empty }
         try rings.joined().forEach(checkPoint)
-        // The last point only closes the ring.
+        // A point that is again at the end only closes the ring.
         let hasEnoughPoints = rings.allSatisfy { $0.count - ($0.first == $0.last ? 1 : 0) >= 3 }
         guard hasEnoughPoints else { throw Self.ringWithTooFewPoints }
     }

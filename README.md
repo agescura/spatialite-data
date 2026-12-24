@@ -418,6 +418,9 @@ An empty geometry, a line with only one point, a polygon with fewer than three p
 with a NaN or infinite coordinate cannot be saved or used in a query: the database throws a `QueryBindingError` whose
 `underlyingError` is a `GeometryEncodingError`.
 
+SpatiaLite and GeoJSON need the first point of a ring again at the end. You do not have to repeat it: it is added when the
+polygon is saved or written, and it is there when you read the polygon back.
+
 A polygon whose edges cross, like a bow tie, can be saved, but it is not valid: its `area()` can be 0, and its
 `intersection(_:)` and `difference(_:)` with another area are `nil`. Check the geometries that come from outside, and
 repair them:

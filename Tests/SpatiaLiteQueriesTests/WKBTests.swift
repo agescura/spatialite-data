@@ -42,6 +42,33 @@ struct WKBTests {
         #expect(try Geometry<MultiLineString>(wkb: lines.wkb) == lines)
     }
 
+    @Test func closesTheRingsThatAreOpen() {
+        let open = [
+            Coordinate(latitude: 0, longitude: 0),
+            Coordinate(latitude: 0, longitude: 1),
+            Coordinate(latitude: 1, longitude: 1),
+        ]
+        let closed = open + [open[0]]
+        let highOpen = open.map { ElevatedCoordinate($0, elevation: 12) }
+        let highClosed = closed.map { ElevatedCoordinate($0, elevation: 12) }
+
+        #expect(Geometry<Polygon>([closed, open]).wkb == Geometry<Polygon>([closed, closed]).wkb)
+        #expect(Geometry<Polygon>([open]).queryBinding == Geometry<Polygon>([closed]).queryBinding)
+        #expect(Geometry<MultiPolygon>([[open]]).wkb == Geometry<MultiPolygon>([[closed]]).wkb)
+        #expect(Geometry<Surface>([[open]]).wkb == Geometry<Surface>([[closed]]).wkb)
+        #expect(Geometry<PolygonZ>([highOpen]).wkb == Geometry<PolygonZ>([highClosed]).wkb)
+        #expect(
+            Geometry<GeometryCollection>([.polygon([open])]).wkb
+                == Geometry<GeometryCollection>([.polygon([closed])]).wkb
+        )
+        #expect(
+            Geometry<Polygon>([open]).geoJSONString()
+                == #"{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}"#
+        )
+        #expect(Geometry<MultiPolygon>([[open]]).geoJSONString() == Geometry<MultiPolygon>([[closed]]).geoJSONString())
+        #expect(Geometry<PolygonZ>([highOpen]).geoJSONString() == Geometry<PolygonZ>([highClosed]).geoJSONString())
+    }
+
     @Test func decodesTheNativeSpatiaLiteBlob() throws {
         let lines = try Geometry<MultiLineString>(spatiaLiteBlob: spatiaLiteLine(srid: 4326))
 
