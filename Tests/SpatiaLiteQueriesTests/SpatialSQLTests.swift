@@ -143,7 +143,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT AsText(ST_Transform(ST_Buffer(ST_Union(ST_Transform("tracks"."geometry", 32631)), 15.0), 4326))
+            SELECT AsText(ST_Transform(CASE WHEN MbrMaxX(ST_Union(ST_Transform("tracks"."geometry", 32631))) < 1e999 THEN ST_Buffer(ST_Union(ST_Transform("tracks"."geometry", 32631)), 15.0) END, 4326))
             FROM "tracks"
             """
         }
@@ -162,18 +162,48 @@ struct SpatialSQLTests {
         }
     }
 
-    @Test func pointsUseTheGeodesicDistanceAndTheNearestNeighbours() {
+    @Test func searchesNearTheLinesOfAnotherTable() {
         assertInlineSnapshot(
-            of: SavedSpot.where {
-                $0.geometry.isNearest(3, to: center, within: 50) && $0.geometry.isWithin(meters: 50, of: center)
-            }
-            .select(\.id),
+            of: Track
+                .join(SavedSpot.all) { tracks, savedSpots in
+                    savedSpots.geometry.isWithin(meters: 100, of: tracks.geometry, in: SRID.utm(around: center))
+                }
+                .select { ($0.id, $1.id) },
+            as: .sql
+        ) {
+            """
+            SELECT "tracks"."id", "savedSpots"."id"
+            FROM "tracks"
+            JOIN "savedSpots" ON (("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)) AS "frame" UNION ALL SELECT ShiftCoords(ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)), 360, 0) AS "frame" UNION ALL SELECT ShiftCoords(ST_Expand("tracks"."geometry", ifnull(CASE WHEN MbrMaxX("tracks"."geometry") - MbrMinX("tracks"."geometry") < 180 THEN degrees(asin(1.578422584383618e-05 / cos(radians(max(abs(MbrMinY("tracks"."geometry")), abs(MbrMaxY("tracks"."geometry"))))))) END, 360)), -360, 0) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (CASE WHEN MbrMaxX(ST_Transform("savedSpots"."geometry", 32631)) + MbrMaxX(ST_Transform("tracks"."geometry", 32631)) < 1e999 THEN ST_Distance(ST_Transform("savedSpots"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) <= 100.0 ELSE 0 END)
+            """
+        }
+    }
+
+    @Test func pointsUseTheGeodesicDistance() {
+        assertInlineSnapshot(
+            of: SavedSpot.where { $0.name.eq("Home") }.nearest(3, to: center, within: 50, by: \.geometry).select(\.id),
             as: .sql
         ) {
             """
             SELECT "savedSpots"."id"
             FROM "savedSpots"
-            WHERE (((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))) AND ((("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1))))
+            WHERE (("savedSpots"."name") = ('Home')) AND ((("savedSpots"."rowid" IN (SELECT "pkid" FROM (SELECT BuildCircleMbr(2.166, 41.39, 0.0006027310080449085, 4326) AS "frame") CROSS JOIN "idx_savedSpots_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1)))
+            ORDER BY ST_Distance("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 1)
+            LIMIT 3
+            """
+        }
+    }
+
+    @available(*, deprecated)
+    @Test func pointsCanAskForTheNearestNeighbours() {
+        assertInlineSnapshot(
+            of: SavedSpot.where { $0.geometry.isNearest(3, to: center, within: 50) }.select(\.id),
+            as: .sql
+        ) {
+            """
+            SELECT "savedSpots"."id"
+            FROM "savedSpots"
+            WHERE ((("savedSpots"."rowid" IN (SELECT "fid" FROM "KNN2" WHERE "f_table_name" = 'savedSpots' AND "f_geometry_column" = 'geometry' AND "ref_geometry" = MakePoint(2.166, 41.39, 4326) AND "radius" = 0.0006027310080449085 AND "max_items" = 3) AND "savedSpots"."rowid" IS NOT NULL)) AND (PtDistWithin("savedSpots"."geometry", MakePoint(2.166, 41.39, 4326), 50.0, 1)))
             """
         }
     }
@@ -305,7 +335,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_Transform(ST_ClosestPoint(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)), 4326)
+            SELECT ST_Transform(CASE ST_Intersects(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)) WHEN 1 THEN ST_PointOnSurface(ST_Intersection(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631))) WHEN 0 THEN ST_ClosestPoint(ST_Transform("streets"."geometry", 32631), ST_Transform("streets"."geometry", 32631)) END, 4326)
             FROM "streets"
             """
         }
@@ -319,7 +349,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_ClosestPoint("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831))
+            SELECT CASE ST_Intersects("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831)) WHEN 1 THEN MakePoint(430600.0, 4581900.0, 25831) WHEN 0 THEN ifnull(ST_ClosestPoint("parcels"."geometry", MakePoint(430600.0, 4581900.0, 25831)), MakePoint(430600.0, 4581900.0, 25831)) END
             FROM "parcels"
             """
         }
@@ -360,7 +390,7 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT ST_HausdorffDistance(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)), ST_Distance(ST_EndPoint(ST_GeometryN("tracks"."geometry", ST_NumGeometries("tracks"."geometry"))), MakePoint(2.166, 41.39, 4326), 1)
+            SELECT CASE WHEN ST_Intersects(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) IN (0, 1) THEN ST_HausdorffDistance(ST_Transform("tracks"."geometry", 32631), ST_Transform("tracks"."geometry", 32631)) END, ST_Distance(ST_EndPoint(ST_GeometryN("tracks"."geometry", ST_NumGeometries("tracks"."geometry"))), MakePoint(2.166, 41.39, 4326), 1)
             FROM "tracks"
             """
         }
@@ -376,9 +406,38 @@ struct SpatialSQLTests {
             as: .sql
         ) {
             """
-            SELECT CASE WHEN ST_CoveredBy("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1 THEN ST_Length("tracks"."geometry", 1) ELSE ST_Length(ST_Intersection("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END, ST_Difference("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01))
+            SELECT CASE WHEN ST_Within("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1 THEN ST_Length("tracks"."geometry", 1) ELSE ST_Length(ST_Intersection("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)), 1) END, ST_Difference("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01))
             FROM "tracks"
             WHERE (ST_Within("tracks"."geometry", ST_Buffer(MakePoint(2.166, 41.39, 4326), 0.01)) = 1)
+            """
+        }
+    }
+
+    @Test func searchesOnBothSidesOfThe180Meridian() {
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: -20, longitude: 175),
+            northEast: Coordinate(latitude: -15, longitude: -175)
+        )
+
+        assertInlineSnapshot(of: Track.where { $0.geometry.spatialIndexIntersects(box) }.select(\.id), as: .sql) {
+            """
+            SELECT "tracks"."id"
+            FROM "tracks"
+            WHERE (("tracks"."rowid" IN (SELECT "pkid" FROM (SELECT BuildMbr(175.0, -20.0, 180.0, -15.0, 4326) AS "frame" UNION ALL SELECT BuildMbr(-180.0, -20.0, -175.0, -15.0, 4326) AS "frame") CROSS JOIN "idx_tracks_geometry" WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) AND "tracks"."rowid" IS NOT NULL))
+            """
+        }
+    }
+
+    @Test func asksIfAnAreaCoversOnlyWhatItIntersects() {
+        assertInlineSnapshot(
+            of: Zone.select {
+                ($0.geometry.covers(Geometry<Point>(center)), Geometry<Point>(center).isCovered(by: $0.geometry))
+            },
+            as: .sql
+        ) {
+            """
+            SELECT CASE ST_Intersects("zones"."geometry", MakePoint(2.166, 41.39, 4326)) WHEN 1 THEN ST_Covers("zones"."geometry", MakePoint(2.166, 41.39, 4326)) = 1 ELSE 0 END, CASE ST_Intersects(MakePoint(2.166, 41.39, 4326), "zones"."geometry") WHEN 1 THEN ST_CoveredBy(MakePoint(2.166, 41.39, 4326), "zones"."geometry") = 1 ELSE 0 END
+            FROM "zones"
             """
         }
     }
@@ -393,7 +452,7 @@ struct SpatialSQLTests {
         ) {
             """
             SELECT ST_Length(ST_Difference(ST_Transform("streets"."geometry", 32631), (
-              SELECT ST_Union(ST_Buffer(ST_Transform("tracks"."geometry", 32631), 15.0))
+              SELECT ST_Union(CASE WHEN MbrMaxX(ST_Transform("tracks"."geometry", 32631)) < 1e999 THEN ST_Buffer(ST_Transform("tracks"."geometry", 32631), 15.0) END)
               FROM "tracks"
             )))
             FROM "streets"
@@ -413,12 +472,12 @@ struct SpatialSQLTests {
     @Test func declaresGeometryColumnsFromTheModel() {
         assertInlineSnapshot(of: Track.addGeometryColumn(\.geometry), as: .sql) {
             """
-            SELECT AddGeometryColumn('tracks', 'geometry', 4326, 'MULTILINESTRING', 'XY')
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('tracks') AND "f_geometry_column" = lower('geometry') AND "srid" = 4326 AND "geometry_type" = 5) THEN 0 WHEN AddGeometryColumn('tracks', 'geometry', 4326, 'MULTILINESTRING', 'XY') THEN 1 END, 'AddGeometryColumn', 'tracks', 'geometry'
             """
         }
         assertInlineSnapshot(of: Street.createSpatialIndex(\.geometry), as: .sql) {
             """
-            SELECT CreateSpatialIndex('streets', 'geometry')
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('streets') AND "f_geometry_column" = lower('geometry') AND "spatial_index_enabled" = 1) THEN 0 WHEN CreateSpatialIndex('streets', 'geometry') THEN 1 END, 'CreateSpatialIndex', 'streets', 'geometry'
             """
         }
     }
@@ -426,7 +485,7 @@ struct SpatialSQLTests {
     @Test func declaresGeometryColumnsInTheirOwnReferenceSystem() {
         assertInlineSnapshot(of: Parcel.addGeometryColumn(\.geometry), as: .sql) {
             """
-            SELECT AddGeometryColumn('parcels', 'geometry', 25831, 'POLYGON', 'XY')
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('parcels') AND "f_geometry_column" = lower('geometry') AND "srid" = 25831 AND "geometry_type" = 3) THEN 0 WHEN AddGeometryColumn('parcels', 'geometry', 25831, 'POLYGON', 'XY') THEN 1 END, 'AddGeometryColumn', 'parcels', 'geometry'
             """
         }
         let gate = SpatialGeometry<Point, ETRS89UTM31N>(Coordinate(latitude: 4_581_050, longitude: 430_050))

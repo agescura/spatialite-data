@@ -17,7 +17,6 @@ import Testing
     var geometry: Geometry<Polygon>
 }
 
-// The plain SQL answers what each function promises. It is not a copy of the SQL the library generates.
 @Suite(
     .dependencies {
         $0.defaultDatabase = try plainSQLDatabase()
@@ -227,6 +226,40 @@ struct PlainSQLTests {
         )
     }
 
+    // The plain SQL looks for the four sides one by one.
+    @Test func theExtentIsAroundEveryRow() throws {
+        try insertSpots(around: Coordinate(latitude: 41.387, longitude: 2.17))
+        func plainSQL(_ table: String, where filter: String = "1") -> String {
+            """
+            SELECT AsText(BuildMbr(
+                min(MbrMinX(geometry)), min(MbrMinY(geometry)), max(MbrMaxX(geometry)), max(MbrMaxY(geometry)), 4326
+            )) FROM \(table) WHERE \(filter)
+            """
+        }
+
+        try expectSameRows(SavedSpot.select { $0.geometry.extent().wkt() }, plainSQL("savedSpots"))
+        try expectSameRows(
+            SavedSpot.where { ($0.id % 7).eq(3) }.select { $0.geometry.extent().wkt() },
+            plainSQL("savedSpots", where: "id % 7 = 3")
+        )
+        try expectSameRows(Track.select { $0.geometry.extent().wkt() }, plainSQL("tracks"))
+        try expectSameRows(
+            Zone.select { $0.geometry.transform(to: utm).extent().area() },
+            """
+            SELECT (max(MbrMaxX(g)) - min(MbrMinX(g))) * (max(MbrMaxY(g)) - min(MbrMinY(g)))
+            FROM (SELECT ST_Transform(geometry, 32631) AS g FROM zones)
+            """
+        )
+        let (one, none) = try database.read { db in
+            try (
+                SavedSpot.find(100).select { $0.geometry.extent().asGeometry() }.fetchOne(db),
+                SavedSpot.find(-1).select { $0.geometry.extent().asGeometry() }.fetchOne(db)
+            )
+        }
+        #expect(one??.coordinates.count == 1)
+        #expect(none == .some(nil))
+    }
+
     @Test func writesAndReadsText() throws {
         try expectSameRows(
             Track.order(by: \.id).select {
@@ -347,15 +380,149 @@ struct PlainSQLTests {
         try insertSpots(around: center)
 
         try expectSameRows(
-            SavedSpot
-                .where { $0.geometry.isNearest(limit, to: center, within: 1_500) }
-                .order { $0.geometry.distance(to: Geometry<Point>(center)) }
-                .select(\.id),
+            SavedSpot.nearest(limit, to: center, within: 1_500, by: \.geometry).select(\.id),
             """
             SELECT id FROM savedSpots
             WHERE ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1) <= 1500
             ORDER BY ST_Distance(geometry, MakePoint(2.17, \(latitude), 4326), 1)
             LIMIT \(limit)
+            """
+        )
+    }
+
+    @Test(arguments: [1, 5, 1_000])
+    func findsTheNearestSpotsThatPassAnotherFilter(limit: Int) throws {
+        let center = Coordinate(latitude: 41.387, longitude: 2.17)
+        try insertSpots(around: center)
+
+        try expectSameRows(
+            SavedSpot
+                .where { ($0.id % 7).eq(3) }
+                .nearest(limit, to: center, within: 1_500, by: \.geometry)
+                .select(\.id),
+            """
+            SELECT id FROM savedSpots
+            WHERE id % 7 = 3 AND ST_Distance(geometry, MakePoint(2.17, 41.387, 4326), 1) <= 1500
+            ORDER BY ST_Distance(geometry, MakePoint(2.17, 41.387, 4326), 1)
+            LIMIT \(limit)
+            """
+        )
+    }
+
+    // The plain SQL measures in a projection that keeps the distances from the center. The radius is measured in UTM, which
+    // is up to 0.1% different, so nothing in the table is close to its edge.
+    @Test(arguments: [0, 41.387, -60], [1, 5, 1_000])
+    func findsTheNearestTracksAndZonesWithinARadius(latitude: Double, limit: Int) throws {
+        let center = Coordinate(latitude: latitude, longitude: 3)
+        try insertTracks(around: center)
+        try insertZones(around: center)
+        func plainSQL(_ table: String, where filter: String = "1") -> String {
+            let distance = """
+                ST_Distance(MakePoint(0, 0, 32631), ST_Transform(geometry, 32631, NULL, \
+                '+proj=longlat +datum=WGS84', '+proj=aeqd +lat_0=\(latitude) +lon_0=3 +datum=WGS84 +units=m'))
+                """
+            return """
+                SELECT id FROM \(table) WHERE \(filter) AND \(distance) <= 1014 ORDER BY \(distance) LIMIT \(limit)
+                """
+        }
+
+        try expectSameRows(
+            Track.nearest(limit, to: center, within: 1_014, by: \.geometry).select(\.id),
+            plainSQL("tracks")
+        )
+        try expectSameRows(
+            Track
+                .where { ($0.id % 7).eq(3) }
+                .nearest(limit, to: center, within: 1_014, by: \.geometry)
+                .select(\.id),
+            plainSQL("tracks", where: "id % 7 = 3")
+        )
+        try expectSameRows(
+            Zone.nearest(limit, to: center, within: 1_014, by: \.geometry).select(\.id),
+            plainSQL("zones")
+        )
+    }
+
+    @Test(arguments: [0, -16.8, 78, 89], [179.9, -179.9, 180, -180])
+    func findsTheSpotsOnBothSidesOfThe180Meridian(latitude: Double, longitude: Double) throws {
+        let center = Coordinate(latitude: latitude, longitude: longitude)
+        let plainCenter = "MakePoint(\(longitude), \(latitude), 4326)"
+        try insertSpotsAroundThe180Meridian(latitude: latitude)
+
+        try expectSameRows(
+            SavedSpot.where { $0.geometry.isWithin(meters: 30_000, of: center) }.order(by: \.id).select(\.id),
+            "SELECT id FROM savedSpots WHERE ST_Distance(geometry, \(plainCenter), 1) <= 30000 ORDER BY id"
+        )
+        try expectSameRows(
+            SavedSpot.nearest(7, to: center, within: 30_000, by: \.geometry).order(by: \.id).select(\.id),
+            """
+            SELECT id FROM savedSpots WHERE ST_Distance(geometry, \(plainCenter), 1) <= 30000
+            ORDER BY ST_Distance(geometry, \(plainCenter), 1), id LIMIT 7
+            """
+        )
+    }
+
+    // The same rectangle can come as 179.9 to -179.8, or as 179.9 to 180.2.
+    @Test(arguments: [
+        (179.9, -179.8, "ST_X(geometry) >= 179.9 OR ST_X(geometry) <= -179.8"),
+        (179.9, 180.2, "ST_X(geometry) >= 179.9 OR ST_X(geometry) <= -179.8"),
+        (-180.1, -179.8, "ST_X(geometry) >= 179.9 OR ST_X(geometry) <= -179.8"),
+        (180.05, 180.2, "ST_X(geometry) BETWEEN -179.95 AND -179.8"),
+        (-180.2, -180.05, "ST_X(geometry) BETWEEN 179.8 AND 179.95"),
+        (179.8, 180, "ST_X(geometry) BETWEEN 179.8 AND 180"),
+        (-179.9, 179.9, "ST_X(geometry) BETWEEN -179.9 AND 179.9"),
+        (-180, 180, "1"),
+        (-100, 260.5, "1"),
+        (-.infinity, .infinity, "1"),
+    ])
+    func findsTheSpotsOfABoxAroundThe180Meridian(west: Double, east: Double, condition: String) throws {
+        try insertSpotsAroundThe180Meridian(latitude: -16.8)
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: -16.85, longitude: west),
+            northEast: Coordinate(latitude: -16.75, longitude: east)
+        )
+
+        try expectSameRows(
+            SavedSpot.where { $0.geometry.spatialIndexIntersects(box) }.order(by: \.id).select(\.id),
+            "SELECT id FROM savedSpots WHERE ST_Y(geometry) BETWEEN -16.85 AND -16.75 AND (\(condition)) ORDER BY id"
+        )
+    }
+
+    @Test(arguments: [Double.nan, .infinity])
+    func aBoxWithoutLongitudesFindsNothing(longitude: Double) throws {
+        let box = SearchFrame.box(
+            southWest: Coordinate(latitude: -90, longitude: longitude),
+            northEast: Coordinate(latitude: 90, longitude: longitude)
+        )
+
+        let found = try database.read { db in
+            try SavedSpot.where { $0.geometry.spatialIndexIntersects(box) }.fetchCount(db)
+        }
+
+        #expect(found == 0)
+    }
+
+    @Test(arguments: [179.95, -179.95])
+    func findsTheTracksOnBothSidesOfThe180Meridian(longitude: Double) throws {
+        let center = Coordinate(latitude: -17, longitude: longitude)
+        try database.write { db in
+            try Track.insert {
+                for (id, west) in [179.7, 179.8, 179.95, -180, -179.95, -179.8].enumerated() {
+                    Track(id: 100 + id, geometry: Geometry([[
+                        Coordinate(latitude: -17, longitude: west),
+                        Coordinate(latitude: -17.01, longitude: west + 0.05),
+                    ]]))
+                }
+            }
+            .execute(db)
+        }
+
+        try expectSameRows(
+            Track.where { $0.geometry.isWithin(meters: 20_000, of: center) }.order(by: \.id).select(\.id),
+            """
+            SELECT id FROM tracks
+            WHERE ST_Distance(ST_Transform(geometry, 32760), ST_Transform(MakePoint(\(longitude), -17, 4326), 32760)) <= 20000
+            ORDER BY id
             """
         )
     }
@@ -390,30 +557,56 @@ extension PlainSQLTests {
             .count
     }
 
+    // The point is on the first geometry, and as far from the second one as the geometries are.
+    @Test func theClosestPointOfGeometriesThatCrossIsWhereTheyCross() throws {
+        let square = "POLYGON((0 0, 100 0, 100 100, 0 100, 0 0))"
+
+        try expectClosestPoint(of: Polygon.self, square, to: Point.self, "POINT(40 50)", isCrossing: true)
+        try expectClosestPoint(of: Polygon.self, square, to: Point.self, "POINT(0 50)", isCrossing: true)
+        try expectClosestPoint(of: Polygon.self, square, to: Point.self, "POINT(-40 50)", isCrossing: false)
+        try expectClosestPoint(of: Polygon.self, square, to: LineString.self, "LINESTRING(40 50, 60 50)", isCrossing: true)
+        try expectClosestPoint(of: LineString.self, "LINESTRING(40 50, 60 50)", to: Polygon.self, square, isCrossing: true)
+        try expectClosestPoint(
+            of: Polygon.self, square, to: Polygon.self, "POLYGON((40 40, 60 40, 60 60, 40 40))", isCrossing: true
+        )
+        try expectClosestPoint(
+            of: LineString.self, "LINESTRING(0 0, 100 100)", to: LineString.self, "LINESTRING(0 100, 100 0)",
+            isCrossing: true
+        )
+        try expectClosestPoint(
+            of: LineString.self, "LINESTRING(0 0, 100 100)", to: LineString.self, "LINESTRING(200 0, 200 100)",
+            isCrossing: false
+        )
+        try expectClosestPoint(
+            of: GeometryCollection.self, "GEOMETRYCOLLECTION(POINT(300 300), \(square))", to: Point.self, "POINT(40 50)",
+            isCrossing: true
+        )
+    }
+
+    private func expectClosestPoint<Shape: GeometryShape, Other: GeometryShape>(
+        of shape: Shape.Type, _ wkt: String, to other: Other.Type, _ otherWKT: String, isCrossing: Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let geometry = SQLQueryExpression<Spatial<Shape, Projected, NotNull>>("GeomFromText(\(bind: wkt), 32631)")
+        let other = SQLQueryExpression<Spatial<Other, Projected, NotNull>>("GeomFromText(\(bind: otherWKT), 32631)")
+        let closest = geometry.closestPoint(to: other)
+        let plainDistance = "ST_Distance(GeomFromText('\(wkt)', 32631), GeomFromText('\(otherWKT)', 32631))"
+
+        try expectSameRows(
+            Select(closest.distance(to: geometry), closest.distance(to: other)),
+            "SELECT 0.0, \(plainDistance)",
+            sourceLocation: sourceLocation
+        )
+        let distance = try database.read { try Double.fetchOne($0, sql: "SELECT \(plainDistance)") }
+        #expect((distance == 0) == isCrossing, sourceLocation: sourceLocation)
+    }
+
     private func expectSameRows<each Value: QueryRepresentable>(
         _ query: some StructuredQueriesCore.Statement<(repeat each Value)>,
         _ sql: String,
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws where repeat (each Value).QueryOutput: DatabaseValueConvertible {
-        let typed = try database.read { db in
-            try query.fetchAll(db).map { (row: (repeat (each Value).QueryOutput)) in
-                var values: [DatabaseValue] = []
-                repeat values.append((each row).databaseValue)
-                return values
-            }
-        }
-        try expectSameColumns(typed, sql, sourceLocation: sourceLocation)
-    }
-
-    private func expectSameColumns(_ rows: [[DatabaseValue]], _ sql: String, sourceLocation: SourceLocation) throws {
-        let plainRows = try database.read { try Row.fetchAll($0, sql: sql) }
-        let columns = try #require(plainRows.first, sourceLocation: sourceLocation).columnNames
-        for (index, column) in columns.enumerated() {
-            let typed = rows.map { $0[index] }
-            let plain = plainRows.map { Array($0.databaseValues)[index] }
-            #expect(typed.elementsEqual(plain, by: isClose), "\(column)", sourceLocation: sourceLocation)
-            #expect(plain.contains { !$0.isNull }, "\(column)", sourceLocation: sourceLocation)
-        }
+        try SpatiaLiteQueriesIntegrationTests.expectSameRows(query, sql, in: database, sourceLocation: sourceLocation)
     }
 
     private func expectSameBytes<Shape>(
@@ -453,12 +646,46 @@ extension PlainSQLTests {
         }
     }
 
+    private func insertSpotsAroundThe180Meridian(latitude: Double) throws {
+        let longitudes = stride(from: 17_970, through: 18_000, by: 5).map { Double($0) / 100 }
+        try database.write { db in
+            try SavedSpot.insert {
+                for (index, longitude) in (longitudes + longitudes.map { -$0 } + [2.17]).enumerated() {
+                    SavedSpot(id: 100 + index, geometry: Geometry(Coordinate(latitude: latitude, longitude: longitude)))
+                    SavedSpot(id: 200 + index, geometry: Geometry(Coordinate(latitude: latitude + 0.1, longitude: longitude)))
+                }
+            }
+            .execute(db)
+        }
+    }
+
     private func insertTracks(around center: Coordinate) throws {
         let ends = spiral(Array(stride(from: 10.0, through: 2_500, by: 10)), around: center)
         try database.write { db in
             try Track.insert {
                 for (index, (start, end)) in zip(ends, ends.dropFirst(3)).enumerated() {
                     Track(id: 100 + index, geometry: Geometry([[start, end]]))
+                }
+            }
+            .execute(db)
+        }
+    }
+
+    // The center is inside the first zone.
+    private func insertZones(around center: Coordinate) throws {
+        let middles = [center] + spiral(Array(stride(from: 10.0, through: 2_500, by: 10)), around: center)
+        try database.write { db in
+            try Zone.insert {
+                for (index, middle) in middles.enumerated() {
+                    let south = middle.latitude - 0.000_01
+                    Zone(
+                        id: 100 + index,
+                        geometry: Geometry([[
+                            Coordinate(latitude: south, longitude: middle.longitude - 0.000_01),
+                            Coordinate(latitude: south, longitude: middle.longitude + 0.000_01),
+                            Coordinate(latitude: middle.latitude + 0.000_01, longitude: middle.longitude),
+                        ]])
+                    )
                 }
             }
             .execute(db)
@@ -474,13 +701,6 @@ extension PlainSQLTests {
             )
         }
     }
-}
-
-private func isClose(_ lhs: DatabaseValue, _ rhs: DatabaseValue) -> Bool {
-    if case .double(let lhs) = lhs.storage, case .double(let rhs) = rhs.storage {
-        return abs(lhs - rhs) < 1e-6
-    }
-    return lhs == rhs
 }
 
 private func coordinates(_ text: String) -> [Coordinate] {
@@ -540,6 +760,7 @@ private func plainSQLDatabase() throws -> any DatabaseWriter {
             try SavedSpot.createSpatialIndex(\.geometry).fetchOne(db),
             try Street.addGeometryColumn(\.geometry).fetchOne(db),
             try Zone.addGeometryColumn(\.geometry).fetchOne(db),
+            try Zone.createSpatialIndex(\.geometry).fetchOne(db),
         ] {
             try #require(created == true)
         }

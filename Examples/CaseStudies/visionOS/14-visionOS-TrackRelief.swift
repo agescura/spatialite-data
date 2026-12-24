@@ -13,35 +13,27 @@
         times the real ones: otherwise a hill in a city would look flat.
 
         To accomplish this, the query projects the `MultiLineStringZ` of the hike to a system in \
-        meters, and `ST_SimplifyPreserveTopology` removes the points that are closer to the line than \
-        the tolerance. The points that stay keep their elevation. A hike with only one part comes out \
-        as a `LineStringZ`, and `CastToMulti` makes it a `MultiLineStringZ` again. Swift moves the points so that the \
-        center of the hike is at the origin, because the easting and the northing are too big for the \
-        `Float` numbers of RealityKit.
+        meters, and `simplify(tolerance:)` removes the points that are closer to the line than the \
+        tolerance. The points that stay keep their elevation. A hike with only one part comes out as \
+        one line, and one with two as several: `CurvesZ` is the shape for both. Swift moves the points \
+        so that the center of the hike is at the origin, because the easting and the northing are too \
+        big for the `Float` numbers of RealityKit.
         """
 
     extension Hike {
         // The SQL for the second hike, simplified by 100 meters:
         //
-        // SELECT CastToMulti(
-        //   ST_SimplifyPreserveTopology(ST_Transform("hikes"."path", 25831), 100.0)
-        // )
+        // SELECT ST_SimplifyPreserveTopology(ST_Transform("hikes"."path", 25831), 100.0)
         // FROM "hikes"
         // WHERE (("hikes"."id") = (2))
         static func simplifiedPath(
             id: Hike.ID,
             tolerance: Double
-        ) -> Select<SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>, Hike, ()> {
+        ) -> Select<SpatialGeometry<CurvesZ, ETRS89UTM31N>?, Hike, ()> {
             Hike
                 .where { $0.id.eq(id) }
                 .select {
-                    #sql(
-                        """
-                        CastToMulti(ST_SimplifyPreserveTopology(\
-                        ST_Transform(\($0.path), \(raw: ETRS89UTM31N.srid.rawValue)), \(tolerance)))
-                        """,
-                        as: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>.self
-                    )
+                    $0.path.transform(to: ETRS89UTM31N.self).simplify(tolerance: tolerance).asGeometry()
                 }
         }
     }
@@ -52,7 +44,8 @@
         var lines: [[SIMD3<Float>]] = []
         var width: Float = 0
 
-        init(_ path: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>) {
+        init<Shape: Lineal>(_ path: SpatialGeometry<Shape, ETRS89UTM31N>)
+        where Shape.Coordinates == [[ElevatedCoordinate]] {
             // In a system in meters, the longitude is the easting and the latitude the northing.
             let coordinates = path.coordinates.joined().map(\.coordinate)
             let eastings = coordinates.map(\.longitude)
@@ -118,9 +111,9 @@
         @GestureState private var magnification = 1.0
         @State private var relief = Entity()
         @FetchAll(Hike.order(by: \.id)) private var hikes
-        @FetchOne private var path: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>?
+        @FetchOne private var path: SpatialGeometry<CurvesZ, ETRS89UTM31N>?
 
-        private var query: Select<SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>, Hike, ()> {
+        private var query: Select<SpatialGeometry<CurvesZ, ETRS89UTM31N>?, Hike, ()> {
             Hike.simplifiedPath(id: hikeID, tolerance: tolerance)
         }
 

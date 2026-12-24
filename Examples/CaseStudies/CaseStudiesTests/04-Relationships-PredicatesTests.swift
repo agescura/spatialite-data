@@ -65,7 +65,12 @@ struct PredicatesTests {
             Place.related(to: 1, by: .contains).query.debugDescription == """
                 SELECT "places"."id", "places"."name", "places"."location"
                 FROM "places"
-                JOIN "districts" ON ST_Contains("districts"."boundary", "places"."location") = 1
+                JOIN "districts" ON (("places"."rowid" IN (\
+                SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame") \
+                CROSS JOIN "idx_places_location" \
+                WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1)
                 WHERE (("districts"."id") = (1))
                 ORDER BY "places"."id"
                 """

@@ -3,6 +3,7 @@
     import Foundation
     import MapKit
     import SpatiaLiteData
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI

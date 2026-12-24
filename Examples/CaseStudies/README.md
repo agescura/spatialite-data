@@ -38,8 +38,11 @@ work, use an iPhone.
 | [Distances and lengths](Shared/02-Measuring-DistanceAndLength.swift)         | Measure in meters                                                |
 | [Areas and coordinate systems](Shared/02-Measuring-AreaAndProjection.swift)  | Measure areas, and store geometries in another coordinate system |
 | [What is near me?](Shared/03-Searching-Nearby.swift)                         | Find the places inside a radius                                  |
+| [Places in sections](Shared/03-Searching-Sections.swift)                     | Group the places by their distance, direction or district        |
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
+| [Groups on a map](Shared/03-Searching-Clusters.swift)                        | Show how many photos there are in each part of a map             |
+| [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |

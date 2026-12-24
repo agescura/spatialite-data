@@ -5,13 +5,21 @@ import Testing
 
 @testable import SpatiaLiteData
 
-struct SpatiaLiteDataTests {
-    func temporaryPath() -> String {
-        NSTemporaryDirectory() + "spatialite-data-\(UUID().uuidString).sqlite"
+// Every test has its own suite, and its database has 7 MB, so it is deleted at the end.
+final class SpatiaLiteDataTests {
+    private let directory = URL.temporaryDirectory.appending(path: "spatialite-data-\(UUID())")
+    private var path: String { directory.appending(path: "test.sqlite").path(percentEncoded: false) }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
     }
 
     func makeDatabase() throws -> SpatialDatabase {
-        let database = try SpatialDatabase(path: temporaryPath())
+        let database = try SpatialDatabase(path: path)
         try database.write { try $0.initializeSpatialMetadata() }
         return database
     }
@@ -33,7 +41,7 @@ struct SpatiaLiteDataTests {
     }
 
     @Test func createsTheSpatialMetadataOnlyOnce() throws {
-        let database = try SpatialDatabase(path: temporaryPath())
+        let database = try SpatialDatabase(path: path)
 
         try database.write { try $0.initializeSpatialMetadata() }
         try database.write { try $0.initializeSpatialMetadata() }
@@ -46,6 +54,110 @@ struct SpatiaLiteDataTests {
         }
         #expect((count ?? 0) > 1_000)
         #expect(status == 3)
+    }
+
+    @Test func theSystemsOfWGS84AreEnoughForUTM() throws {
+        let transform = "SELECT AsText(ST_Transform(MakePoint(2.17, 41.387, 4326), 32631))"
+        let complete = try DatabaseQueue(configuration: spatialConfiguration)
+        let small = try DatabaseQueue(configuration: spatialConfiguration)
+        try complete.write { try $0.initializeSpatialMetadata() }
+        try small.write { try $0.initializeSpatialMetadata(.wgs84) }
+
+        let point = try complete.read { try String.fetchOne($0, sql: transform) }
+        #expect(point?.hasPrefix("POINT(430605.3") == true)
+        #expect(try small.read { try String.fetchOne($0, sql: transform) } == point)
+        #expect(try size(of: complete) > 6_000_000)
+        #expect(try size(of: small) < 400_000)
+    }
+
+    @Test func addsOtherSystemsToTheOnesOfWGS84() throws {
+        let transform = "SELECT AsText(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831))"
+        let complete = try DatabaseQueue(configuration: spatialConfiguration)
+        let small = try DatabaseQueue(configuration: spatialConfiguration)
+        try complete.write { try $0.initializeSpatialMetadata() }
+        try small.write { try $0.initializeSpatialMetadata(.wgs84) }
+        #expect(throws: DatabaseError.self) { try small.read { try String.fetchOne($0, sql: transform) } }
+
+        // The second time there is nothing to add.
+        for _ in 1...2 {
+            try small.write { try $0.initializeSpatialMetadata(.wgs84, and: [25831, 32631]) }
+        }
+
+        let point = try complete.read { try String.fetchOne($0, sql: transform) }
+        #expect(point?.hasPrefix("POINT(430605.3") == true)
+        #expect(try small.read { try String.fetchOne($0, sql: transform) } == point)
+    }
+
+    @Test func throwsIfAReferenceSystemDoesNotExist() throws {
+        let database = try DatabaseQueue(configuration: spatialConfiguration)
+
+        #expect(throws: SpatialiteError.unknownReferenceSystem(99_999_999)) {
+            try database.write { try $0.initializeSpatialMetadata(.wgs84, and: [99_999_999]) }
+        }
+    }
+
+    private func size(of database: DatabaseQueue) throws -> Int {
+        try #require(
+            try database.read {
+                try Int.fetchOne($0, sql: "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size")
+            }
+        )
+    }
+
+    @Test(
+        arguments: [
+            "CREATE TABLE spatial_ref_sys (id INTEGER)",
+            // The metadata that GDAL creates.
+            """
+            CREATE TABLE spatial_ref_sys (srid INTEGER UNIQUE, auth_name TEXT, auth_srid TEXT, srtext TEXT);
+            CREATE TABLE geometry_columns (
+                f_table_name VARCHAR, f_geometry_column VARCHAR, geometry_type INTEGER, coord_dimension INTEGER,
+                srid INTEGER, geometry_format VARCHAR
+            )
+            """,
+        ]
+    )
+    func throwsIfTheSpatialMetadataCannotBeCreated(sql: String) throws {
+        let database = try DatabaseQueue(configuration: spatialConfiguration)
+
+        try database.write { db in
+            try db.execute(sql: sql)
+            #expect(throws: SpatialiteError.metadataNotCreated) { try db.initializeSpatialMetadata() }
+        }
+    }
+
+    @Test func keepsTheMetadataOfOldVersionsOfSpatiaLite() throws {
+        let database = try DatabaseQueue(configuration: spatialConfiguration)
+
+        let (status, added) = try database.write { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE spatial_ref_sys (
+                        srid INTEGER NOT NULL PRIMARY KEY, auth_name VARCHAR(256) NOT NULL, auth_srid INTEGER NOT NULL,
+                        ref_sys_name VARCHAR(256), proj4text VARCHAR(2048) NOT NULL
+                    );
+                    CREATE TABLE geometry_columns (
+                        f_table_name VARCHAR(256) NOT NULL, f_geometry_column VARCHAR(256) NOT NULL,
+                        type VARCHAR(30) NOT NULL, coord_dimension VARCHAR NOT NULL, srid INTEGER,
+                        spatial_index_enabled INTEGER NOT NULL
+                    );
+                    CREATE TABLE places (id INTEGER PRIMARY KEY);
+                    """
+            )
+            try db.initializeSpatialMetadata()
+            return try (
+                Int.fetchOne(db, sql: "SELECT CheckSpatialMetaData()"),
+                Bool.fetchOne(db, sql: "SELECT AddGeometryColumn('places', 'location', 4326, 'POINT', 'XY')")
+            )
+        }
+        #expect(status == 1)
+        #expect(added == true)
+    }
+
+    private var spatialConfiguration: Configuration {
+        var configuration = Configuration()
+        configuration.installSpatiaLite()
+        return configuration
     }
 
     @Test func measuresGeodesicDistancesAndLengths() throws {
@@ -157,7 +269,7 @@ struct SpatiaLiteDataTests {
     @Test func installsSpatiaLiteOnEveryConnectionOfAPool() throws {
         var configuration = Configuration()
         configuration.installSpatiaLite()
-        let pool = try DatabasePool(path: temporaryPath(), configuration: configuration)
+        let pool = try DatabasePool(path: path, configuration: configuration)
         try pool.write { try $0.initializeSpatialMetadata() }
 
         let fromWriter = try pool.write { try String.fetchOne($0, sql: "SELECT spatialite_version()") }

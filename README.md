@@ -179,7 +179,13 @@ migrator.registerMigration("spatialMetadata") { db in
 }
 ```
 
-`initializeSpatialMetadata()` does nothing when the metadata already exists. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
+`initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatialiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
+
+The metadata has 6,500 coordinate reference systems, which take 7 MB in every database. WGS 84 and its UTM zones are enough for most apps, and take 0.3 MB. If you need any other, give its EPSG code:
+
+```swift
+try db.initializeSpatialMetadata(.wgs84, and: [25831])
+```
 
 If you do not need to control the database, `SpatialDatabase` opens a `DatabaseQueue` with SpatiaLite already installed:
 
@@ -387,18 +393,30 @@ import SQLiteData
     var geometry: Geometry<MultiLineString>
 }
 
-try Track.addGeometryColumn(\.geometry).fetchOne(db)
-try Track.createSpatialIndex(\.geometry).fetchOne(db)
+_ = try Track.addGeometryColumn(\.geometry).fetchOne(db)
+_ = try Track.createSpatialIndex(\.geometry).fetchOne(db)
 let nearby = try Track
     .where { $0.geometry.isWithin(meters: 500, of: Coordinate(latitude: 41.387, longitude: 2.17)) }
     .fetchAll(db)
 ```
 
+`addGeometryColumn(_:)` and `createSpatialIndex(_:)` give `true` if they changed the table, and `false` if that was already
+done. If they cannot do it, for example because the table does not exist, they throw a `SpatialSchemaError`.
+
+The rows that were in the table before `addGeometryColumn(_:)` have no geometry, and reading one of them throws. If there
+can be some, declare the property optional: `var geometry: Geometry<MultiLineString>?`. The distances and the searches work
+the same way, and leave those rows out.
+
+The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
+`PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
+simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
+the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
+
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
-its own `StoredReference`:
+its own `StoredReference`. If the system is in meters, `MetricReference` lets you measure in it:
 
 ```swift
-enum ETRS89UTM31N: StoredReference {
+enum ETRS89UTM31N: StoredReference, MetricReference {
     static let srid: SRID = 25831
 }
 
@@ -409,13 +427,38 @@ enum ETRS89UTM31N: StoredReference {
 ```
 
 `Parcel.addGeometryColumn(\.geometry)` then creates the column with SRID 25831, and decoding a geometry
-in a different SRID throws `GeometryDecodingError.unexpectedSRID`.
+in a different SRID throws `GeometryDecodingError.unexpectedSRID`. Geometries in two systems cannot be compared, so
+`transform(to:)` moves them from one to the other:
 
-Conform to `StoredReference` where you declare the type, as above. In a module that is main actor by
+```swift
+let position = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+    .transform(to: ETRS89UTM31N.self)
+
+let parcelsHere = try Parcel
+    .where { $0.geometry.contains(position) }
+    .fetchAll(db)
+let areas = try Parcel
+    .where { $0.geometry.isWithin(meters: 500, of: Coordinate(latitude: 41.387, longitude: 2.17)) }
+    .select { $0.geometry.area() }
+    .fetchAll(db)
+let boundaries = try Parcel
+    .select { $0.geometry.transformToWGS84().asGeometry() }
+    .fetchAll(db)
+```
+
+The meters of Web Mercator (EPSG:3857) are only true at the equator, so it is not a `MetricReference`. And SpatiaLite only
+remembers the last transformation: a query that moves each row to one system and back can take 10 ms for each of them.
+
+Conform to both protocols where you declare the type, as above. In a module that is main actor by
 default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
 
-An empty geometry, a line with only one point, or a geometry with a NaN or infinite coordinate cannot be saved or
-used in a query: the database throws a `QueryBindingError` whose `underlyingError` is a `GeometryEncodingError`.
+An empty geometry, a line with only one point, a polygon with fewer than three points in one of its rings, or a geometry
+with a NaN or infinite coordinate cannot be saved or used in a query: the database throws a `QueryBindingError` whose
+`underlyingError` is a `GeometryEncodingError`. The same happens with a latitude beyond 90°, which often means that the
+latitude and the longitude are swapped.
+
+SpatiaLite and GeoJSON need the first point of a ring again at the end. You do not have to repeat it: it is added when the
+polygon is saved or written, and it is there when you read the polygon back.
 
 A polygon whose edges cross, like a bow tie, can be saved, but it is not valid: its `area()` can be 0, and its
 `intersection(_:)` and `difference(_:)` with another area are `nil`. Check the geometries that come from outside, and
@@ -441,38 +484,254 @@ an area that is closest to another point:
 ```swift
 let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
 
-let closestTrack = try Track
-    .order { $0.geometry.distance(to: here) }
-    .fetchOne(db)
+let distances = try Track
+    .select { $0.geometry.distance(to: here) }
+    .fetchAll(db)
 let closestPoints = try Track
     .select { $0.geometry.closestPoint(to: here).asGeometry() }
+    .fetchAll(db)
+```
+
+`fraction(closestTo:)` says how far along a line a point is, from 0 to 1, and `portion(from:to:)` cuts the line there. They
+work in meters, so project the line first. This is what is left of a route:
+
+```swift
+@Table struct Route {
+    let id: Int
+    var path: Geometry<LineString>
+}
+
+let zone = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.17))
+
+let left = try Route
+    .select {
+        let path = $0.path.transform(to: zone)
+        return path.portion(from: path.fraction(closestTo: here.transform(to: zone))).transformToWGS84().asGeometry()
+    }
+    .fetchAll(db)
+```
+
+`crossings(with:)` gives the points where a line crosses or touches another one, and is `nil` if there are none:
+
+```swift
+let route = Geometry<LineString>([
+    Coordinate(latitude: 41.387, longitude: 2.17), Coordinate(latitude: 41.403, longitude: 2.174),
+])
+
+let crossings = try Route
+    .select { $0.path.crossings(with: route).asGeometry() }
     .fetchAll(db)
 ```
 
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
+`nearest(_:to:within:by:)` gives the closest rows inside a radius, the closest first. An `order` by distance also gives
+them, but it measures every row of the table:
+
+```swift
+let closestTracks = try Track
+    .nearest(3, to: Coordinate(latitude: 41.387, longitude: 2.17), within: 2_000, by: \.geometry)
+    .fetchAll(db)
+```
+
+After a `where`, it gives the closest ones that pass the filter:
+
+```swift
+@Table struct Fountain {
+    let id: Int
+    var isWorking = true
+    var location: Geometry<Point>
+}
+
+let fountains = try Fountain
+    .where(\.isWorking)
+    .nearest(3, to: Coordinate(latitude: 41.387, longitude: 2.17), within: 5_000, by: \.location)
+    .fetchAll(db)
+```
+
+`isWithin(meters:of:)` also takes a geometry, for example to find what is near the route that somebody follows:
+
+```swift
+let fountainsOnTheWay = try Fountain
+    .where { $0.location.isWithin(meters: 200, of: route) }
+    .fetchAll(db)
+```
+
+It measures in the UTM zone of the middle of the route. If the geometry comes from another table, choose the zone:
+
+```swift
+let fountainsOfEachTrack = try Track
+    .group(by: \.id)
+    .leftJoin(Fountain.all) { tracks, fountains in
+        fountains.location.isWithin(meters: 200, of: tracks.geometry, in: zone)
+    }
+    .select { tracks, fountains in (tracks.id, fountains.count()) }
+    .fetchAll(db)
+```
+
+`extent()` gives the rectangle around all the rows, for example to choose what a map shows. It is `nil` if there are none:
+
+```swift
+let rectangle = try Fountain
+    .where(\.isWorking)
+    .select { $0.location.extent().asGeometry() }
+    .fetchOne(db) ?? nil
+```
+
+To show the rows in sections by their distance, round it up to the limit of its section. The limit is a number, so read the
+sections with the `@Fetch` of SQLiteData. A text would put the section "1 km" before "250 m":
+
+```swift
+struct FountainsByDistance: FetchKeyRequest {
+    let center: Geometry<Point>
+
+    func fetch(_ db: Database) throws -> ResultsSectionCollection<Fountain, Double?> {
+        try Fountain
+            .order { $0.location.distance(to: center) }
+            .fetchAll(db, sectionBy: {
+                $0.location.distance(to: center).roundedUp(to: [250, 1_000, 5_000]).asc(nulls: .last)
+            })
+    }
+}
+```
+
+The last section has no limit, and is `nil`. `roundedUp(to:)` works with any other measure, like a length or an area.
+
+`bearing(to:)` gives the direction from one point to another, in degrees from the north, and `compassPoint(to:)` gives it
+as one of the eight directions of a compass, which also makes good sections:
+
+```swift
+let sections = try Fountain
+    .order { $0.location.distance(to: here) }
+    .fetchAll(db, sectionBy: { here.compassPoint(to: $0.location) })
+```
+
+The name of a section can also come from another table. Here it is a text, so `@FetchAll` can read it:
+
+```swift
+@Table struct District {
+    let id: Int
+    var name = ""
+    var boundary: Geometry<Polygon>
+}
+
+@FetchAll(
+    Fountain
+        .leftJoin(District.all) { fountains, districts in
+            districts.boundary.spatialIndexIntersects(.bounds(of: fountains.location))
+                && districts.boundary.covers(fountains.location)
+        }
+        .select { fountains, _ in fountains },
+    sectionBy: { _, districts in districts.name.asc(nulls: .last) }
+)
+var fountains
+```
+
+The fountains outside of every district go at the end, in a section whose name is `nil`. A fountain on the border of two
+districts is in both sections.
+
+A map with hundreds of points is hard to read, and slow. `gridCell(degrees:)` gives the cell of each point in a grid that
+covers the world, so the map can show one circle for each cell, with the number of points in it:
+
+```swift
+let groups = try Fountain
+    .where { $0.location.spatialIndexIntersects(.circle(center: here.coordinates, meters: 5_000)) }
+    .group { $0.location.gridCell(degrees: 0.01) }
+    .select { ($0.count(), $0.location.collect().centroid().asGeometry()) }
+    .fetchAll(db)
+```
+
+`length(upTo:)` measures a line from its start to the closest place to a point, so it sorts what is near a route in the
+order in which somebody passes by. `roundedDown(toMultipleOf:)` makes a section for every kilometer:
+
+```swift
+let path = route.transform(to: zone)
+
+let fountainsByKilometer = try Fountain
+    .where { $0.location.isWithin(meters: 200, of: route) }
+    .order { path.length(upTo: $0.location.transform(to: zone)) }
+    .fetchAll(db, sectionBy: {
+        path.length(upTo: $0.location.transform(to: zone)).roundedDown(toMultipleOf: 1_000)
+    })
+```
+
 Tables with geometries sync with iCloud through the `SyncEngine` of SQLiteData, like any other table. SQLiteData uploads
 each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 
-Searches have three limits:
+`isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a table,
+which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 
-* `isWithin(meters:of:)` and `spatialIndexIntersects(_:)` need the spatial index of a table, which
-  `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
-* `isWithin(meters:of:)` and `isNearest(_:to:within:)` do not cross the 180° meridian: they leave out the places
-  on the other side, even if they are inside the radius.
-* `isNearest(_:to:within:)` returns 1,024 rows at most, even if you ask for more.
+`contains(_:)`, `intersects(_:)` and the other relations do not look in the index. In a join of two tables, look there
+first, or every row of one table is compared with every row of the other:
+
+```swift
+let fountainsInEachDistrict = try District
+    .group(by: \.id)
+    .join(Fountain.all) { districts, fountains in
+        fountains.location.spatialIndexIntersects(.bounds(of: districts.boundary))
+            && districts.boundary.contains(fountains.location)
+    }
+    .select { districts, fountains in (districts.name, fountains.count()) }
+    .fetchAll(db)
+```
+
+Save the longitudes between -180° and 180°. SpatiaLite measures the ones beyond well, but the searches do not find them.
+The searches find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
+closest point to a line or an area do not cross it: measured from the other side, the distance is too long.
+
+---
+
+## Geometries on a Map
+
+The `SpatiaLiteMapKit` product draws the geometries on a map of SwiftUI, from iOS 17, macOS 14, tvOS 17, visionOS 1 and
+watchOS 10:
+
+```swift
+import MapKit
+import SpatiaLiteMapKit
+import SpatiaLiteQueries
+import SwiftUI
+
+struct TracksMap: View {
+    let tracks: [Track]
+    let districts: [District]
+
+    var body: some View {
+        Map {
+            ForEach(districts, id: \.id) { district in
+                MapPolygon(district.boundary)
+                    .foregroundStyle(.orange.opacity(0.2))
+            }
+            ForEach(tracks.flatMap(\.geometry.parts), id: \.self) { line in
+                MapPolyline(line)
+                    .stroke(.blue, lineWidth: 5)
+            }
+        }
+    }
+}
+```
+
+The areas have their holes. `parts` gives each line or area of a geometry with several. For an `MKMapView`, there are the
+same initializers in `MKPolyline` and `MKPolygon`.
+
+It also converts between a map and the database:
+
+* `MKCoordinateRegion(containing:)` is what shows a whole geometry, like a route or the `extent()` of a table
+* `SearchFrame.region(_:)` searches what a map shows
+* `CLLocationCoordinate2D(_:)` and `Coordinate(_:)` convert the coordinates
 
 ---
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 31 small examples, one idea each. 15 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 34 small examples, one idea each. 18 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
-* **Searching**: places inside a radius, the nearest ones, the ones that a map shows
+* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, the
+  ones near a route
 * **Relationships**: contain, cover, touch, intersect
 * **Processing**: buffer and union, clipping, simplifying
 * **Formats**: GeoJSON, elevation
@@ -504,6 +763,9 @@ spatialite-data
 │
 ├── SpatiaLiteQueries
 │   └── Typed spatial queries for StructuredQueries
+│
+├── SpatiaLiteMapKit
+│   └── Geometries on a map
 │
 └── Internals
     └── Native spatial implementation
@@ -577,11 +839,13 @@ spatialite-data/
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
+│   ├── SpatiaLiteMapKit/
 │   └── SpatiaLiteQueries/
 │
 ├── Tests/
 │   ├── SpatiaLiteDataTests/
 │   ├── SpatiaLiteMainActorTests/
+│   ├── SpatiaLiteMapKitTests/
 │   ├── SpatiaLiteQueriesTests/
 │   └── SpatiaLiteQueriesIntegrationTests/
 │
@@ -645,13 +909,15 @@ For larger changes, opening an issue first is recommended so the proposed approa
 
 ## License
 
-SpatiaLiteData is released under the **MIT License**.
+The Swift code of SpatiaLiteData is released under the **MIT License**.
 
 See [LICENSE](LICENSE) for details.
 
 ### Third-Party Software
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the licenses of the bundled components.
+The native library is linked statically into your app, and its components keep their own licenses, which are not all MIT:
+GEOS is LGPL 2.1, and SpatiaLite is MPL 1.1, GPL 2.0 or later, or LGPL 2.1 or later. Check their terms before you
+distribute an app. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for all of them.
 
 SpatiaLiteData builds on open-source projects including:
 

@@ -1,7 +1,7 @@
 import StructuredQueriesCore
 
 public protocol _GeometryCoding {
-    associatedtype Coordinates: Equatable & Sendable
+    associatedtype Coordinates: Hashable & Sendable
     static var _wkbType: UInt32 { get }
     static var _geoJSONType: String { get }
     static func _accepts(_ type: UInt32) -> Bool
@@ -11,12 +11,69 @@ public protocol _GeometryCoding {
     static func _geoJSON(_ coordinates: Coordinates, precision: Int) -> String
     static func _wkbType(of coordinates: Coordinates) -> UInt32
     static func _queryFragment(for coordinates: Coordinates, srid: SRID) -> QueryFragment
-    static func _validate(_ coordinates: Coordinates) throws
+    static func _validate(_ coordinates: Coordinates, srid: SRID) throws
+    static func _positions(_ coordinates: Coordinates) -> [Coordinate]
 }
 
+/// What a geometry is: a point, a line, an area, or several of them.
 public protocol GeometryShape: _GeometryCoding, Sendable {}
-public protocol Lineal: GeometryShape {}
+
+/// One line or more, with elevation or without it.
+public protocol Lineal: GeometryShape {
+    /// The shape of its points: `PointZ` if the line has elevation.
+    associatedtype PointShape: GeometryShape = Point
+    /// The shape of what comes out of it, as a cut: one line or more, with elevation if the line has it.
+    associatedtype PartsShape: Lineal = Curves
+}
+
+/// Only one line, so it has one start and one end.
+public protocol SingleLine: Lineal {}
+
+/// One area or more. If it has elevation, what comes out of it does not.
 public protocol Areal: GeometryShape {}
+
+/// Several points, lines or areas.
+public protocol MultiPart: GeometryShape where Coordinates == [Part.Coordinates] {
+    /// The shape of each one.
+    associatedtype Part: GeometryShape
+}
+
+extension MultiPoint: MultiPart { public typealias Part = Point }
+extension MultiLineString: MultiPart { public typealias Part = LineString }
+extension MultiLineStringZ: MultiPart { public typealias Part = LineStringZ }
+extension Curves: MultiPart { public typealias Part = LineString }
+extension CurvesZ: MultiPart { public typealias Part = LineStringZ }
+extension MultiPolygon: MultiPart { public typealias Part = Polygon }
+extension Surface: MultiPart { public typealias Part = Polygon }
+
+// Every coordinate of a geometry, without its elevation.
+extension _GeometryCoding where Coordinates == Coordinate {
+    public static func _positions(_ coordinate: Coordinate) -> [Coordinate] { [coordinate] }
+}
+
+extension _GeometryCoding where Coordinates == [Coordinate] {
+    public static func _positions(_ line: [Coordinate]) -> [Coordinate] { line }
+}
+
+extension _GeometryCoding where Coordinates == [[Coordinate]] {
+    public static func _positions(_ lines: [[Coordinate]]) -> [Coordinate] { Array(lines.joined()) }
+}
+
+extension _GeometryCoding where Coordinates == [[[Coordinate]]] {
+    public static func _positions(_ areas: [[[Coordinate]]]) -> [Coordinate] { Array(areas.joined().joined()) }
+}
+
+extension _GeometryCoding where Coordinates == ElevatedCoordinate {
+    public static func _positions(_ position: ElevatedCoordinate) -> [Coordinate] { [position.coordinate] }
+}
+
+extension _GeometryCoding where Coordinates == [ElevatedCoordinate] {
+    public static func _positions(_ line: [ElevatedCoordinate]) -> [Coordinate] { line.map(\.coordinate) }
+}
+
+extension _GeometryCoding where Coordinates == [[ElevatedCoordinate]] {
+    public static func _positions(_ lines: [[ElevatedCoordinate]]) -> [Coordinate] { lines.joined().map(\.coordinate) }
+}
 
 extension _GeometryCoding {
     public static func _accepts(_ type: UInt32) -> Bool {
@@ -35,7 +92,15 @@ extension _GeometryCoding {
         "GeomFromWKB(\(QueryBinding.blob(_wkb(coordinates))), \(raw: srid.rawValue))"
     }
 
-    public static func _validate(_ coordinates: Coordinates) throws {}
+    public static func _validate(_ coordinates: Coordinates, srid: SRID) throws {}
+
+    static var canHaveLines: Bool {
+        [LineString._wkbType, MultiLineString._wkbType, GeometryCollection._wkbType].contains(_wkbType % 1_000)
+    }
+
+    static var canHaveElevation: Bool {
+        _wkbType > 1_000 || _wkbType == GeometryCollection._wkbType
+    }
 
     static func _wkb(_ coordinates: Coordinates) -> [UInt8] {
         var writer = _WKBWriter()
@@ -51,6 +116,7 @@ extension _GeometryCoding {
     }
 }
 
+/// One place.
 public enum Point: GeometryShape {
     public static let _wkbType: UInt32 = 1
     public static let _geoJSONType = "Point"
@@ -71,12 +137,13 @@ public enum Point: GeometryShape {
         "MakePoint(\(coordinates.longitude), \(coordinates.latitude), \(raw: srid.rawValue))"
     }
 
-    public static func _validate(_ coordinates: Coordinate) throws {
-        try GeometryEncodingError.checkPoint(coordinates)
+    public static func _validate(_ coordinates: Coordinate, srid: SRID) throws {
+        try GeometryEncodingError.checkPoint(coordinates, srid: srid)
     }
 }
 
-public enum LineString: Lineal {
+/// One line, for example a route. Its coordinates are two or more, in order.
+public enum LineString: SingleLine {
     public static let _wkbType: UInt32 = 2
     public static let _geoJSONType = "LineString"
 
@@ -92,11 +159,13 @@ public enum LineString: Lineal {
         GeoJSONText.positions(coordinates, precision: precision)
     }
 
-    public static func _validate(_ coordinates: [Coordinate]) throws {
-        try GeometryEncodingError.checkLine(coordinates)
+    public static func _validate(_ coordinates: [Coordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkLine(coordinates, srid: srid)
     }
 }
 
+/// One area. The first of its rings is the edge, and the others are the holes. They do not have to repeat the first
+/// point at the end.
 public enum Polygon: Areal {
     public static let _wkbType: UInt32 = 3
     public static let _geoJSONType = "Polygon"
@@ -104,7 +173,7 @@ public enum Polygon: Areal {
     public static func _write(_ rings: [[Coordinate]], into writer: inout _WKBWriter) {
         writer.write(UInt32(rings.count))
         for ring in rings {
-            writer.write(ring)
+            writer.write(ring.closed)
         }
     }
 
@@ -114,14 +183,22 @@ public enum Polygon: Areal {
     }
 
     public static func _geoJSONCoordinates(_ rings: [[Coordinate]], precision: Int) -> String {
-        GeoJSONText.list(rings) { GeoJSONText.positions($0, precision: precision) }
+        GeoJSONText.list(rings) { GeoJSONText.positions($0.closed, precision: precision) }
     }
 
-    public static func _validate(_ rings: [[Coordinate]]) throws {
-        try GeometryEncodingError.checkRings(rings)
+    public static func _validate(_ rings: [[Coordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkRings(rings, srid: srid)
     }
 }
 
+extension Array where Element: Position {
+    // SpatiaLite needs the first point of a ring again at the end, and GeoJSON too.
+    fileprivate var closed: Self {
+        first == last ? self : self + prefix(1)
+    }
+}
+
+/// Several points in one geometry.
 public enum MultiPoint: GeometryShape {
     public static let _wkbType: UInt32 = 4
     public static let _geoJSONType = "MultiPoint"
@@ -143,11 +220,12 @@ public enum MultiPoint: GeometryShape {
         GeoJSONText.positions(points, precision: precision)
     }
 
-    public static func _validate(_ points: [Coordinate]) throws {
-        try GeometryEncodingError.checkParts(points, Point._validate)
+    public static func _validate(_ points: [Coordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(points) { try Point._validate($0, srid: srid) }
     }
 }
 
+/// Several lines in one geometry, for example a track with pauses.
 public enum MultiLineString: Lineal {
     public static let _wkbType: UInt32 = 5
     public static let _geoJSONType = "MultiLineString"
@@ -169,11 +247,12 @@ public enum MultiLineString: Lineal {
         GeoJSONText.list(lines) { GeoJSONText.positions($0, precision: precision) }
     }
 
-    public static func _validate(_ lines: [[Coordinate]]) throws {
-        try GeometryEncodingError.checkParts(lines, LineString._validate)
+    public static func _validate(_ lines: [[Coordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(lines) { try LineString._validate($0, srid: srid) }
     }
 }
 
+/// Several areas in one geometry, for example a country with islands.
 public enum MultiPolygon: Areal {
     public static let _wkbType: UInt32 = 6
     public static let _geoJSONType = "MultiPolygon"
@@ -195,11 +274,12 @@ public enum MultiPolygon: Areal {
         GeoJSONText.list(polygons) { Polygon._geoJSONCoordinates($0, precision: precision) }
     }
 
-    public static func _validate(_ polygons: [[[Coordinate]]]) throws {
-        try GeometryEncodingError.checkParts(polygons, Polygon._validate)
+    public static func _validate(_ polygons: [[[Coordinate]]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(polygons) { try Polygon._validate($0, srid: srid) }
     }
 }
 
+/// One line or several: what a function gives, as an intersection. A column cannot have it.
 public enum Curves: Lineal {
     public static let _wkbType = MultiLineString._wkbType
     public static let _geoJSONType = MultiLineString._geoJSONType
@@ -222,11 +302,12 @@ public enum Curves: Lineal {
         MultiLineString._geoJSONCoordinates(lines, precision: precision)
     }
 
-    public static func _validate(_ lines: [[Coordinate]]) throws {
-        try MultiLineString._validate(lines)
+    public static func _validate(_ lines: [[Coordinate]], srid: SRID) throws {
+        try MultiLineString._validate(lines, srid: srid)
     }
 }
 
+/// One area or several: what a function gives, as a union. A column cannot have it.
 public enum Surface: Areal {
     public static let _wkbType = MultiPolygon._wkbType
     public static let _geoJSONType = MultiPolygon._geoJSONType
@@ -249,13 +330,16 @@ public enum Surface: Areal {
         MultiPolygon._geoJSONCoordinates(polygons, precision: precision)
     }
 
-    public static func _validate(_ polygons: [[[Coordinate]]]) throws {
-        try MultiPolygon._validate(polygons)
+    public static func _validate(_ polygons: [[[Coordinate]]], srid: SRID) throws {
+        try MultiPolygon._validate(polygons, srid: srid)
     }
 }
 
-public struct ElevatedCoordinate: Equatable, Sendable {
+/// A position with its elevation.
+public struct ElevatedCoordinate: Hashable, Sendable {
+    /// The position on the map.
     public var coordinate: Coordinate
+    /// The elevation in meters.
     public var elevation: Double
 
     public init(_ coordinate: Coordinate, elevation: Double) {
@@ -264,7 +348,11 @@ public struct ElevatedCoordinate: Equatable, Sendable {
     }
 }
 
-public enum LineStringZ: GeometryShape {
+/// One line with elevation, for example a hike.
+public enum LineStringZ: SingleLine {
+    public typealias PointShape = PointZ
+    public typealias PartsShape = CurvesZ
+
     public static let _wkbType: UInt32 = 1002
     public static let _geoJSONType = "LineString"
 
@@ -280,12 +368,16 @@ public enum LineStringZ: GeometryShape {
         GeoJSONText.positions(positions, precision: precision)
     }
 
-    public static func _validate(_ positions: [ElevatedCoordinate]) throws {
-        try GeometryEncodingError.checkLine(positions)
+    public static func _validate(_ positions: [ElevatedCoordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkLine(positions, srid: srid)
     }
 }
 
-public enum MultiLineStringZ: GeometryShape {
+/// Several lines with elevation in one geometry.
+public enum MultiLineStringZ: Lineal {
+    public typealias PointShape = PointZ
+    public typealias PartsShape = CurvesZ
+
     public static let _wkbType: UInt32 = 1005
     public static let _geoJSONType = "MultiLineString"
 
@@ -306,11 +398,43 @@ public enum MultiLineStringZ: GeometryShape {
         GeoJSONText.list(lines) { GeoJSONText.positions($0, precision: precision) }
     }
 
-    public static func _validate(_ lines: [[ElevatedCoordinate]]) throws {
-        try GeometryEncodingError.checkParts(lines, LineStringZ._validate)
+    public static func _validate(_ lines: [[ElevatedCoordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(lines) { try LineStringZ._validate($0, srid: srid) }
     }
 }
 
+/// One line with elevation or several: what a function gives, as an intersection. A column cannot have it.
+public enum CurvesZ: Lineal {
+    public typealias PointShape = PointZ
+    public typealias PartsShape = CurvesZ
+
+    public static let _wkbType = MultiLineStringZ._wkbType
+    public static let _geoJSONType = MultiLineStringZ._geoJSONType
+
+    public static func _accepts(_ type: UInt32) -> Bool {
+        type == LineStringZ._wkbType || type == MultiLineStringZ._wkbType
+    }
+
+    public static func _write(_ lines: [[ElevatedCoordinate]], into writer: inout _WKBWriter) {
+        MultiLineStringZ._write(lines, into: &writer)
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[ElevatedCoordinate]] {
+        reader.geometryType == LineStringZ._wkbType
+            ? [try LineStringZ._read(from: &reader)]
+            : try MultiLineStringZ._read(from: &reader)
+    }
+
+    public static func _geoJSONCoordinates(_ lines: [[ElevatedCoordinate]], precision: Int) -> String {
+        MultiLineStringZ._geoJSONCoordinates(lines, precision: precision)
+    }
+
+    public static func _validate(_ lines: [[ElevatedCoordinate]], srid: SRID) throws {
+        try MultiLineStringZ._validate(lines, srid: srid)
+    }
+}
+
+/// One place with its elevation.
 public enum PointZ: GeometryShape {
     public static let _wkbType: UInt32 = 1001
     public static let _geoJSONType = "Point"
@@ -334,19 +458,20 @@ public enum PointZ: GeometryShape {
         """
     }
 
-    public static func _validate(_ position: ElevatedCoordinate) throws {
-        try GeometryEncodingError.checkPoint(position)
+    public static func _validate(_ position: ElevatedCoordinate, srid: SRID) throws {
+        try GeometryEncodingError.checkPoint(position, srid: srid)
     }
 }
 
-public enum PolygonZ: GeometryShape {
+/// One area with the elevation of its edge.
+public enum PolygonZ: Areal {
     public static let _wkbType: UInt32 = 1003
     public static let _geoJSONType = "Polygon"
 
     public static func _write(_ rings: [[ElevatedCoordinate]], into writer: inout _WKBWriter) {
         writer.write(UInt32(rings.count))
         for ring in rings {
-            writer.write(ring)
+            writer.write(ring.closed)
         }
     }
 
@@ -356,15 +481,16 @@ public enum PolygonZ: GeometryShape {
     }
 
     public static func _geoJSONCoordinates(_ rings: [[ElevatedCoordinate]], precision: Int) -> String {
-        GeoJSONText.list(rings) { GeoJSONText.positions($0, precision: precision) }
+        GeoJSONText.list(rings) { GeoJSONText.positions($0.closed, precision: precision) }
     }
 
-    public static func _validate(_ rings: [[ElevatedCoordinate]]) throws {
-        try GeometryEncodingError.checkRings(rings)
+    public static func _validate(_ rings: [[ElevatedCoordinate]], srid: SRID) throws {
+        try GeometryEncodingError.checkRings(rings, srid: srid)
     }
 }
 
-public enum GeometryMember: Equatable, Sendable {
+/// One of the geometries of a `GeometryCollection`.
+public enum GeometryMember: Hashable, Sendable {
     case point(Coordinate)
     case pointZ(ElevatedCoordinate)
     case lineString([Coordinate])
@@ -414,14 +540,25 @@ public enum GeometryMember: Equatable, Sendable {
         }
     }
 
-    func validate() throws {
+    func validate(srid: SRID) throws {
         switch self {
-        case .point(let point): try Point._validate(point)
-        case .pointZ(let point): try PointZ._validate(point)
-        case .lineString(let line): try LineString._validate(line)
-        case .lineStringZ(let line): try LineStringZ._validate(line)
-        case .polygon(let rings): try Polygon._validate(rings)
-        case .polygonZ(let rings): try PolygonZ._validate(rings)
+        case .point(let point): try Point._validate(point, srid: srid)
+        case .pointZ(let point): try PointZ._validate(point, srid: srid)
+        case .lineString(let line): try LineString._validate(line, srid: srid)
+        case .lineStringZ(let line): try LineStringZ._validate(line, srid: srid)
+        case .polygon(let rings): try Polygon._validate(rings, srid: srid)
+        case .polygonZ(let rings): try PolygonZ._validate(rings, srid: srid)
+        }
+    }
+
+    var positions: [Coordinate] {
+        switch self {
+        case .point(let point): Point._positions(point)
+        case .pointZ(let point): PointZ._positions(point)
+        case .lineString(let line): LineString._positions(line)
+        case .lineStringZ(let line): LineStringZ._positions(line)
+        case .polygon(let rings): Polygon._positions(rings)
+        case .polygonZ(let rings): PolygonZ._positions(rings)
         }
     }
 
@@ -450,6 +587,7 @@ public enum GeometryMember: Equatable, Sendable {
     }
 }
 
+/// Any mix of points, lines and areas, as the ones in a GeoJSON file. A column of them has no elevation.
 public enum GeometryCollection: GeometryShape {
     public static let _wkbType: UInt32 = 7
     public static let _elevatedWKBType: UInt32 = 1007
@@ -486,11 +624,16 @@ public enum GeometryCollection: GeometryShape {
         #"{"type":"GeometryCollection","geometries":\#(_geoJSONCoordinates(members, precision: precision))}"#
     }
 
-    public static func _validate(_ members: [GeometryMember]) throws {
-        try GeometryEncodingError.checkParts(members) { try $0.validate() }
+    public static func _validate(_ members: [GeometryMember], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(members) { try $0.validate(srid: srid) }
+    }
+
+    public static func _positions(_ members: [GeometryMember]) -> [Coordinate] {
+        members.flatMap(\.positions)
     }
 }
 
+/// A shape that a column can have. `Curves` and `Surface` are only for the result of a function.
 public protocol ColumnShape: GeometryShape {
     static var _columnType: String { get }
     static var _dimension: String { get }
@@ -522,6 +665,21 @@ extension MultiLineString: ColumnShape {
 
 extension MultiPolygon: ColumnShape {
     public static let _columnType = "MULTIPOLYGON"
+}
+
+// The column has no elevation, so the shapes that have it cannot be saved there.
+extension GeometryCollection: ColumnShape {
+    public static let _columnType = "GEOMETRYCOLLECTION"
+}
+
+extension PointZ: ColumnShape {
+    public static let _columnType = "POINT"
+    public static let _dimension = "XYZ"
+}
+
+extension PolygonZ: ColumnShape {
+    public static let _columnType = "POLYGON"
+    public static let _dimension = "XYZ"
 }
 
 extension LineStringZ: ColumnShape {

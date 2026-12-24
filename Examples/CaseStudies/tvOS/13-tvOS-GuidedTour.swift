@@ -1,6 +1,7 @@
 #if os(tvOS)
     import Dependencies
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI
@@ -31,11 +32,10 @@
     }
 
     extension Route {
-        // The SQL for La Rambla:
+        // The SQL for La Rambla, where `line` is ST_Transform("routes"."path", 32631):
         //
-        // SELECT ST_Transform(CastToXY(Line_Interpolate_Equidistant_Points(
-        //   ST_Transform("routes"."path", 32631), 50.0
-        // )), 4326)
+        // SELECT ST_Transform(CASE WHEN ST_Length(line) / 50.0 BETWEEN 1 AND 34000000
+        //   THEN CastToXY(Line_Interpolate_Equidistant_Points(line, 50.0)) END, 4326)
         // FROM "routes"
         // WHERE (("routes"."id") = (3))
         static func stops(
@@ -49,11 +49,11 @@
     }
 
     extension District {
-        // The SQL for Ciutat Vella:
+        // The SQL for Ciutat Vella, where `line` is
+        // ST_Transform(ST_ExteriorRing("districts"."boundary"), 32631):
         //
-        // SELECT ST_Transform(CastToXY(Line_Interpolate_Equidistant_Points(
-        //   ST_Transform(ST_ExteriorRing("districts"."boundary"), 32631), 50.0
-        // )), 4326)
+        // SELECT ST_Transform(CASE WHEN ST_Length(line) / 50.0 BETWEEN 1 AND 34000000
+        //   THEN CastToXY(Line_Interpolate_Equidistant_Points(line, 50.0)) END, 4326)
         // FROM "districts"
         // WHERE (("districts"."id") = (1))
         static func stops(
@@ -162,7 +162,7 @@
                     }
                 }
                 Map(position: $position, interactionModes: []) {
-                    MapPolyline(coordinates: MapCoordinates(model.stops).coordinates)
+                    MapPolyline(Geometry<LineString>(model.stops))
                         .stroke(.orange, lineWidth: 8)
                 }
                 .mapStyle(.standard(elevation: .realistic))

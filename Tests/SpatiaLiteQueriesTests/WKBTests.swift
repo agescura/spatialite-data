@@ -1,3 +1,4 @@
+import Foundation
 import SpatiaLiteQueries
 import Testing
 
@@ -40,6 +41,33 @@ struct WKBTests {
         #expect(try Geometry<LineString>(wkb: line.wkb) == line)
         #expect(try Geometry<Polygon>(wkb: polygon.wkb) == polygon)
         #expect(try Geometry<MultiLineString>(wkb: lines.wkb) == lines)
+    }
+
+    @Test func closesTheRingsThatAreOpen() {
+        let open = [
+            Coordinate(latitude: 0, longitude: 0),
+            Coordinate(latitude: 0, longitude: 1),
+            Coordinate(latitude: 1, longitude: 1),
+        ]
+        let closed = open + [open[0]]
+        let highOpen = open.map { ElevatedCoordinate($0, elevation: 12) }
+        let highClosed = closed.map { ElevatedCoordinate($0, elevation: 12) }
+
+        #expect(Geometry<Polygon>([closed, open]).wkb == Geometry<Polygon>([closed, closed]).wkb)
+        #expect(Geometry<Polygon>([open]).queryBinding == Geometry<Polygon>([closed]).queryBinding)
+        #expect(Geometry<MultiPolygon>([[open]]).wkb == Geometry<MultiPolygon>([[closed]]).wkb)
+        #expect(Geometry<Surface>([[open]]).wkb == Geometry<Surface>([[closed]]).wkb)
+        #expect(Geometry<PolygonZ>([highOpen]).wkb == Geometry<PolygonZ>([highClosed]).wkb)
+        #expect(
+            Geometry<GeometryCollection>([.polygon([open])]).wkb
+                == Geometry<GeometryCollection>([.polygon([closed])]).wkb
+        )
+        #expect(
+            Geometry<Polygon>([open]).geoJSONString()
+                == #"{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}"#
+        )
+        #expect(Geometry<MultiPolygon>([[open]]).geoJSONString() == Geometry<MultiPolygon>([[closed]]).geoJSONString())
+        #expect(Geometry<PolygonZ>([highOpen]).geoJSONString() == Geometry<PolygonZ>([highClosed]).geoJSONString())
     }
 
     @Test func decodesTheNativeSpatiaLiteBlob() throws {
@@ -127,6 +155,29 @@ struct WKBTests {
         }
     }
 
+    // The numbers in the middle are rounded from their exact value: 0.125 is 0.12, and 0.05 is a bit more than it says.
+    @Test(arguments: 0...16)
+    func geoJSONNumbersAreTheOnesOfPrintf(precision: Int) {
+        var values: [Double] = [
+            0, 0.5, 1.5, 2.5, 0.125, 0.375, 0.05, 0.005, 0.000_05, 0.000_000_5, 0.000_000_05, 5e-324, 1e-7, 0.1 + 0.2, 2.17,
+            41.387, 90, 180, 99.999_999_5, 4_582_051.505_569, 999_999.999_999_9, 4_503_599_627_370_495.5, 1e15, 1e16, 1e300,
+        ]
+        var generator = SeededGenerator()
+        for _ in 0..<500 {
+            let middle = (Double(Int.random(in: 0...1_000_000, using: &generator)) + 0.5) / pow(10, Double(precision))
+            values += [middle, middle.nextUp, middle.nextDown, .random(in: 0...180, using: &generator)]
+        }
+        for value in values.flatMap({ [$0, -$0] }) {
+            var expected = String(format: "%.\(precision)f", value)
+            if expected.contains(".") {
+                expected = String(expected.reversed().drop { $0 == "0" }.drop { $0 == "." }.reversed())
+            }
+            expected = expected == "-0" ? "0" : expected
+            let point = Geometry<Point>(Coordinate(latitude: 1, longitude: value))
+            #expect(point.geoJSONString(precision: precision) == #"{"type":"Point","coordinates":[\#(expected),1]}"#)
+        }
+    }
+
     @Test func writesGeoJSONLikeSpatiaLite() {
         let a = Coordinate(latitude: 41.387, longitude: 2.17)
         let b = Coordinate(latitude: -0.0000001, longitude: 2.1234567)
@@ -134,6 +185,17 @@ struct WKBTests {
         #expect(Geometry<Point>(a).geoJSONString() == #"{"type":"Point","coordinates":[2.17,41.387]}"#)
         #expect(Geometry<MultiLineString>([[a, b]]).geoJSONString(precision: 4) == #"{"type":"MultiLineString","coordinates":[[[2.17,41.387],[2.1235,0]]]}"#)
         #expect(Geometry<Surface>([[[a, b, a]]]).geoJSONString(precision: 2) == #"{"type":"MultiPolygon","coordinates":[[[[2.17,41.39],[2.12,0],[2.17,41.39]]]]}"#)
+    }
+
+    @Test func aGeometryCanBeAKey() {
+        let here = Coordinate(latitude: 41.387, longitude: 2.17)
+        let there = Coordinate(latitude: 41.39, longitude: 2.171)
+        let high = ElevatedCoordinate(there, elevation: 12)
+
+        #expect(Set([Geometry<LineString>([here, there]), Geometry([there, here]), Geometry([here, there])]).count == 2)
+        #expect(Set([Geometry<PointZ>(high), Geometry(ElevatedCoordinate(there, elevation: 14)), Geometry(high)]).count == 2)
+        #expect(Set([Geometry<GeometryCollection>([.point(here)]), Geometry([.lineString([here, there])])]).count == 2)
+        #expect([Geometry<Point>(here): "here"][Geometry(Coordinate(latitude: 41.387, longitude: 2.17))] == "here")
     }
 
     @Test func roundTripsLinesWithElevation() throws {
@@ -196,4 +258,17 @@ private func le(_ value: UInt32) -> [UInt8] {
 
 private func le(_ value: Double) -> [UInt8] {
     withUnsafeBytes(of: value.bitPattern.littleEndian, Array.init)
+}
+
+/// The same numbers every time, so a failure can be repeated.
+private struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64 = 42
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return value ^ (value >> 31)
+    }
 }

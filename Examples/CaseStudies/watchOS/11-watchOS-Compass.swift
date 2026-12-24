@@ -13,49 +13,54 @@ private let readMe = """
     away, the watch taps you and the arrow goes to the next one. The button with somebody walking \
     simulates a walk to the first four places.
 
-    To accomplish this, `isNearest(_:to:within:)` finds the closest places with the spatial index. \
-    It looks for them before the query leaves out the visited ones, so it has to look for one more \
-    than those. `bearing(to:)` and the heading of the watch turn the arrow, as in the compass of \
-    the iPhone.
+    To accomplish this, a `where` leaves out the visited places, and `nearest(_:to:within:by:)` \
+    finds the closest one of the others with the spatial index. `bearing(to:)` gives its direction \
+    in the same query, and the heading of the watch turns the arrow, as in the compass of the iPhone.
     """
 
 @Selection
 struct NextPlace: Identifiable, Equatable {
     let id: Int
     let name: String
-    let location: Geometry<SpatiaLiteQueries.Point>
     let distance: Double
+    /// It is `nil` when you are there.
+    let bearing: Double?
 }
 
 extension Place {
-    // The SQL from Plaça de Catalunya, when you have visited the place 1:
+    // The SQL from Plaça de Catalunya, when you have visited the place 1. Here point is
+    // MakePoint(2.17, 41.387, 4326):
     //
-    // SELECT "places"."id" AS "id", "places"."name" AS "name", "places"."location" AS "location",
-    //   ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1) AS "distance"
+    // SELECT "places"."id" AS "id", "places"."name" AS "name",
+    //   ST_Distance("places"."location", point, 1) AS "distance",
+    //   (SELECT degrees(atan2("x", "y")) + 360 * ("x" < 0) FROM (
+    //     SELECT sin("turn") * cos("end") AS "x",
+    //       cos("start") * sin("end") - sin("start") * cos("end") * cos("turn") AS "y"
+    //     FROM (SELECT radians(ST_Y(point)) AS "start", radians(ST_Y("places"."location")) AS "end",
+    //       radians(ST_X("places"."location") - ST_X(point)) AS "turn")
+    //   ) WHERE "x" <> 0 OR "y" <> 0) AS "bearing"
     // FROM "places"
-    // WHERE ((("places"."rowid" IN (
-    //   SELECT "fid" FROM "KNN2"
-    //   WHERE "f_table_name" = 'places' AND "f_geometry_column" = 'location'
-    //   AND "ref_geometry" = MakePoint(2.17, 41.387, 4326)
-    //   AND "radius" = 0.06027032455902142 AND "max_items" = 2
+    // WHERE (NOT (("places"."id") IN ((1)))) AND ((("places"."rowid" IN (
+    //   SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame")
+    //   CROSS JOIN "idx_places_location"
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
     // ) AND "places"."rowid" IS NOT NULL)) AND (
-    //   PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)
-    // )) AND (NOT (("places"."id") IN ((1))))
-    // ORDER BY ST_Distance("places"."location", MakePoint(2.17, 41.387, 4326), 1)
+    //   PtDistWithin("places"."location", point, 5000.0, 1)
+    // ))
+    // ORDER BY ST_Distance("places"."location", point, 1)
     // LIMIT 1
     static func next(from position: Coordinate, visited: [Place.ID]) -> Select<NextPlace, Place, ()> {
         let point = Geometry<SpatiaLiteQueries.Point>(position)
         return Place
-            .where { $0.location.isNearest(visited.count + 1, to: position, within: 5_000) }
             .where { !$0.id.in(visited) }
-            .order { $0.location.distance(to: point) }
-            .limit(1)
+            .nearest(1, to: position, within: 5_000, by: \.location)
             .select {
                 NextPlace.Columns(
                     id: $0.id,
                     name: $0.name,
-                    location: $0.location,
-                    distance: $0.location.distance(to: point)
+                    distance: $0.location.distance(to: point),
+                    bearing: point.bearing(to: $0.location)
                 )
             }
     }
@@ -75,8 +80,7 @@ final class WristCompassModel {
 
     /// How much the arrow turns from the top of the screen.
     var arrow: Double? {
-        guard let position, let next else { return nil }
-        return position.bearing(to: next.location.coordinates) - (heading ?? 0)
+        next.map { ($0.bearing ?? 0) - (heading ?? 0) }
     }
 
     func task() async {

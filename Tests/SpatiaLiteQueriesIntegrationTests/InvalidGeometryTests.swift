@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 import SpatiaLiteData
 import SpatiaLiteQueries
@@ -39,6 +40,30 @@ struct InvalidGeometryTests {
         GeomFromText('MULTIPOLYGON(((2.16 41.38, 2.165 41.385, 2.16 41.39, 2.16 41.38)), \
         ((2.17 41.38, 2.17 41.39, 2.165 41.385, 2.17 41.38)))', 4326)
         """
+}
+
+// There is nothing beyond the poles, but beyond 180 degrees there is the other side of the meridian.
+extension InvalidGeometryTests {
+    @Test func aLatitudeBeyondThePolesCannotBeUsed() throws {
+        let origin = "MakePoint(0, 0, 4326)"
+        #expect(try plain(Double.self, "ST_Distance(\(origin), MakePoint(0, 95, 4326), 1)") == nil)
+        #expect(try plain(Double.self, "ST_Length(GeomFromText('LINESTRING(3 80, 3 95)', 4326), 1)") == nil)
+
+        let beyond = Geometry<Point>(Coordinate(latitude: 95, longitude: 0))
+        let error = #expect(throws: QueryBindingError.self) {
+            try fetch(Geometry<Point>(Coordinate(latitude: 0, longitude: 0)).distance(to: beyond))
+        }
+        #expect(error?.underlyingError as? GeometryEncodingError == .latitudeOutOfRange)
+    }
+
+    @Test func aLongitudeBeyond180DegreesIsTheOtherSide() throws {
+        let origin = Geometry<Point>(Coordinate(latitude: 0, longitude: 0))
+        let plainDistance = try plain(Double.self, "ST_Distance(MakePoint(0, 0, 4326), MakePoint(-179, 0, 4326), 1)")
+
+        let distance = try fetch(origin.distance(to: Geometry<Point>(Coordinate(latitude: 0, longitude: 181))))
+
+        #expect(isClose(distance, plainDistance))
+    }
 }
 
 // What the other functions answer for a bow tie that nobody has repaired.
@@ -102,8 +127,8 @@ extension InvalidGeometryTests {
         ("one point", "0 0", false, "Invalid: Toxic Geometry ... too few points"),
     ] as [(String, String, Bool, String?)])
     func explainsWhyAnAreaIsNotValid(name: String, rings: String, isValid: Bool, reason: String?) throws {
-        let area = polygon(rings)
-        let plainArea = "GeomFromWKB(x'\(hex(area.wkb))', 4326)"
+        let area = saved(polygon(rings))
+        let plainArea = plainSQL(polygon(rings))
 
         #expect(try fetch(area.isValid()) == isValid)
         #expect(try fetch(area.invalidReason()) == reason)
@@ -192,7 +217,7 @@ extension InvalidGeometryTests {
         ("a hole outside", "0 0, 2 0, 2 2, 0 2, 0 0; 5 5, 6 5, 6 6, 5 5", "((0 0, 2 0, 2 2, 0 2, 0 0)), ((5 5, 6 5, 6 6, 5 5))"),
     ])
     func repairsAnArea(name: String, rings: String, expected: String) throws {
-        let repaired = polygon(rings).makeValid()
+        let repaired = saved(polygon(rings)).makeValid()
 
         #expect(try fetch(repaired.isValid()))
         #expect(try isEqual(repaired, "GeomFromText('MULTIPOLYGON(\(expected))', 4326)"))
@@ -206,7 +231,7 @@ extension InvalidGeometryTests {
     func aRepairedAreaIsValid(rings: String) throws {
         let area = polygon(rings)
 
-        #expect(try plain(Int.self, "ST_IsValid(GEOSMakeValid(GeomFromWKB(x'\(hex(area.wkb))', 4326), 0))") == 0)
+        #expect(try plain(Int.self, "ST_IsValid(GEOSMakeValid(\(plainSQL(area)), 0))") == 0)
         #expect(try fetch(area.makeValid().isValid()))
     }
 
@@ -233,7 +258,7 @@ extension InvalidGeometryTests {
         "0 0, 2 0, 2 2, 0 2, 0 0; 1 1",
     ])
     func whatHasNoAreaCannotBeRepaired(rings: String) throws {
-        let area = polygon(rings)
+        let area = saved(polygon(rings))
 
         #expect(try !fetch(area.isValid()))
         #expect(try fetch(area.makeValid().asGeometry()) == nil)
@@ -256,7 +281,162 @@ extension InvalidGeometryTests {
     }
 }
 
+// SpatiaLite needs the first point of a ring again at the end, or most functions have no answer.
 extension InvalidGeometryTests {
+    @Test(arguments: [
+        ("a triangle", "2.16 41.38, 2.18 41.38, 2.18 41.39", "((2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.38))"),
+        (
+            "a square with a hole",
+            "2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.39; 2.165 41.382, 2.17 41.382, 2.17 41.386",
+            """
+            ((2.16 41.38, 2.18 41.38, 2.18 41.39, 2.16 41.39, 2.16 41.38), \
+            (2.165 41.382, 2.17 41.382, 2.17 41.386, 2.165 41.382))
+            """
+        ),
+    ])
+    func aRingIsClosedWhenItIsSaved(name: String, rings: String, closed: String) throws {
+        let area = polygon(rings)
+        let corner = Geometry<Point>(Coordinate(latitude: 41.382, longitude: 2.177))
+        let plainArea = "GeomFromText('POLYGON\(closed)', 4326)"
+        try insert(area)
+
+        let (contains, meters, union) = try database.read { db in
+            (
+                try Plot.select { $0.geometry.contains(corner) }.fetchOne(db),
+                try Plot.select { $0.geometry.transform(to: utm).area() }.fetchOne(db) ?? nil,
+                try Plot.select { $0.geometry.union().wkt() }.fetchOne(db) ?? nil
+            )
+        }
+
+        #expect(try plain(Int.self, "ST_Contains(\(plainArea), MakePoint(2.177, 41.382, 4326))") == 1)
+        #expect(contains == true)
+        #expect(try isClose(meters, plain(Double.self, "ST_Area(ST_Transform(\(plainArea), 32631))")))
+        #expect(try union == plain(String.self, "AsText(ST_Union(\(plainArea)))"))
+        #expect(try area.wkb == plain(Data.self, "ST_AsBinary(\(plainArea))").map(Array.init))
+        #expect(try area.geoJSONString() == plain(String.self, "AsGeoJSON(\(plainArea), 6)"))
+    }
+}
+
+// GEOS cannot build these. Swift does not save them, but they can already be in the database or come from plain SQL.
+extension InvalidGeometryTests {
+    static let ringsWithTooFewPoints = [
+        "2.16 41.38",
+        "2.16 41.38, 2.16 41.38",
+        "2.16 41.38, 2.17 41.39",
+        "2.16 41.38, 2.17 41.39, 2.16 41.38",
+        "2.15 41.37, 2.18 41.37, 2.18 41.4, 2.15 41.4, 2.15 41.37; 2.165 41.386",
+    ]
+
+    @Test(arguments: ringsWithTooFewPoints)
+    func anAreaWithTooFewPointsIsNotSaved(rings: String) throws {
+        let error = #expect(throws: QueryBindingError.self) {
+            try insert(polygon(rings))
+        }
+
+        #expect(error?.underlyingError as? GeometryEncodingError == .ringWithTooFewPoints)
+        #expect(try database.read { try Plot.fetchCount($0) } == 0)
+    }
+
+    @Test(arguments: ringsWithTooFewPoints)
+    func anAreaWithTooFewPointsHasNothingInside(rings: String) throws {
+        let area = saved(polygon(rings))
+        let plainArea = plainSQL(polygon(rings))
+        let plainLine = plainSQL(line)
+        let plainSquare = plainSQL(square)
+
+        #expect(try plain(Int.self, "ST_Contains(\(plainArea), \(plainLine))") == -1)
+        #expect(try plain(Int.self, "ST_Within(\(plainArea), \(plainSquare))") == -1)
+        #expect(try plain(Double.self, "ST_Length(ST_Intersection(\(plainLine), \(plainArea)), 1)") == nil)
+        #expect(try plain(Double.self, "ST_Distance(\(plainArea), \(plainLine))") == nil)
+
+        #expect(try !fetch(area.contains(line)))
+        #expect(try !fetch(area.covers(line)))
+        #expect(try !fetch(square.covers(area)))
+        #expect(try !fetch(area.isCovered(by: square)))
+        #expect(try !fetch(line.isCovered(by: area)))
+        #expect(try fetch(line.length(within: area)) == nil)
+        #expect(try fetch(area.transform(to: utm).hausdorffDistance(to: line.transform(to: utm))) == nil)
+    }
+
+    @Test func aLineWithOnePointHasNoFraction() throws {
+        let dot = Geometry<LineString>(coordinates("2.165 41.386"))
+
+        #expect(try plain(Int.self, "ST_Intersects(\(plainSQL(dot)), MakePoint(2.162, 41.385, 4326))") == -1)
+        #expect(try fetch(saved(dot).transform(to: utm).fraction(closestTo: west.transform(to: utm))) == nil)
+        #expect(try fetch(saved(dot).crossings(with: line).wkt()) == nil)
+        #expect(try fetch(line.crossings(with: saved(dot)).wkt()) == nil)
+    }
+}
+
+// Too far from its zone, ST_Transform gives infinite coordinates instead of an error.
+extension InvalidGeometryTests {
+    static let linesTooFar = [
+        "LINESTRING(-78.5 -0.2, -78.4 -0.1)",
+        "LINESTRING(2.16 41.38, -78.4 -0.1)",
+        "LINESTRING(2.16 41.38, -78.4 -0.1, 2.17 41.39)",
+    ]
+
+    @Test(arguments: linesTooFar)
+    func aLineThatCannotBeProjectedHasNoPointsInIt(wkt: String) throws {
+        let line = SQLQueryExpression<Geometry<LineString>>("GeomFromText(\(bind: wkt), 4326)").transform(to: utm)
+
+        #expect(try plain(Double.self, "ST_Length(ST_Transform(GeomFromText('\(wkt)', 4326), 32631))")?.isFinite != true)
+        #expect(try fetch(line.points(every: 100).transformToWGS84().wkt()) == nil)
+        #expect(try fetch(line.portion(from: 0.25, to: 0.75).transformToWGS84().wkt()) == nil)
+    }
+
+    @Test(arguments: linesTooFar + ["MULTILINESTRING((2.16 41.38, 2.17 41.39), (-78.5 -0.2, -78.4 -0.1))"])
+    func aLineThatCannotBeProjectedHasNoBuffer(wkt: String) throws {
+        let line = SQLQueryExpression<Geometry<Curves>>("GeomFromText(\(bind: wkt), 4326)").transform(to: utm)
+        let right = polygon("2.16 41.38, 2.17 41.38, 2.17 41.39").transform(to: utm)
+        let plainRight = "ST_Transform(\(plainSQL(polygon("2.16 41.38, 2.17 41.38, 2.17 41.39, 2.16 41.38"))), 32631)"
+
+        #expect(try plain(Double.self, "MbrMaxX(ST_Transform(GeomFromText('\(wkt)', 4326), 32631))") == .infinity)
+        #expect(try fetch(line.buffer(meters: 10).transformToWGS84().wkt()) == nil)
+        #expect(try isClose(fetch(right.buffer(meters: 10).area()), plain(Double.self, "ST_Area(ST_Buffer(\(plainRight), 10))")))
+    }
+
+    @Test(arguments: [500, 1_389, 1_390, 1e9, .infinity, 0, -5, 1e-9])
+    func aLineHasThePointsThatFitInIt(meters: Double) throws {
+        let line = Geometry<LineString>(coordinates("2.16 41.38, 2.17 41.39")).transform(to: utm)
+        let plainLine = "ST_Transform(GeomFromText('LINESTRING(2.16 41.38, 2.17 41.39)', 4326), 32631)"
+        let plainPoints = "CastToXY(Line_Interpolate_Equidistant_Points(\(plainLine), \(meters)))"
+        // In steps of a nanometer there are more points than fit in a value of SQLite.
+        let expected = meters == 1e-9 ? nil : try plain(String.self, meters == .infinity ? "NULL" : "AsText(ST_Transform(\(plainPoints), 4326))")
+
+        #expect(try fetch(line.points(every: meters).transformToWGS84().wkt()) == expected)
+        #expect((expected == nil) == !(500...1_389).contains(meters))
+    }
+
+    @Test func aLineWithOnePointHasNoPointsInIt() throws {
+        let dot = Geometry<LineString>(coordinates("2.165 41.386"))
+
+        #expect(try plain(Double.self, "ST_Length(ST_Transform(\(plainSQL(dot)), 32631))") == nil)
+        #expect(try fetch(saved(dot).transform(to: utm).points(every: 100).transformToWGS84().wkt()) == nil)
+        #expect(try fetch(saved(dot).transform(to: utm).portion(from: 0.25, to: 0.75).transformToWGS84().wkt()) == nil)
+    }
+}
+
+extension InvalidGeometryTests {
+    private func saved(_ area: Geometry<Polygon>) -> SQLQueryExpression<Geometry<Polygon>> {
+        SQLQueryExpression("\(raw: plainSQL(area))")
+    }
+
+    private func saved(_ line: Geometry<LineString>) -> SQLQueryExpression<Geometry<LineString>> {
+        SQLQueryExpression("\(raw: plainSQL(line))")
+    }
+
+    // The WKB of a polygon closes its rings, and what comes from outside can be open. A ring is written like a line.
+    private func plainSQL(_ area: Geometry<Polygon>) -> String {
+        let rings = area.coordinates.map { Geometry<LineString>($0).wkb.dropFirst(5) }
+        let header = [0x01, 0x03, 0x00, 0x00, 0x00, UInt8(rings.count), 0x00, 0x00, 0x00]
+        return "GeomFromWKB(x'\(hex(header + rings.joined()))', 4326)"
+    }
+
+    private func plainSQL(_ line: Geometry<LineString>) -> String {
+        "GeomFromWKB(x'\(hex(line.wkb))', 4326)"
+    }
+
     private func fetch<Value: QueryRepresentable>(_ expression: SQLQueryExpression<Value>) throws -> Value.QueryOutput {
         try #require(try database.read { try Select<Value, _, _>(expression).fetchOne($0) })
     }

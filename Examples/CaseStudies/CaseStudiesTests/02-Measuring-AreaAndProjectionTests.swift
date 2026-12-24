@@ -16,7 +16,7 @@ struct AreaAndProjectionTests {
         try withDatabase { db in
             let district = try #require(try District.areas.fetchAll(db).first { $0.name == name })
             #expect(abs(try #require(district.projected) - projected) < 1)
-            #expect(abs(district.stored - projected) < 1)
+            #expect(abs(try #require(district.stored) - projected) < 1)
             #expect(abs(district.squareMeters - inSwift) < 1)
         }
     }

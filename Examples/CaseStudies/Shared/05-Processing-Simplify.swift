@@ -1,6 +1,7 @@
 import Dependencies
 import Foundation
 import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -83,10 +84,13 @@ extension Recording {
     //   length(CompressGeometry(ST_Transform(
     //     ST_SimplifyPreserveTopology(ST_Transform("recordings"."path", 32631), 10.0), 4326
     //   ))) AS "simplifiedBytes",
-    //   ST_HausdorffDistance(
+    //   CASE WHEN ST_Intersects(
     //     ST_Transform("recordings"."path", 32631),
     //     ST_SimplifyPreserveTopology(ST_Transform("recordings"."path", 32631), 10.0)
-    //   ) AS "deviation"
+    //   ) IN (0, 1) THEN ST_HausdorffDistance(
+    //     ST_Transform("recordings"."path", 32631),
+    //     ST_SimplifyPreserveTopology(ST_Transform("recordings"."path", 32631), 10.0)
+    //   ) END AS "deviation"
     // FROM "recordings"
     static func simplified(tolerance meters: Double) -> Select<SimplifiedRecording, Recording, ()> {
         let utm = SRID.utm(around: Center.catalunya.coordinate)
@@ -141,12 +145,10 @@ struct SimplifyView: View {
                         LabeledContent("Compressed", value: bytes(recording.simplifiedBytes ?? 0))
                         LabeledContent("Largest deviation", value: meters(recording.deviation ?? 0))
                         Map(initialPosition: .region(.walk), interactionModes: []) {
-                            MapPolyline(
-                                coordinates: MapCoordinates(recording.recorded.coordinates).coordinates
-                            )
-                            .stroke(.gray, lineWidth: 6)
-                            ForEach(simplified.lines, id: \.self) { line in
-                                MapPolyline(coordinates: line.coordinates)
+                            MapPolyline(recording.recorded)
+                                .stroke(.gray, lineWidth: 6)
+                            ForEach(simplified.parts, id: \.self) { line in
+                                MapPolyline(line)
                                     .stroke(.blue, lineWidth: 2)
                             }
                         }

@@ -3,6 +3,7 @@
     import Foundation
     import IssueReporting
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI
@@ -12,18 +13,21 @@
         a warning when you leave it.
 
         Simulate a walk to try it at home. The blue point is your position and the orange one is the \
-        closest point of the route. In the middle of the walk you take the wrong street: the warning \
-        appears, and it goes away when you come back. Use the toggle to walk the route backwards.
+        closest point of the route. What you have done turns gray. In the middle of the walk you take \
+        the wrong street: the warning appears, and it goes away when you come back. Use the toggle to \
+        walk the route backwards.
 
         To accomplish this, one query compares the position with the route. `closestPoint(to:)` is \
         the orange point, `distance(to:)` is how far away the route is, and `fraction(closestTo:)` \
-        says how much of it you have done, from 0 to 1. `reverse()` turns the line around, so \
-        `startPoint()`, `endPoint()` and the fraction change places.
+        says how much of it you have done, from 0 to 1. `portion(from:to:)` cuts the route there, and \
+        gives what is left. `reverse()` turns the line around, so `startPoint()`, `endPoint()` and the \
+        fraction change places.
         """
 
     @Selection
     struct RouteProgress: Equatable {
         let path: Geometry<LineString>
+        let left: Geometry<LineString>?
         let start: Geometry<SpatiaLiteQueries.Point>
         let end: Geometry<SpatiaLiteQueries.Point>
         let closest: Geometry<SpatiaLiteQueries.Point>?
@@ -43,14 +47,17 @@
     }
 
     extension Route {
-        // The SQL, where `point` is MakePoint(2.155375, 41.375, 4326) and `closest` is all that it
-        // takes to find the closest point in meters, because ST_ClosestPoint looks for it in degrees:
+        // The SQL, where `point` is MakePoint(2.155375, 41.375, 4326), `line` and `position` are the
+        // route and the point in UTM, and `closest` is all that it takes to find the closest point in
+        // meters, because ST_ClosestPoint looks for it in degrees:
         //
-        // SELECT "routes"."path" AS "path", ST_StartPoint("routes"."path") AS "start",
-        //   ST_EndPoint("routes"."path") AS "end", closest AS "closest",
-        //   ST_Distance(closest, point, 1) AS "distance",
-        //   Line_Locate_Point(ST_Transform("routes"."path", 32631), ST_Transform(point, 32631))
-        //     AS "fraction",
+        // SELECT "routes"."path" AS "path",
+        //   ST_Transform(CASE WHEN ST_Length(line) < 1e999
+        //     THEN Line_Substring(line, fraction, 1.0) END, 4326) AS "left",
+        //   ST_StartPoint("routes"."path") AS "start", ST_EndPoint("routes"."path") AS "end",
+        //   closest AS "closest", ST_Distance(closest, point, 1) AS "distance",
+        //   CASE WHEN ST_Intersects(line, position) IN (0, 1)
+        //     THEN Line_Locate_Point(line, position) END AS "fraction",
         //   ST_Length("routes"."path", 1) AS "length"
         // FROM "routes"
         // WHERE (("routes"."id") IN ((1)))
@@ -63,13 +70,16 @@
             let srid = SRID.utm(around: position)
             return Route.find(id).select {
                 let path = isReversed ? $0.path.reverse().asGeometry() : SQLQueryExpression($0.path)
+                let line = path.transform(to: srid)
+                let fraction = line.fraction(closestTo: point.transform(to: srid))
                 return RouteProgress.Columns(
                     path: path,
+                    left: line.portion(from: fraction).transformToWGS84().asGeometry(),
                     start: path.startPoint().asGeometry(),
                     end: path.endPoint().asGeometry(),
                     closest: path.closestPoint(to: point).asGeometry(),
                     distance: path.distance(to: point),
-                    fraction: path.transform(to: srid).fraction(closestTo: point.transform(to: srid)),
+                    fraction: fraction,
                     length: path.length()
                 )
             }
@@ -175,8 +185,12 @@
 
         private func map(progress: RouteProgress, position: Coordinate) -> some View {
             Map {
-                MapPolyline(coordinates: MapCoordinates(progress.path.coordinates).coordinates)
+                MapPolyline(progress.path)
                     .stroke(.gray, lineWidth: 5)
+                if let left = progress.left {
+                    MapPolyline(left)
+                        .stroke(.tint, lineWidth: 5)
+                }
                 Marker(
                     "Start",
                     systemImage: "figure.walk",

@@ -10,6 +10,8 @@
 		000000000000000300000001 /* SpatiaLiteQueries in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000010 /* SpatiaLiteQueries */; };
 		000000000000000300000002 /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000011 /* SpatiaLiteData */; };
 		000000000000000300000003 /* SpatiaLiteQueries in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000012 /* SpatiaLiteQueries */; };
+		000000000000000300000004 /* SpatiaLiteMapKit in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000013 /* SpatiaLiteMapKit */; };
+		000000000000000300000005 /* SpatiaLiteMapKit in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000300000014 /* SpatiaLiteMapKit */; };
 		95DDAB3A30684DD5002B24EC /* SpatiaLiteData in Frameworks */ = {isa = PBXBuildFile; productRef = 95DDAB3930684DD5002B24EC /* SpatiaLiteData */; };
 /* End PBXBuildFile section */
 
@@ -92,6 +94,7 @@
 			files = (
 				95DDAB3A30684DD5002B24EC /* SpatiaLiteData in Frameworks */,
 				000000000000000300000001 /* SpatiaLiteQueries in Frameworks */,
+				000000000000000300000004 /* SpatiaLiteMapKit in Frameworks */,
 			);
 		};
 		000000000000000230000000 /* Frameworks */ = {
@@ -99,6 +102,7 @@
 			files = (
 				000000000000000300000002 /* SpatiaLiteData in Frameworks */,
 				000000000000000300000003 /* SpatiaLiteQueries in Frameworks */,
+				000000000000000300000005 /* SpatiaLiteMapKit in Frameworks */,
 			);
 		};
 		000000000000000330000000 /* Frameworks */ = {
@@ -167,6 +171,7 @@
 			packageProductDependencies = (
 				95DDAB3930684DD5002B24EC /* SpatiaLiteData */,
 				000000000000000300000010 /* SpatiaLiteQueries */,
+				000000000000000300000013 /* SpatiaLiteMapKit */,
 			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* CaseStudies.app */;
@@ -191,6 +196,7 @@
 			packageProductDependencies = (
 				000000000000000300000011 /* SpatiaLiteData */,
 				000000000000000300000012 /* SpatiaLiteQueries */,
+				000000000000000300000014 /* SpatiaLiteMapKit */,
 			);
 			productName = CaseStudiesWatch;
 			productReference = 000000000000000000000220 /* CaseStudiesWatch.app */;
@@ -789,6 +795,14 @@
 		000000000000000300000012 /* SpatiaLiteQueries */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpatiaLiteQueries;
+		};
+		000000000000000300000013 /* SpatiaLiteMapKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpatiaLiteMapKit;
+		};
+		000000000000000300000014 /* SpatiaLiteMapKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpatiaLiteMapKit;
 		};
 		95DDAB3930684DD5002B24EC /* SpatiaLiteData */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -59,7 +59,12 @@
                     ST_Transform("districts"."boundary", 25831) AS "boundary", \
                     (SELECT count(*)
                     FROM "places"
-                    WHERE (ST_Contains("districts"."boundary", "places"."location") = 1)) \
+                    WHERE ((("places"."rowid" IN (\
+                    SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame") \
+                    CROSS JOIN "idx_places_location" \
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                    ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1))) \
                     / (ST_Area(ST_Transform("districts"."boundary", 32631)) / 1000000) AS "value"
                     FROM "districts"
                     ORDER BY "districts"."id"

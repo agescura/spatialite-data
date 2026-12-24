@@ -1,3 +1,5 @@
+import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -13,6 +15,12 @@ struct VisibleRegionTests {
     )
     func placesInsideTheRegion(center: Center, ids: Set<Int>) throws {
         #expect(try inside(.region(center.region)) == ids)
+    }
+
+    @Test func theRegionOfTheExtentHasAllThePlaces() throws {
+        let extent = try #require(try withDatabase { try Place.extent.fetchOne($0) ?? nil })
+        let region = try #require(MKCoordinateRegion(containing: extent))
+        #expect(try inside(.region(region)) == Set(1...8))
     }
 
     @Test func nothingInsideTheRegion() throws {
@@ -56,6 +64,12 @@ struct VisibleRegionTests {
                 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
                 ) AND "places"."rowid" IS NOT NULL))
                 ORDER BY "places"."name"
+                """
+        )
+        #expect(
+            Place.extent.query.debugDescription == """
+                SELECT Extent("places"."location")
+                FROM "places"
                 """
         )
     }

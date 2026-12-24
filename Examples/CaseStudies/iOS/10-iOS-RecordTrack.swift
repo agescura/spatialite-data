@@ -2,6 +2,7 @@
     import Dependencies
     import IssueReporting
     import MapKit
+    import SpatiaLiteMapKit
     import SpatiaLiteQueries
     import SQLiteData
     import SwiftUI
@@ -146,8 +147,8 @@
                         LabeledContent("Parts", value: "\(track.path.coordinates.count)")
                         LabeledContent("Points", value: "\(track.path.coordinates.joined().count)")
                         Map {
-                            ForEach(track.path.coordinates.map { MapCoordinates($0) }, id: \.self) { part in
-                                MapPolyline(coordinates: part.coordinates)
+                            ForEach(track.path.parts, id: \.self) { part in
+                                MapPolyline(part)
                                     .stroke(.blue, lineWidth: 5)
                             }
                         }

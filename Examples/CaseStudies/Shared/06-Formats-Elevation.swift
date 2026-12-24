@@ -91,12 +91,7 @@ extension Hike {
     ) -> Select<SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>, Hike, ()> {
         Hike
             .where { $0.id.eq(id) }
-            .select {
-                #sql(
-                    "ST_Transform(\($0.path), \(raw: ETRS89UTM31N.srid.rawValue))",
-                    as: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>.self
-                )
-            }
+            .select { $0.path.transform(to: ETRS89UTM31N.self).asGeometry() }
     }
 }
 

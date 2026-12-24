@@ -191,6 +191,9 @@ extension DependencyValues {
         migrator.registerMigration("Create photos") { db in
             try Photo.createTable(db)
         }
+        migrator.registerMigration("Index photos") { db in
+            _ = try Photo.createSpatialIndex(\.location).fetchOne(db)
+        }
         migrator.registerMigration("Create streets") { db in
             try Corner.createTable(db)
             try Street.createTable(db)

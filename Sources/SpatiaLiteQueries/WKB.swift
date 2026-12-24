@@ -1,8 +1,15 @@
+/// Some bytes that are not the geometry that was expected.
 public enum GeometryDecodingError: Error, Equatable {
+    /// The bytes end before the geometry does.
     case truncated
+    /// The byte that says the order of the others is not 0 or 1.
     case unknownByteOrder(UInt8)
+    /// One of the bytes that SpatiaLite always writes has another value.
     case unexpectedMarker(UInt8)
+    /// It is another shape. The numbers are the ones of WKB: 1 is a point, 2 is a line, 3 is an area, 4 to 6 are
+    /// several of them, and 7 is a collection. With elevation, they start at 1,001.
     case unexpectedType(expected: UInt32, found: UInt32)
+    /// It is in another reference system.
     case unexpectedSRID(Int)
 }
 

@@ -17,6 +17,9 @@
             #expect(abs((progress.fraction ?? 0) - 0.25) < 0.001)
             #expect(abs(progress.length - 2_133.2) < 0.1)
             #expect(abs(progress.remaining - 1_600) < 3)
+            let left = try #require(progress.left).coordinates
+            #expect(abs(try #require(left.first).longitude - quarter.longitude) < 0.000_01)
+            #expect(abs(try #require(left.last).longitude - progress.end.coordinates.longitude) < 0.000_01)
             #expect(progress.start.coordinates == Coordinate(latitude: 41.3750, longitude: 2.1490))
             #expect(progress.end.coordinates == Coordinate(latitude: 41.3750, longitude: 2.1745))
         }
@@ -43,6 +46,7 @@
             let progress = try progress(of: Coordinate(latitude: 41.3750, longitude: 2.1760))
             #expect(progress.fraction == 1)
             #expect(progress.remaining == 0)
+            #expect(progress.left == nil)
             #expect(progress.isOffRoute)
         }
 
@@ -88,13 +92,20 @@
                 WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(ScaleCoords("routes"."path", \(scale), 1), \
                 ScaleCoords(\(point), \(scale), 1)), 1 / \(scale), 1), \(point)) END
                 """
+            let line = #"ST_Transform("routes"."path", 32631)"#
+            let position = "ST_Transform(\(point), 32631)"
+            let fraction = """
+                CASE WHEN ST_Intersects(\(line), \(position)) IN (0, 1) \
+                THEN Line_Locate_Point(\(line), \(position)) END
+                """
             #expect(
                 Route.progress(of: quarter, along: 1, isReversed: false).query.debugDescription == """
-                    SELECT "routes"."path" AS "path", ST_StartPoint("routes"."path") AS "start", \
-                    ST_EndPoint("routes"."path") AS "end", \(closest) AS "closest", \
-                    ST_Distance(\(closest), \(point), 1) AS "distance", \
-                    Line_Locate_Point(ST_Transform("routes"."path", 32631), \
-                    ST_Transform(\(point), 32631)) AS "fraction", \
+                    SELECT "routes"."path" AS "path", \
+                    ST_Transform(CASE WHEN ST_Length(\(line)) < 1e999 \
+                    THEN Line_Substring(\(line), \(fraction), 1.0) END, 4326) AS "left", \
+                    ST_StartPoint("routes"."path") AS "start", ST_EndPoint("routes"."path") AS "end", \
+                    \(closest) AS "closest", ST_Distance(\(closest), \(point), 1) AS "distance", \
+                    \(fraction) AS "fraction", \
                     ST_Length("routes"."path", 1) AS "length"
                     FROM "routes"
                     WHERE (("routes"."id") IN ((1)))

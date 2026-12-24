@@ -5,7 +5,7 @@ import Testing
 
 // The declarations of this file have no isolation of their own, as in an app that is main actor by default.
 
-enum ETRS89UTM31N: StoredReference {
+enum ETRS89UTM31N: StoredReference, MetricReference {
     static let srid: SRID = 25831
 }
 
@@ -29,10 +29,12 @@ struct StoredReferenceTests {
             try #require(try Tree.addGeometryColumn(\.geometry).fetchOne(db) == true)
             try Tree.insert { tree }.execute(db)
         }
-        let trees = try await database.read { db in
-            try Tree.fetchAll(db)
+        let (trees, distances) = try await database.read { db in
+            let other = SpatialGeometry<Point, ETRS89UTM31N>(Coordinate(latitude: 4_581_040, longitude: 430_030))
+            return try (Tree.fetchAll(db), Tree.select { $0.geometry.distance(to: other) }.fetchAll(db))
         }
 
         #expect(trees == [tree])
+        #expect(distances == [50])
     }
 }

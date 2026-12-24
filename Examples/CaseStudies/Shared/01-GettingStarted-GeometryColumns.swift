@@ -11,8 +11,8 @@ private let readMe = """
     are in the table, the last saved first, and it updates itself every time the table changes.
 
     To accomplish this, `addGeometryColumn` adds the column to the table, and `createSpatialIndex` \
-    prepares it for fast searches. A `Geometry` is then inserted and fetched like any other value, \
-    so `@FetchAll` can observe it.
+    prepares it for fast searches. Both throw an error if they cannot do it. A `Geometry` is then \
+    inserted and fetched like any other value, so `@FetchAll` can observe it.
     """
 
 @Table
@@ -23,10 +23,23 @@ struct SavedPlace: Identifiable, Equatable {
 }
 
 extension SavedPlace {
-    // The SQL that adds the column and its index:
+    // The SQL that adds the column and its index. They give 0 if there is nothing to do:
     //
-    // SELECT AddGeometryColumn('savedPlaces', 'location', 4326, 'POINT', 'XY')
-    // SELECT CreateSpatialIndex('savedPlaces', 'location')
+    // SELECT CASE WHEN EXISTS (
+    //   SELECT 1 FROM "geometry_columns"
+    //   WHERE "f_table_name" = lower('savedPlaces') AND "f_geometry_column" = lower('location')
+    //   AND "srid" = 4326 AND "geometry_type" = 1
+    // ) THEN 0
+    // WHEN AddGeometryColumn('savedPlaces', 'location', 4326, 'POINT', 'XY') THEN 1
+    // END, 'AddGeometryColumn', 'savedPlaces', 'location'
+    //
+    // SELECT CASE WHEN EXISTS (
+    //   SELECT 1 FROM "geometry_columns"
+    //   WHERE "f_table_name" = lower('savedPlaces') AND "f_geometry_column" = lower('location')
+    //   AND "spatial_index_enabled" = 1
+    // ) THEN 0
+    // WHEN CreateSpatialIndex('savedPlaces', 'location') THEN 1
+    // END, 'CreateSpatialIndex', 'savedPlaces', 'location'
     static func createTable(_ db: Database) throws {
         try #sql(
             """

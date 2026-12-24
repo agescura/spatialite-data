@@ -97,13 +97,16 @@
                 BusStop.nearest(to: catalunya).query.debugDescription == """
                     SELECT "busStops"."id", "busStops"."location"
                     FROM "busStops"
-                    WHERE ((("busStops"."rowid" IN (SELECT "fid" FROM "KNN2" \
-                    WHERE "f_table_name" = 'busStops' AND "f_geometry_column" = 'location' \
-                    AND "ref_geometry" = MakePoint(2.17, 41.387, 4326) \
-                    AND "radius" = 0.06027032455902142 AND "max_items" = 20) \
-                    AND "busStops"."rowid" IS NOT NULL)) AND \
-                    (PtDistWithin("busStops"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)))
-                    ORDER BY "busStops"."id"
+                    WHERE ((("busStops"."rowid" IN (\
+                    SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame") \
+                    CROSS JOIN "idx_busStops_location" \
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                    ) AND "busStops"."rowid" IS NOT NULL)) AND (\
+                    PtDistWithin("busStops"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)\
+                    ))
+                    ORDER BY ST_Distance("busStops"."location", MakePoint(2.17, 41.387, 4326), 1)
+                    LIMIT 20
                     """
             )
         }

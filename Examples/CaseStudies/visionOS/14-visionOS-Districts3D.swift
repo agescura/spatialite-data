@@ -14,9 +14,10 @@
         highest block is always the same height, and the others are in proportion.
 
         To accomplish this, the query projects each boundary to a system in meters, counts the places \
-        that it `contains`, and divides them by its `area()`. The `coordinates` of the polygon become a \
-        path, which `MeshResource(extruding:)` turns into a block that is one meter high. Another \
-        query only scales the blocks, so the change is animated.
+        that it `contains`, and divides them by its `area()`. `spatialIndexIntersects(_:)` finds the \
+        places around each district, so that the query does not compare every place with all of them. \
+        The `coordinates` of the polygon become a path, which `MeshResource(extruding:)` turns into a \
+        block that is one meter high. Another query only scales the blocks, so the change is animated.
         """
 
     enum BlockValue: String, CaseIterable {
@@ -41,7 +42,14 @@
         //   (
         //     SELECT count(*)
         //     FROM "places"
-        //     WHERE (ST_Contains("districts"."boundary", "places"."location") = 1)
+        //     WHERE ((("places"."rowid" IN (
+        //       SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame")
+        //       CROSS JOIN "idx_places_location"
+        //       WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
+        //       AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+        //     ) AND "places"."rowid" IS NOT NULL)) AND (
+        //       ST_Contains("districts"."boundary", "places"."location") = 1
+        //     ))
         //   ) / (ST_Area(ST_Transform("districts"."boundary", 32631)) / 1000000) AS "value"
         // FROM "districts"
         // ORDER BY "districts"."id"
@@ -51,7 +59,12 @@
                 District
                 .order(by: \.id)
                 .select { districts in
-                    let places = Place.where { districts.boundary.contains($0.location) }.count()
+                    let places = Place
+                        .where {
+                            $0.location.spatialIndexIntersects(.bounds(of: districts.boundary))
+                                && districts.boundary.contains($0.location)
+                        }
+                        .count()
                     let area = districts.boundary.transform(to: srid).area()
                     let squareKilometers = #sql("\(area) / 1000000", as: Double.self)
                     let blockValue =
@@ -63,9 +76,7 @@
                     return DistrictBlock.Columns(
                         id: districts.id,
                         name: districts.name,
-                        boundary: #sql(
-                            "ST_Transform(\(districts.boundary), \(raw: ETRS89UTM31N.srid.rawValue))"
-                        ),
+                        boundary: districts.boundary.transform(to: ETRS89UTM31N.self).asGeometry(),
                         value: blockValue
                     )
                 }

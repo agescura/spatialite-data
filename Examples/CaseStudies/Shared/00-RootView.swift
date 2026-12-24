@@ -25,11 +25,20 @@ struct RootView: View {
                     NavigationLink("What is near me?") {
                         NearbyView()
                     }
+                    NavigationLink("Places in sections") {
+                        SectionsView()
+                    }
                     NavigationLink("Nearest neighbours") {
                         NearestView()
                     }
                     NavigationLink("Only what the map shows") {
                         VisibleRegionView()
+                    }
+                    NavigationLink("Groups on a map") {
+                        ClustersView()
+                    }
+                    NavigationLink("What is on the way?") {
+                        OnTheWayView()
                     }
                 }
                 Section("Relationships") {

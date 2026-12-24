@@ -14,7 +14,9 @@ private let readMe = """
 
     To accomplish this, `contains`, `covers`, `touches` and `intersects` compare two geometries in \
     a join. `within` and `isCovered(by:)` ask the same as `contains` and `covers`, but from the \
-    other side: a place is within a district if the district contains it.
+    other side: a place is within a district if the district contains it. Before that, \
+    `spatialIndexIntersects(_:)` leaves only what is in the rectangle around the district. The \
+    answer is the same without it, but a big table takes much longer.
     """
 
 enum Relationship: String, CaseIterable {
@@ -41,14 +43,20 @@ extension Place {
     //
     // SELECT "places"."id", "places"."name", "places"."location"
     // FROM "places"
-    // JOIN "districts" ON ST_Contains("districts"."boundary", "places"."location") = 1
+    // JOIN "districts" ON (("places"."rowid" IN (
+    //   SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame")
+    //   CROSS JOIN "idx_places_location"
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+    // ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1)
     // WHERE (("districts"."id") = (1))
     // ORDER BY "places"."id"
     static func related(to districtID: District.ID, by relationship: Relationship) -> some Statement<Place> {
         Place
             .order(by: \.id)
             .join(District.all) { places, districts in
-                relationship.holds(between: districts.boundary, and: places.location)
+                places.location.spatialIndexIntersects(.bounds(of: districts.boundary))
+                    && relationship.holds(between: districts.boundary, and: places.location)
             }
             .where { _, districts in districts.id.eq(districtID) }
             .select { places, _ in places }
@@ -60,7 +68,8 @@ extension Route {
         Route
             .order(by: \.id)
             .join(District.all) { routes, districts in
-                relationship.holds(between: districts.boundary, and: routes.path)
+                routes.path.spatialIndexIntersects(.bounds(of: districts.boundary))
+                    && relationship.holds(between: districts.boundary, and: routes.path)
             }
             .where { _, districts in districts.id.eq(districtID) }
             .select { routes, _ in routes }

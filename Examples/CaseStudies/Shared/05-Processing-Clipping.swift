@@ -1,5 +1,6 @@
 import Dependencies
 import MapKit
+import SpatiaLiteMapKit
 import SpatiaLiteQueries
 import SQLiteData
 import SwiftUI
@@ -35,7 +36,7 @@ extension Route {
     //     AS "inside",
     //   ST_Difference("routes"."path", "districts"."boundary") AS "outside",
     //   ST_Length("routes"."path", 1) AS "total",
-    //   CASE WHEN ST_CoveredBy("routes"."path", "districts"."boundary") = 1
+    //   CASE WHEN ST_Within("routes"."path", "districts"."boundary") = 1
     //     THEN ST_Length("routes"."path", 1)
     //     ELSE ST_Length(ST_Intersection("routes"."path", "districts"."boundary"), 1)
     //     END AS "metersInside",
@@ -98,15 +99,15 @@ struct ClippingView: View {
                     LabeledContent("Outside", value: meters(clipped.metersOutside))
                     LabeledContent("Total", value: meters(clipped.total))
                     Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                        MapPolygon(coordinates: clipped.boundary.outerRing.coordinates)
+                        MapPolygon(clipped.boundary)
                             .foregroundStyle(.orange.opacity(0.2))
                             .stroke(.orange)
-                        ForEach(clipped.outside?.lines ?? [], id: \.self) { line in
-                            MapPolyline(coordinates: line.coordinates)
+                        ForEach(clipped.outside?.parts ?? [], id: \.self) { line in
+                            MapPolyline(line)
                                 .stroke(.gray, lineWidth: 5)
                         }
-                        ForEach(clipped.inside?.lines ?? [], id: \.self) { line in
-                            MapPolyline(coordinates: line.coordinates)
+                        ForEach(clipped.inside?.parts ?? [], id: \.self) { line in
+                            MapPolyline(line)
                                 .stroke(.blue, lineWidth: 5)
                         }
                     }
