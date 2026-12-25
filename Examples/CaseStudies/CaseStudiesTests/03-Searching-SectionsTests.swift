@@ -91,8 +91,7 @@ struct SectionsTests {
                 WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
                 AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
                 ) AND "districts"."rowid" IS NOT NULL)) \
-                AND (CASE ST_Intersects("districts"."boundary", "places"."location") \
-                WHEN 1 THEN ST_Covers("districts"."boundary", "places"."location") = 1 ELSE 0 END)
+                AND (ST_Intersects("districts"."boundary", "places"."location") = 1)
                 ORDER BY "districts"."name" ASC NULLS LAST, \(distance)
                 """
         )

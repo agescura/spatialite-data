@@ -52,13 +52,15 @@ struct BufferAndUnionTests {
     }
 
     @Test func generatesTheSQLInTheComment() {
-        let line = #"ST_Transform("routes"."path", 32631)"#
-        let union = "ST_Union(CASE WHEN MbrMaxX(\(line)) < 1e999 THEN ST_Buffer(\(line), 100.0) END)"
+        let buffer = """
+            (SELECT CASE WHEN MbrMaxX("g1") < 1e999 THEN ST_Buffer("g1", 100.0) END \
+            FROM (SELECT ST_Transform("routes"."path", 32631) AS "g1"))
+            """
         #expect(
             Route.walkedArea(ids: [3, 1], meters: 100).query.debugDescription == """
                 SELECT \
-                ST_Transform(\(union), 4326) AS "covered", \
-                ST_Area(\(union)) AS "squareMeters", \
+                ST_Transform(ST_Union(\(buffer)), 4326) AS "covered", \
+                ST_Area(ST_Union(\(buffer))) AS "squareMeters", \
                 ConcaveHull(ST_DissolvePoints(ST_Collect("routes"."path")), 10.0) AS "outline"
                 FROM "routes"
                 WHERE (("routes"."id") IN ((1), (3)))

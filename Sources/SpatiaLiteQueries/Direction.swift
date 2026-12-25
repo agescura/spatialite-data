@@ -20,13 +20,15 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
         // SpatiaLite has ST_Azimuth only with RTTOPO, which is not in this library.
         SQLQueryExpression(
-            """
-            (SELECT degrees(atan2("x", "y")) + 360 * ("x" < 0) FROM (SELECT \
-            sin("turn") * cos("end") AS "x", \
-            cos("start") * sin("end") - sin("start") * cos("end") * cos("turn") AS "y" \
-            FROM (SELECT radians(ST_Y(\(self))) AS "start", radians(ST_Y(\(point))) AS "end", \
-            radians(ST_X(\(point)) - ST_X(\(self))) AS "turn")) WHERE "x" <> 0 OR "y" <> 0)
-            """
+            calculatingOnce("\(self)", "\(point)") { start, end in
+                """
+                (SELECT degrees(atan2("x", "y")) + 360 * ("x" < 0) FROM (SELECT \
+                sin("turn") * cos("end") AS "x", \
+                cos("start") * sin("end") - sin("start") * cos("end") * cos("turn") AS "y" \
+                FROM (SELECT radians(ST_Y(\(start))) AS "start", radians(ST_Y(\(end))) AS "end", \
+                radians(ST_X(\(end)) - ST_X(\(start))) AS "turn")) WHERE "x" <> 0 OR "y" <> 0)
+                """
+            }
         )
     }
 
