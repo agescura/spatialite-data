@@ -90,6 +90,9 @@ struct RootView: View {
                     NavigationLink("Where do we meet?") {
                         MeetingPointView()
                     }
+                    NavigationLink("Which station is the closest?") {
+                        ClosestStationView()
+                    }
                 }
                 #if os(iOS)
                     Section("iOS") {
