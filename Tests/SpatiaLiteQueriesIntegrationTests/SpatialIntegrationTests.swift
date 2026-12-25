@@ -506,6 +506,10 @@ extension SpatialIntegrationTests {
             missing.isCovered(by: area), area.isCovered(by: missing),
             missing.touches(area), area.touches(missing),
             missing.intersects(area), area.intersects(missing),
+            missing.crosses(area), area.crosses(missing),
+            missing.overlaps(area), area.overlaps(missing),
+            missing.isEqual(to: area), area.isEqual(to: missing),
+            missing.isDisjoint(from: area), area.isDisjoint(from: missing),
         ]
 
         let answers = try database.read { db in
@@ -513,6 +517,44 @@ extension SpatialIntegrationTests {
         }
 
         #expect(answers == Array(repeating: false, count: relations.count))
+    }
+
+    // The area is 10 x 10. Each geometry has only the relations of its row.
+    @Test(arguments: [
+        ("LINESTRING(-5 5, 15 5)", ["crosses", "intersects"]),
+        ("LINESTRING(2 5, 8 5)", ["intersects"]),
+        ("LINESTRING(-5 0, 15 0)", ["intersects", "touches"]),
+        ("LINESTRING(-5 -5, 15 -5)", ["disjoint"]),
+        ("POLYGON((5 5, 15 5, 15 15, 5 15, 5 5))", ["intersects", "overlaps"]),
+        ("POLYGON((2 2, 8 2, 8 8, 2 8, 2 2))", ["intersects"]),
+        ("POLYGON((10 0, 20 0, 20 10, 10 10, 10 0))", ["intersects", "touches"]),
+        ("POLYGON((10 10, 0 10, 0 0, 10 0, 10 10))", ["equal", "intersects"]),
+        ("POLYGON((0 0, 5 0, 10 0, 10 10, 0 10, 0 0))", ["equal", "intersects"]),
+        ("POINT(5 5)", ["intersects"]),
+        ("POINT(20 5)", ["disjoint"]),
+        ("GEOMETRYCOLLECTION(POINT(20 5), LINESTRING(-5 -5, 15 -5))", ["disjoint"]),
+    ])
+    func everyRelationHasItsOwnGeometries(wkt: String, expected: [String]) throws {
+        let area = SQLQueryExpression<Spatial<Polygon, Projected, NotNull>>(
+            "GeomFromText('POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))', 32631)"
+        )
+        let other = SQLQueryExpression<Spatial<GeometryCollection, Projected, NotNull>>(
+            "GeomFromText(\(bind: wkt), 32631)"
+        )
+
+        let relations = try database.read { db in
+            try [
+                ("crosses", other.crosses(area)),
+                ("disjoint", other.isDisjoint(from: area)),
+                ("equal", other.isEqual(to: area)),
+                ("intersects", other.intersects(area)),
+                ("overlaps", other.overlaps(area)),
+                ("touches", other.touches(area)),
+            ]
+            .filter { try Select<Bool, _, _>($0.1).fetchOne(db) == true }.map(\.0)
+        }
+
+        #expect(relations == expected)
     }
 
     @Test func findsNothingInsideAMissingArea() throws {

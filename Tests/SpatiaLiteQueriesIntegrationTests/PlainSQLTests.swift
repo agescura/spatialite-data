@@ -78,6 +78,43 @@ struct PlainSQLTests {
         )
     }
 
+    // The second zone goes around the other way and starts at another point.
+    @Test func comparesTheShareOfTwoGeometries() throws {
+        let turned = Geometry<Polygon>(square.coordinates.map { $0.dropLast().reversed() })
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                (
+                    $0.geometry.overlaps(square),
+                    square.overlaps($0.geometry),
+                    $0.geometry.isEqual(to: turned),
+                    $0.geometry.isDisjoint(from: square),
+                    $0.geometry.isDisjoint(from: spot)
+                )
+            },
+            """
+            SELECT
+                ST_Overlaps(geometry, \(plainSquare)),
+                ST_Overlaps(\(plainSquare), geometry),
+                ST_Equals(geometry, \(plainSquare)),
+                NOT ST_Intersects(geometry, \(plainSquare)),
+                NOT ST_Intersects(geometry, \(plainSpot))
+            FROM zones ORDER BY id
+            """
+        )
+        try expectSameRows(
+            Street.order(by: \.id).select {
+                ($0.geometry.crosses(square), square.crosses($0.geometry), $0.geometry.isDisjoint(from: square))
+            },
+            """
+            SELECT
+                ST_Crosses(geometry, \(plainSquare)),
+                ST_Crosses(\(plainSquare), geometry),
+                ST_Disjoint(geometry, \(plainSquare))
+            FROM streets ORDER BY id
+            """
+        )
+    }
+
     // Inside the last zone, on its edge, in a corner, in its hole, on the edge of the hole, in a corner of it, and outside.
     @Test(arguments: [
         "2.252 41.452", "2.25 41.455", "2.27 41.46", "2.26 41.455", "2.255 41.455", "2.265 41.457", "2.24 41.455",

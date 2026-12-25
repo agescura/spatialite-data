@@ -114,6 +114,9 @@ extension InvalidGeometryTests {
         #expect(try fetch(bowTie.within(square)))
         #expect(try fetch(bowTie.isCovered(by: square)))
         #expect(try !fetch(bowTie.touches(square)))
+        #expect(try !fetch(bowTie.isDisjoint(from: square)))
+        #expect(try !fetch(bowTie.isEqual(to: square)))
+        #expect(try fetch(line.crosses(bowTie)))
     }
 }
 

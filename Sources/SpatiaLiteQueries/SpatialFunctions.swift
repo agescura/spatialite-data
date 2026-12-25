@@ -27,6 +27,40 @@ extension QueryExpression where QueryValue: SpatialValue {
         SQLQueryExpression("ST_Touches(\(self), \(other)) = 1")
     }
 
+    /// If a line goes through another one, or is partly inside an area and partly outside. Two areas never cross: they
+    /// overlap.
+    public func crosses<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Crosses(\(self), \(other)) = 1")
+    }
+
+    /// If two areas have a part in common, and each one also has a part of its own. It also compares two lines, or two
+    /// groups of points, but not a line with an area: they cross.
+    public func overlaps<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Overlaps(\(self), \(other)) = 1")
+    }
+
+    /// If the two geometries are the same place, even if their points start somewhere else or go the other way.
+    public func isEqual<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Equals(\(self), \(other)) = 1")
+    }
+
+    /// If the two geometries have nothing in common. If one of them is missing, they are neither disjoint nor intersect.
+    public func isDisjoint<Other: QueryExpression>(
+        from other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Disjoint(\(self), \(other)) = 1")
+    }
+
     /// If no part of the geometry is outside of an area. It can be on the edge.
     public func isCovered<Other: QueryExpression>(
         by other: Other
