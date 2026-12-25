@@ -82,6 +82,9 @@ struct RootView: View {
                     NavigationLink("Where, when and how high") {
                         TimedHikeView()
                     }
+                    NavigationLink("Did we cross paths?") {
+                        CrossedPathsView()
+                    }
                 }
                 Section("Networks") {
                     NavigationLink("Find a route") {
