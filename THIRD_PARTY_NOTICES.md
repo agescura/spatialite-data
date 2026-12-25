@@ -34,9 +34,17 @@ licenses as SpatiaLite. `Scripts/spatialite-routing-cursors.patch`:
 - 2026-12-25, `src/gaiageo/gg_relations_ext.c`: so do the results of
   `ST_Line_Substring` and `ST_Line_Interpolate_Point`.
 
+`Scripts/spatialite-transformations.patch`:
+
+- 2026-12-25, `src/connection_cache/alloc_cache.c` and
+  `src/headers/spatialite_private.h`: a connection remembers the last eight
+  transformations of PROJ, and not only the last one.
+- 2026-12-25, `src/gaiageo/gg_transform.c`: it forgets them when the `proj.db`
+  changes.
+
 The library of the releases before 0.6.3 does not have the changes of the first
-patch, and the one of the releases before 0.6.4 does not have the ones of the
-second.
+patch, the one of the releases before 0.6.4 does not have the ones of the second,
+and the one of the releases before 0.7.0 does not have the ones of the third.
 
 GEOS is licensed under the LGPL and is linked statically into
 `libSpatiaGISCore.a`. Check that this satisfies the terms of the licenses
