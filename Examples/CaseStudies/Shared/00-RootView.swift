@@ -87,6 +87,9 @@ struct RootView: View {
                     NavigationLink("Closest on foot") {
                         ClosestOnFootView()
                     }
+                    NavigationLink("Where do we meet?") {
+                        MeetingPointView()
+                    }
                 }
                 #if os(iOS)
                     Section("iOS") {
