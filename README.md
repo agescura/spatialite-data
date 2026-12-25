@@ -229,7 +229,7 @@ SELECT ST_Buffer(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831), 25);
 
 ## What Is Included
 
-* SpatiaLite 5.1.0, GEOS 3.13.1 and PROJ 9.5.1, linked statically.
+* SpatiaLite 5.1.0, GEOS 3.15.1 and PROJ 9.5.1, linked statically.
 * SQLite is the one provided by the operating system.
 * The virtual tables `VirtualNetwork` (routing), `VirtualKNN2` (nearest neighbours) and `VirtualSpatialIndex`.
 

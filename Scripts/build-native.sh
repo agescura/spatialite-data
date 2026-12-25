@@ -14,9 +14,9 @@
 
 set -euo pipefail
 
-GEOS_VERSION=3.13.1
+GEOS_VERSION=3.15.1
 GEOS_URL=https://download.osgeo.org/geos/geos-$GEOS_VERSION.tar.bz2
-GEOS_SHA256=df2c50503295f325e7c8d7b783aca8ba4773919cde984193850cf9e361dfd28c
+GEOS_SHA256=8eb6dc2ea78b00c2f5109c6b0dba9e028c60bad42d7b1b0cc9952b12dc71f571
 
 PROJ_VERSION=9.5.1
 PROJ_URL=https://download.osgeo.org/proj/proj-$PROJ_VERSION.tar.gz

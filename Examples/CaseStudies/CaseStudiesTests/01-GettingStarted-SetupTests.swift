@@ -11,7 +11,7 @@ struct SetupTests {
             status
                 == SpatialStatus(
                     spatiaLite: "5.1.0",
-                    geos: "3.13.1-CAPI-1.19.2",
+                    geos: "3.15.1-CAPI-1.21.2",
                     proj: "Rel. 9.5.1, December 1st, 2024",
                     metadata: 0
                 )
