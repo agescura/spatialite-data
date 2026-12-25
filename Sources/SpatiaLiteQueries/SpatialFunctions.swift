@@ -891,6 +891,33 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         SQLQueryExpression(withoutElevation("ST_OffsetCurve(\(lineWithLength), \(meters))"))
     }
 
+    /// How different the ways of two lines are, in meters: how far from each other two people have to be, at least, if each
+    /// one goes through a line without going back. For example, it says if somebody followed a route. Unlike
+    /// `hausdorffDistance(to:)`, it also says that two lines are different if they go to the same places in another order.
+    ///
+    /// The result is too long by the precision at most. It is `NULL` if one of the lines has more than 1,023 points, with
+    /// one more every time that the precision fits in its length. If so, use `simplify(tolerance:)` first, or a bigger
+    /// number.
+    public func frechetDistance<Other: QueryExpression>(
+        to other: Other, precision meters: Double = 10
+    ) -> SQLQueryExpression<Double?>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: SingleLine, Other.QueryValue.Reference == QueryValue.Reference {
+        // ST_FrechetDistance only looks at the points of the lines, so they need more of them. From 1,024, GEOS keeps the
+        // distances in another way, and never ends if the lines are not alike. The functions crash with a line of one
+        // point, which has no length.
+        func isShort(_ line: QueryFragment) -> QueryFragment {
+            "ST_NumPoints(\(line)) + ST_Length(\(line)) / \(meters) < 1024"
+        }
+        return SQLQueryExpression(
+            calculatingOnce("\(self)", "\(other)") { line, other in
+                """
+                CASE WHEN \(isShort(line)) AND \(isShort(other)) \
+                THEN ST_FrechetDistance(GEOSDensify(\(line), \(meters)), GEOSDensify(\(other), \(meters))) END
+                """
+            }
+        )
+    }
+
     // These functions crash with a line of one point, which has no length.
     private var lineWithLength: QueryFragment {
         calculatingOnce("\(self)") { "CASE WHEN ST_Length(\($0)) < 1e999 THEN \($0) END" }
