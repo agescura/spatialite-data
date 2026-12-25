@@ -71,6 +71,9 @@ struct RootView: View {
                     NavigationLink("Simplify and compress") {
                         SimplifyView()
                     }
+                    NavigationLink("Repair a drawn area") {
+                        RepairAreasView()
+                    }
                 }
                 Section("Formats") {
                     NavigationLink("Read and write GeoJSON") {
