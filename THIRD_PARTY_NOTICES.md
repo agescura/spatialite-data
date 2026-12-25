@@ -23,8 +23,11 @@ changes, under the same licenses as SpatiaLite:
 
 - 2026-12-25, `src/spatialite/virtualrouting.c`: the solution of a query of a
   `VirtualRouting` table belongs to its cursor and not to the table, so that one
-  SQL statement can have two of them. The library of release 0.5.0 and the
-  earlier ones do not have this change.
+  SQL statement can have two of them.
+- 2026-12-25, the same file: a search without a valid cost, as `Cost <= NULL`,
+  does not use the cost of the search before.
+
+The library of release 0.5.0 and the earlier ones do not have these changes.
 
 GEOS is licensed under the LGPL and is linked statically into
 `libSpatiaGISCore.a`. Check that this satisfies the terms of the licenses

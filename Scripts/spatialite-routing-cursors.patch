@@ -7,9 +7,12 @@ the three of them to the cursor. What the cursors still share is safe: the
 network does not change, the search (routing) starts and ends inside
 vroute_filter(), and the settings that an UPDATE changes are plain values.
 
+It also sets MaxCost to 0 before each search. Nothing did it, so with a NULL cost
+vroute_filter() used the cost of the search before.
+
 --- a/src/spatialite/virtualrouting.c
 +++ b/src/spatialite/virtualrouting.c
-@@ -42,6 +42,14 @@
+@@ -42,6 +42,15 @@
  the provisions above, a recipient may use your version of this file under
  the terms of any one of the MPL, the GPL or the LGPL.
   
@@ -21,10 +24,11 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
 + This file is derived from the Original Code of Alessandro Furieri. The solutions
 + and the EOF marker were in the virtual table, so two cursors on the same table
 + shared them and vroute_close() freed them twice. Now they are in the cursor.
++ And a search without a valid cost does not use the one of the search before.
  */
  
  #include <sys/types.h>
-@@ -487,9 +495,6 @@
+@@ -487,9 +496,6 @@
      int currentOptions;		/* the currently selected Shortest Path Options */
      char currentDelimiter;	/* the currently set delimiter char */
      double Tolerance;		/* the currently set Tolerance value [Point2Point] */
@@ -34,7 +38,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  } virtualrouting;
  typedef virtualrouting *virtualroutingPtr;
  
-@@ -497,6 +502,9 @@
+@@ -497,6 +503,9 @@
  {
  /* extends the sqlite3_vtab_cursor struct */
      virtualroutingPtr pVtab;	/* Virtual table of this cursor */
@@ -44,7 +48,23 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  } virtualroutingCursor;
  typedef virtualroutingCursor *virtualroutingCursorPtr;
  
-@@ -5304,13 +5312,12 @@
+@@ -3255,6 +3264,7 @@
+ 	  pG = pGn;
+       }
+     multiSolution->From = NULL;
++    multiSolution->MaxCost = 0.0;
+     multiSolution->MultiTo = NULL;
+     multiSolution->First = NULL;
+     multiSolution->Last = NULL;
+@@ -3277,6 +3287,7 @@
+ /* allocates and initializes the current multiple-destinations solution */
+     MultiSolutionPtr p = malloc (sizeof (MultiSolution));
+     p->From = NULL;
++    p->MaxCost = 0.0;
+     p->MultiTo = NULL;
+     p->First = NULL;
+     p->Last = NULL;
+@@ -5304,13 +5315,12 @@
  }
  
  static void
@@ -59,7 +79,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      Point2PointCandidatePtr p = malloc (sizeof (Point2PointCandidate));
      p->linkRowid = rowid;
      len = strlen (node_from);
-@@ -5386,12 +5393,11 @@
+@@ -5386,12 +5396,11 @@
  }
  
  static void
@@ -73,7 +93,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      Point2PointCandidatePtr p = malloc (sizeof (Point2PointCandidate));
      p->linkRowid = rowid;
      p->codNodeFrom = NULL;
-@@ -5425,11 +5431,10 @@
+@@ -5425,11 +5434,10 @@
  }
  
  static int
@@ -86,7 +106,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      char *xfrom;
      char *xto;
      char *xtable;
-@@ -5559,7 +5564,7 @@
+@@ -5559,7 +5567,7 @@
  			    if (do_check_by_code_point2point_oneway
  				(graph, rowid, cod_node_from, cod_node_to))
  			      {
@@ -95,7 +115,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  							      cod_node_from,
  							      cod_node_to, 0,
  							      mode);
-@@ -5569,7 +5574,7 @@
+@@ -5569,7 +5577,7 @@
  			    if (do_check_by_code_point2point_oneway
  				(graph, rowid, cod_node_to, cod_node_from))
  			      {
@@ -104,7 +124,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  							      cod_node_to,
  							      cod_node_from, 1,
  							      mode);
-@@ -5582,7 +5587,7 @@
+@@ -5582,7 +5590,7 @@
  			    if (do_check_by_id_point2point_oneway
  				(graph, rowid, id_node_from, id_node_to))
  			      {
@@ -113,7 +133,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  							    id_node_from,
  							    id_node_to, 0,
  							    mode);
-@@ -5592,7 +5597,7 @@
+@@ -5592,7 +5600,7 @@
  			    if (do_check_by_id_point2point_oneway
  				(graph, rowid, id_node_to, id_node_from))
  			      {
@@ -122,7 +142,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  							    id_node_to,
  							    id_node_from, 1,
  							    mode);
-@@ -6024,10 +6029,9 @@
+@@ -6024,10 +6032,9 @@
  }
  
  static int
@@ -134,7 +154,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      Point2PointCandidatePtr ptr;
  
      ptr = p2p->firstFromCandidate;
-@@ -6042,10 +6046,9 @@
+@@ -6042,10 +6049,9 @@
  }
  
  static int
@@ -146,7 +166,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      Point2PointCandidatePtr ptr;
  
      ptr = p2p->firstToCandidate;
-@@ -6807,7 +6810,7 @@
+@@ -6807,7 +6813,7 @@
      Point2PointNodePtr p_node_from;
      Point2PointNodePtr p_node_to;
      ShortestPathSolutionPtr solution;
@@ -155,7 +175,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      Point2PointCandidatePtr p_from = p2p->firstFromCandidate;
      Point2PointCandidatePtr p_to = p2p->firstToCandidate;
      int route_row;
-@@ -6840,8 +6843,8 @@
+@@ -6840,8 +6846,8 @@
  	  int i;
  	  int items = 0;
  	  RoutingMultiDestPtr multiple;
@@ -166,7 +186,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  	  p_node_to = p2p->firstToNode;
  	  while (p_node_to != NULL)
  	    {
-@@ -6851,7 +6854,7 @@
+@@ -6851,7 +6857,7 @@
  	    }
  	  /* allocating the helper struct */
  	  multiple = malloc (sizeof (RoutingMultiDest));
@@ -175,7 +195,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  	  multiple->CodeNode = graph->NodeCode;
  	  multiple->Found = malloc (sizeof (char) * items);
  	  multiple->To = malloc (sizeof (RouteNodePtr) * items);
-@@ -6873,10 +6876,10 @@
+@@ -6873,10 +6879,10 @@
  		multiple->Codes = NULL;
  	    }
  	  if (graph->NodeCode)
@@ -188,7 +208,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  		  find_node_by_id (graph, p_node_from->idNode);
  	  p_node_to = p2p->firstToNode;
  	  while (p_node_to != NULL)
-@@ -6901,8 +6904,8 @@
+@@ -6901,8 +6907,8 @@
  	  dijkstra_multi_solve (cursor->pVtab->db,
  				VROUTE_SHORTEST_PATH_SIMPLE, graph,
  				cursor->pVtab->routing,
@@ -199,7 +219,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  	  while (solution != NULL)
  	    {
  		point2point_eval_solution (p2p, solution, graph->NodeCode);
-@@ -6915,17 +6918,17 @@
+@@ -6915,17 +6921,17 @@
  	return;			/* invalid solution */
  
  /* fully building the optimal Point2Point solution */
@@ -222,7 +242,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      multiple->CodeNode = graph->NodeCode;
      multiple->Found = malloc (sizeof (char));
      multiple->To = malloc (sizeof (RouteNodePtr));
-@@ -6952,12 +6955,12 @@
+@@ -6952,12 +6958,12 @@
        }
      if (net->currentAlgorithm == VROUTE_A_STAR_ALGORITHM)
  	astar_solve (cursor->pVtab->db, VROUTE_SHORTEST_PATH_QUICK, graph,
@@ -238,7 +258,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  
  /* building the solution rows */
      p2p->totalCost =
-@@ -7114,7 +7117,7 @@
+@@ -7114,7 +7120,7 @@
      build_point2point_solution (cursor->pVtab->db,
  				cursor->pVtab->currentOptions,
  				cursor->pVtab->graph, p2p);
@@ -247,7 +267,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  }
  
  static int
-@@ -7442,19 +7445,19 @@
+@@ -7442,19 +7448,19 @@
  vroute_read_row (virtualroutingCursorPtr cursor)
  {
  /* trying to read a "row" from Shortest Path solution */
@@ -274,7 +294,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
        }
      return;
  }
-@@ -7463,10 +7466,10 @@
+@@ -7463,10 +7469,10 @@
  vroute_read_row_p2p (virtualroutingCursorPtr cursor)
  {
  /* trying to read a "row" from Point2Point solution */
@@ -288,7 +308,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      return;
  }
  
-@@ -7480,9 +7483,9 @@
+@@ -7480,9 +7486,9 @@
      if (cursor == NULL)
  	return SQLITE_ERROR;
      cursor->pVtab = (virtualroutingPtr) pVTab;
@@ -301,7 +321,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      *ppCursor = (sqlite3_vtab_cursor *) cursor;
      return SQLITE_OK;
  }
-@@ -7492,8 +7495,8 @@
+@@ -7492,8 +7498,8 @@
  {
  /* closing the cursor */
      virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
@@ -312,7 +332,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      sqlite3_free (pCursor);
      return SQLITE_OK;
  }
-@@ -7511,14 +7514,14 @@
+@@ -7511,14 +7517,14 @@
      virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
      virtualroutingPtr net = (virtualroutingPtr) cursor->pVtab;
      RoutingMultiDestPtr multiple = NULL;
@@ -330,7 +350,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      if (idxNum == 1 && argc == 2)
        {
  	  /* retrieving the Shortest Path From/To params */
-@@ -7818,27 +7821,27 @@
+@@ -7818,27 +7824,27 @@
      if (p2p->validFrom && p2p->validTo)
        {
  	  /* preparing a Point2Point request */
@@ -363,7 +383,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  				p2p->Mode = VROUTE_POINT2POINT_ERROR;
  			}
  		  }
-@@ -7853,12 +7856,12 @@
+@@ -7853,12 +7859,12 @@
        }
      if (multiSolution == NULL)
        {
@@ -378,7 +398,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  	  if (net->currentRequest == VROUTE_TSP_NN)
  	    {
  		multiSolution->Mode = VROUTE_TSP_SOLUTION;
-@@ -7909,7 +7912,7 @@
+@@ -7909,7 +7915,7 @@
      if (multiSolution->From && multiSolution->MaxCost > 0.0)
        {
  	  find_srid (net->db, net->graph);
@@ -387,7 +407,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  	  multiSolution->Mode = VROUTE_RANGE_SOLUTION;
  	  /* always defaulting to Dijkstra's Shortest Path */
  	  dijkstra_within_cost_range (net->routing, multiSolution,
-@@ -7918,7 +7921,7 @@
+@@ -7918,7 +7924,7 @@
  	  multiSolution->CurrentNodeRow = multiSolution->FirstNode;
  	  return SQLITE_OK;
        }
@@ -396,7 +416,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      multiSolution->CurrentRow = NULL;
      multiSolution->CurrentRowId = 0;
      multiSolution->Mode = VROUTE_ROUTING_SOLUTION;
-@@ -7930,21 +7933,21 @@
+@@ -7930,21 +7936,21 @@
  {
  /* fetching a next row from cursor */
      virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
@@ -422,7 +442,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  		      return SQLITE_OK;
  		  }
  		(p2p->CurrentRowId)++;
-@@ -7956,13 +7959,13 @@
+@@ -7956,13 +7962,13 @@
        {
  	  if (multiSolution->CurrentNodeRow == NULL)
  	    {
@@ -438,7 +458,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  		return SQLITE_OK;
  	    }
        }
-@@ -7970,13 +7973,13 @@
+@@ -7970,13 +7976,13 @@
        {
  	  if (multiSolution->CurrentRow == NULL)
  	    {
@@ -454,7 +474,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  		return SQLITE_OK;
  	    }
        }
-@@ -7990,7 +7993,7 @@
+@@ -7990,7 +7996,7 @@
  {
  /* cursor EOF */
      virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
@@ -463,7 +483,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  }
  
  static void
-@@ -8002,7 +8005,7 @@
+@@ -8002,7 +8008,7 @@
      const char *algorithm;
      char delimiter[128];
      const char *role;
@@ -472,7 +492,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  
      if (column == 0)
        {
-@@ -8078,12 +8081,12 @@
+@@ -8078,12 +8084,12 @@
  	  /* the NodeFrom column */
  	  if (node_code)
  	      sqlite3_result_text (pContext,
@@ -488,7 +508,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
        }
      if (column == 9)
        {
-@@ -8162,8 +8165,8 @@
+@@ -8162,8 +8168,8 @@
      const char *algorithm;
      char delimiter[128];
      const char *role;
@@ -499,7 +519,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  
      if (row == NULL)
        {
-@@ -8485,7 +8488,7 @@
+@@ -8485,7 +8491,7 @@
  	  if (column == 6)
  	    {
  		/* role of this row */
@@ -508,7 +528,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  		    && row->RouteNum == 0)
  		    role = "TSP Solution";
  		else
-@@ -8689,7 +8692,7 @@
+@@ -8689,7 +8695,7 @@
      const char *algorithm;
      char delimiter[128];
      const char *role;
@@ -517,7 +537,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
      if (row->linkRef == NULL || row->Point2PointRole == VROUTE_POINT2POINT_START
  	|| row->Point2PointRole == VROUTE_POINT2POINT_END)
        {
-@@ -9025,29 +9028,29 @@
+@@ -9025,29 +9031,29 @@
      virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
      virtualroutingPtr net = (virtualroutingPtr) cursor->pVtab;
      node_code = net->graph->NodeCode;
@@ -555,7 +575,7 @@ vroute_filter(), and the settings that an UPDATE changes are plain values.
  		do_point2point_column (cursor, net, pContext, node_code, row,
  				       column);
  		return SQLITE_OK;
-@@ -9061,7 +9064,7 @@
+@@ -9061,7 +9067,7 @@
  {
  /* fetching the ROWID */
      virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
