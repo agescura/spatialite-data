@@ -232,6 +232,60 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == Point {
+    /// The hexagon where the point is, in a grid of hexagons with this side. To make a heat map, group the rows by it.
+    /// The grid is always the same, so the hexagons of two queries fit together.
+    public func hexagon(side meters: Double) -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        // ST_HexagonalGrid does not take a point, and its grids for two areas can be half a hexagon apart. The centers
+        // are the corners and the middles of rectangles, and a point is in the hexagon of the closest one.
+        let width = 3 * meters
+        let height = 3.0.squareRoot() * meters
+        let corners = [(2, 0), (1, 1), (-1, 1), (-2, 0), (-1, -1), (1, -1), (2, 0)].map { x, y in
+            Coordinate(latitude: y * height / 2, longitude: x * meters / 2)
+        }
+        let isMiddle: QueryFragment = """
+            (("x" - "x1") * ("x" - "x1") + ("y" - "y1") * ("y" - "y1") \
+            > ("x" - "x2") * ("x" - "x2") + ("y" - "y2") * ("y" - "y2"))
+            """
+        return cell(
+            """
+            SetSRID(ShiftCoords(\(Polygon._queryFragment(for: [corners], srid: 0)), \
+            CASE \(isMiddle) WHEN 1 THEN "x2" ELSE "x1" END, CASE \(isMiddle) WHEN 1 THEN "y2" ELSE "y1" END), "srid")
+            """,
+            from: """
+                (SELECT *, round("x" / \(width)) * \(width) AS "x1", round("y" / \(height)) * \(height) AS "y1", \
+                (floor("x" / \(width)) + 0.5) * \(width) AS "x2", (floor("y" / \(height)) + 0.5) * \(height) AS "y2" FROM
+                """
+        )
+    }
+
+    /// The square where the point is, in a grid of squares with this side. The grid is always the same, so the squares
+    /// of two queries fit together.
+    public func square(side meters: Double) -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        cell(
+            """
+            BuildMbr("column" * \(meters), "row" * \(meters), ("column" + 1) * \(meters), ("row" + 1) * \(meters), "srid")
+            """,
+            from: #"(SELECT *, floor("x" / \#(meters)) AS "column", floor("y" / \#(meters)) AS "row" FROM"#
+        )
+    }
+
+    // A point that cannot be projected has infinite coordinates, and is in no cell.
+    private func cell(
+        _ cell: QueryFragment, from source: QueryFragment
+    ) -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression(
+            calculatingOnce("\(self)") { point in
+                """
+                (SELECT \(cell) FROM \(source) \
+                (SELECT ST_X(\(point)) AS "x", ST_Y(\(point)) AS "y", ST_SRID(\(point)) AS "srid")) \
+                WHERE abs("x") + abs("y") < 1e999)
+                """
+            }
+        )
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     /// The lines of all the rows, or of all the ones in a group, in one geometry.
     public func collect() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
