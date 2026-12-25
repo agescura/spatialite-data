@@ -42,6 +42,7 @@ work, use an iPhone.
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
 | [Groups on a map](Shared/03-Searching-Clusters.swift)                        | Show how many photos there are in each part of a map             |
+| [Heat map](Shared/03-Searching-HexagonGrid.swift)                            | Group the photos in hexagons of the same size                    |
 | [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
@@ -49,8 +50,7 @@ work, use an iPhone.
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
 | [Elevation profile](Shared/06-Formats-Elevation.swift)                       | Store routes with elevation, and draw their profile              |
-| [Heat map](Shared/07-RawSQL-HexagonGrid.swift)                               | Use SpatiaLite functions that the package does not have          |
-| [Find a route](Shared/07-RawSQL-Routing.swift)                               | Find the way in a network of streets, without a server           |
+| [Find a route](Shared/07-Networks-Routing.swift)                             | Find the way in a network of streets, without a server           |
 
 ## Cases for one platform
 

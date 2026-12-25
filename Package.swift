@@ -167,8 +167,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "Internals",
-            url: "https://github.com/agescura/spatialite-data/releases/download/0.1.0/SpatiaGIS.xcframework.zip",
-            checksum: "64f23ba51bab3dae16c90f6404cbcc2c3d9921cf83a1ce5be15b18c5a8adec5b"
+            url: "https://github.com/agescura/spatialite-data/releases/download/0.5.0/SpatiaGIS.xcframework.zip",
+            checksum: "fb1a85f7d2d27b12626adf04c82336cac4cd5c7285b53304605a344c22514851"
         )
     ]
 )

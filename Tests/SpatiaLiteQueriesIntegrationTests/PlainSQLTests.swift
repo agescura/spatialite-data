@@ -78,6 +78,43 @@ struct PlainSQLTests {
         )
     }
 
+    // The second zone goes around the other way and starts at another point.
+    @Test func comparesTheShareOfTwoGeometries() throws {
+        let turned = Geometry<Polygon>(square.coordinates.map { $0.dropLast().reversed() })
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                (
+                    $0.geometry.overlaps(square),
+                    square.overlaps($0.geometry),
+                    $0.geometry.isEqual(to: turned),
+                    $0.geometry.isDisjoint(from: square),
+                    $0.geometry.isDisjoint(from: spot)
+                )
+            },
+            """
+            SELECT
+                ST_Overlaps(geometry, \(plainSquare)),
+                ST_Overlaps(\(plainSquare), geometry),
+                ST_Equals(geometry, \(plainSquare)),
+                NOT ST_Intersects(geometry, \(plainSquare)),
+                NOT ST_Intersects(geometry, \(plainSpot))
+            FROM zones ORDER BY id
+            """
+        )
+        try expectSameRows(
+            Street.order(by: \.id).select {
+                ($0.geometry.crosses(square), square.crosses($0.geometry), $0.geometry.isDisjoint(from: square))
+            },
+            """
+            SELECT
+                ST_Crosses(geometry, \(plainSquare)),
+                ST_Crosses(\(plainSquare), geometry),
+                ST_Disjoint(geometry, \(plainSquare))
+            FROM streets ORDER BY id
+            """
+        )
+    }
+
     // Inside the last zone, on its edge, in a corner, in its hole, on the edge of the hole, in a corner of it, and outside.
     @Test(arguments: [
         "2.252 41.452", "2.25 41.455", "2.27 41.46", "2.26 41.455", "2.255 41.455", "2.265 41.457", "2.24 41.455",
@@ -258,6 +295,45 @@ struct PlainSQLTests {
             Zone.select { $0.geometry.union().wkt() },
             "SELECT ST_AsText(ST_Union(geometry)) FROM zones"
         )
+    }
+
+    @Test func aConvexHullGoesAroundEverything() throws {
+        try expectSameRows(
+            SavedSpot.select { ($0.geometry.collect().convexHull().wkt(), $0.geometry.extent().convexHull().wkt()) },
+            """
+            SELECT ST_AsText(ST_ConvexHull(ST_Collect(geometry))), ST_AsText(ST_ConvexHull(Extent(geometry)))
+            FROM savedSpots
+            """
+        )
+        try expectSameRows(
+            Track.order(by: \.id).select { $0.geometry.convexHull().wkt() },
+            """
+            SELECT CASE GeometryType(ST_ConvexHull(geometry)) WHEN 'POLYGON' THEN ST_AsText(ST_ConvexHull(geometry)) END
+            FROM tracks ORDER BY id
+            """
+        )
+        // A hull has no holes, and it is never smaller than its area.
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                ($0.geometry.convexHull().wkt(), $0.geometry.convexHull().covers($0.geometry))
+            },
+            "SELECT ST_AsText(ST_ConvexHull(geometry)), 1 FROM zones ORDER BY id"
+        )
+    }
+
+    @Test(arguments: ["2.17 41.387", "2.17 41.387, 2.18 41.39", "2.17 41.387, 2.18 41.387, 2.19 41.387"])
+    func pointsOnOneLineHaveNoConvexHull(points: String) throws {
+        let group = Geometry<MultiPoint>(coordinates(points))
+        let hull = try database.read { try Select<Geometry<Surface>?, _, _>(group.convexHull().asGeometry()).fetchOne($0) }
+        #expect(hull == .some(nil))
+    }
+
+    @Test func theConvexHullOfAHillHasNoElevation() throws {
+        let hill = SQLQueryExpression<Spatial<LineStringZ, WGS84, NotNull>>(
+            "GeomFromText('LINESTRING Z(2 41 10, 3 41 20, 3 42 30)', 4326)"
+        )
+        let hull = try database.read { try Select<String?, _, _>(hill.convexHull().wkt()).fetchOne($0) }
+        #expect(hull == "POLYGON((2 41, 3 42, 3 41, 2 41))")
     }
 
     // The plain SQL looks for the four sides one by one.

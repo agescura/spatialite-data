@@ -161,6 +161,110 @@ import Testing
         #expect(portions?.1 == .some(nil))
         #expect(portions?.2 == .some(nil))
     }
+
+    @Test func aPointIsAtAFraction() throws {
+        try expectSameRows(
+            Route.order(by: \.id).select {
+                let path = $0.path.transform(to: utm)
+                return (
+                    path.point(at: 0.0).transformToWGS84().wkt(),
+                    path.point(at: 0.5).transformToWGS84().wkt(),
+                    path.point(at: 1.0).transformToWGS84().wkt(),
+                    path.length(upTo: path.point(at: 0.25)),
+                    path.point(at: path.fraction(closestTo: here.transform(to: utm))).transformToWGS84().wkt()
+                )
+            },
+            """
+            SELECT
+                AsText(ST_StartPoint(path)),
+                AsText(ST_Transform(ST_EndPoint(ST_Line_Substring(g, 0, 0.5)), 4326)),
+                AsText(ST_EndPoint(path)),
+                ST_Length(g) / 4,
+                AsText(ST_Transform(ST_ClosestPoint(g, ST_Transform(MakePoint(2.168, 41.389, 4326), 32631)), 4326))
+            FROM (SELECT id, path, ST_Transform(path, 32631) AS g FROM routes) ORDER BY id
+            """,
+            in: database
+        )
+    }
+
+    @Test(arguments: [
+        ("MULTILINESTRING((0 0, 10 0), (10 0, 20 0))", "LINESTRING(0 0, 10 0, 20 0)"),
+        // The second one goes the other way.
+        ("MULTILINESTRING((0 0, 10 0), (20 0, 10 0))", "LINESTRING(0 0, 10 0, 20 0)"),
+        ("MULTILINESTRING((0 0, 10 0), (50 50, 60 60))", "MULTILINESTRING((0 0, 10 0), (50 50, 60 60))"),
+        ("MULTILINESTRING((0 0, 10 0), (10 0, 20 0), (10 0, 10 9))", "MULTILINESTRING((0 0, 10 0), (10 0, 20 0), (10 0, 10 9))"),
+        ("LINESTRING(0 0, 10 0)", "LINESTRING(0 0, 10 0)"),
+    ])
+    func linesAreJoinedWhereTheyMeet(lines: String, expected: String) throws {
+        #expect(try text(curves(lines).merged()) == expected)
+    }
+
+    @Test func theRoutesOfAllTheRowsAreJoined() throws {
+        try database.write { db in
+            try Route.delete().execute(db)
+            try Route.insert {
+                Route(id: 1, path: Geometry(line((2.16, 41.387), (2.17, 41.39))))
+                Route(id: 2, path: Geometry(line((2.17, 41.39), (2.18, 41.396))))
+            }
+            .execute(db)
+        }
+        try expectSameRows(
+            Route.select { $0.path.collect().merged().wkt() },
+            "SELECT AsText(ST_LineMerge(ST_Collect(path))) FROM routes",
+            in: database
+        )
+        try expectSameRows(
+            Route.select { $0.path.collect().merged().wkt() },
+            "SELECT 'LINESTRING(2.16 41.387, 2.17 41.39, 2.18 41.396)'",
+            in: database
+        )
+    }
+
+    @Test(arguments: [
+        ("LINESTRING(0 0, 10 0)", 2, "LINESTRING(0 2, 10 2)"),
+        ("LINESTRING(0 0, 10 0)", -2, "LINESTRING(0 -2, 10 -2)"),
+        ("LINESTRING(0 0, 10 0)", 0, "LINESTRING(0 0, 10 0)"),
+        ("LINESTRING(0 0, 10 0, 10 10)", 2, "LINESTRING(0 2, 8 2, 8 10)"),
+        ("LINESTRING(0 0, 10 0, 10 10)", 100, nil),
+    ] as [(String, Double, String?)])
+    func aLineCanBeNextToAnother(path: String, meters: Double, expected: String?) throws {
+        let line = SQLQueryExpression<Spatial<LineString, Projected, NotNull>>("GeomFromText(\(bind: path), 32631)")
+        #expect(try text(line.offset(meters: meters)) == expected)
+    }
+
+    @Test func theElevationStaysInThePointsAndNotInTheOffset() throws {
+        let hill = SQLQueryExpression<Spatial<LineStringZ, Projected, NotNull>>(
+            "GeomFromText('LINESTRING Z(0 0 10, 100 0 20)', 32631)"
+        )
+        let hills = SQLQueryExpression<Spatial<MultiLineStringZ, Projected, NotNull>>(
+            "GeomFromText('MULTILINESTRING Z((0 0 10, 100 0 20), (100 0 20, 200 0 30))', 32631)"
+        )
+
+        #expect(try text(hill.point(at: 0.5)) == "POINT Z(50 0 15)")
+        #expect(try text(hill.offset(meters: 5)) == "LINESTRING(0 5, 100 5)")
+        #expect(try text(hills.merged()) == "LINESTRING Z(0 0 10, 100 0 20, 200 0 30)")
+    }
+
+    // SpatiaLite crashes with a line of one point, which another program could have saved.
+    @Test func aLineWithoutALengthOrAFractionGivesNothing() throws {
+        let one = "GeomFromWKB(x'010200000001000000000000000000F03F000000000000F03F', 32631)"
+        for sql in [one, "NULL"] {
+            let path = SQLQueryExpression<Spatial<LineString, Projected, NotNull>>("\(raw: sql)")
+            #expect(try text(path.point(at: 0.5)) == nil)
+            #expect(try text(path.offset(meters: 5)) == nil)
+            #expect(try text(path.merged()) == nil)
+        }
+        let path = SQLQueryExpression<Spatial<LineString, Projected, NotNull>>("GeomFromText('LINESTRING(0 0, 9 0)', 32631)")
+        #expect(try text(path.point(at: SQLQueryExpression<Double?>("NULL"))) == nil)
+    }
+
+    private func curves(_ wkt: String) -> SQLQueryExpression<Spatial<Curves, Projected, NotNull>> {
+        SQLQueryExpression("GeomFromText(\(bind: wkt), 32631)")
+    }
+
+    private func text(_ geometry: some QueryExpression) throws -> String? {
+        try database.read { try #sql("SELECT AsText(\(geometry))", as: String?.self).fetchOne($0) ?? nil }
+    }
 }
 
 private func line(_ positions: (longitude: Double, latitude: Double)...) -> [Coordinate] {

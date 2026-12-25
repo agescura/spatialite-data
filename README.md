@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.4.1"
+        from: "0.6.0"
     )
 ]
 ```
@@ -219,7 +219,7 @@ The main advantage of this approach is that geographic operations can be perform
 
 ### Coordinate transformations
 
-The package bundles the PROJ database (`proj.db`, PROJ 9.5.1) and points SpatiaLite to it, so `ST_Transform` works out of the box:
+The package bundles the PROJ database (`proj.db`, PROJ 9.9.1) and points SpatiaLite to it, so `ST_Transform` works out of the box:
 
 ```sql
 SELECT ST_Buffer(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831), 25);
@@ -229,9 +229,9 @@ SELECT ST_Buffer(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831), 25);
 
 ## What Is Included
 
-* SpatiaLite 5.1.0, GEOS 3.13.1 and PROJ 9.5.1, linked statically.
+* SpatiaLite 5.1.0, GEOS 3.15.1 and PROJ 9.9.1, linked statically.
 * SQLite is the one provided by the operating system.
-* The virtual tables `VirtualNetwork` (routing), `VirtualKNN2` (nearest neighbours) and `VirtualSpatialIndex`.
+* The virtual tables `VirtualRouting` (routes), `VirtualKNN2` (nearest neighbours) and `VirtualSpatialIndex`.
 
 SpatiaLite was built without libxml2 and FreeXL, so `VirtualGPX` and `VirtualXL` are not available. Read GPX files in Swift and insert the geometries instead.
 
@@ -523,6 +523,24 @@ let crossings = try Route
     .fetchAll(db)
 ```
 
+`point(at:)` gives the point at a fraction of a line, `offset(meters:)` the line at its left or its right, and `merged()`
+joins the lines that meet at their ends:
+
+```swift
+let lines = try Route
+    .select {
+        let path = $0.path.transform(to: zone)
+        return (
+            path.point(at: 0.5).transformToWGS84().asGeometry(),
+            path.offset(meters: -10).transformToWGS84().asGeometry()
+        )
+    }
+    .fetchAll(db)
+let whole = try Route
+    .select { $0.path.collect().merged().asGeometry() }
+    .fetchOne(db) ?? nil
+```
+
 Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
 measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
@@ -576,6 +594,14 @@ let fountainsOfEachTrack = try Track
 let rectangle = try Fountain
     .where(\.isWorking)
     .select { $0.location.extent().asGeometry() }
+    .fetchOne(db) ?? nil
+```
+
+`convexHull()` goes around them more closely, as a rubber band, and `concaveHull(factor:)` even more:
+
+```swift
+let area = try Fountain
+    .select { $0.location.collect().convexHull().asGeometry() }
     .fetchOne(db) ?? nil
 ```
 
@@ -642,6 +668,16 @@ let groups = try Fountain
     .fetchAll(db)
 ```
 
+For a heat map, `hexagon(side:)` gives the hexagon where each point is, and `square(side:)` the square. Their size is in
+meters, so project the points first. The grid is always the same, so the cells of two queries fit together:
+
+```swift
+let hexagons = try Fountain
+    .group { $0.location.transform(to: zone).hexagon(side: 250) }
+    .select { ($0.count(), $0.location.transform(to: zone).hexagon(side: 250).transformToWGS84().asGeometry()) }
+    .fetchAll(db)
+```
+
 `length(upTo:)` measures a line from its start to the closest place to a point, so it sorts what is near a route in the
 order in which somebody passes by. `roundedDown(toMultipleOf:)` makes a section for every kilometer:
 
@@ -662,7 +698,8 @@ each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 `isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a table,
 which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 
-`contains(_:)`, `intersects(_:)` and the other relations do not look in the index. In a join of two tables, look there
+The relations are `intersects(_:)`, `isDisjoint(from:)`, `contains(_:)`, `within(_:)`, `covers(_:)`, `isCovered(by:)`,
+`touches(_:)`, `crosses(_:)`, `overlaps(_:)` and `isEqual(to:)`. They do not look in the index. In a join of two tables, look there
 first, or every row of one table is compared with every row of the other:
 
 ```swift
@@ -675,6 +712,43 @@ let fountainsInEachDistrict = try District
     .select { districts, fountains in (districts.name, fountains.count()) }
     .fetchAll(db)
 ```
+
+### Routes
+
+If the lines of a table meet at their ends, like the streets of a city, they are a network, and SpatiaLite can find the
+way through it without a server. Each line says where it starts and where it ends:
+
+```swift
+@Table struct Street {
+    let id: Int
+    var name = ""
+    var startID: Int
+    var endID: Int
+    var minutes: Double
+    var path: Geometry<LineString>
+
+    static let network = network(from: \.startID, to: \.endID, path: \.path, cost: \.minutes, name: \.name)
+}
+
+try database.write { db in
+    _ = try Street.network.create().fetchOne(db)
+}
+
+let fastest = try Street.network.route(from: 1, to: 24).fetchOne(db) // its cost and its path
+let steps = try Street.network.steps(from: 1, to: 24).fetchAll(db) // each street, with its name and its cost
+let places = try Street.network.reachable(from: 1, within: 10).fetchAll(db) // what is 10 minutes away or less
+```
+
+Without a `cost`, the best route is the shortest one, in meters. A table can have several networks, for example
+`network("driving", from: …)`, and with `isTwoWay: false` the lines only go from their start to their end.
+
+* The network is a copy of the lines. If they change, call `create()` again, in a transaction: if it fails, the earlier
+  network comes back.
+* The cost of every line has to be more than 0, and its ends have to be where the other lines of the same place have theirs.
+* It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces.
+* Read a network only once in each statement. SpatiaLite crashes if one has two of its queries, for example in a `union`.
+
+### The 180° meridian
 
 Save the longitudes between -180° and 180°. SpatiaLite measures the ones beyond well, but the searches do not find them.
 The searches find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
@@ -730,12 +804,12 @@ every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
-* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, the
-  ones near a route
+* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, a heat
+  map, the ones near a route
 * **Relationships**: contain, cover, touch, intersect
 * **Processing**: buffer and union, clipping, simplifying
 * **Formats**: GeoJSON, elevation
-* **Raw SQL**: a heat map, a route in a network of streets
+* **Networks**: a route in a network of streets
 
 The others use what each platform does best:
 
@@ -868,7 +942,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.4.1**
+**0.6.0**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 

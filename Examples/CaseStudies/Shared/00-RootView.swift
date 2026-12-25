@@ -37,6 +37,9 @@ struct RootView: View {
                     NavigationLink("Groups on a map") {
                         ClustersView()
                     }
+                    NavigationLink("Heat map") {
+                        HexagonGridView()
+                    }
                     NavigationLink("What is on the way?") {
                         OnTheWayView()
                     }
@@ -65,10 +68,7 @@ struct RootView: View {
                         ElevationView()
                     }
                 }
-                Section("Raw SQL") {
-                    NavigationLink("Heat map") {
-                        HexagonGridView()
-                    }
+                Section("Networks") {
                     NavigationLink("Find a route") {
                         RoutingView()
                     }

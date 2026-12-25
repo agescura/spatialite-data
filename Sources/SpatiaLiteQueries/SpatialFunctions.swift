@@ -27,6 +27,40 @@ extension QueryExpression where QueryValue: SpatialValue {
         SQLQueryExpression("ST_Touches(\(self), \(other)) = 1")
     }
 
+    /// If a line goes through another one, or is partly inside an area and partly outside. Two areas never cross: they
+    /// overlap.
+    public func crosses<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Crosses(\(self), \(other)) = 1")
+    }
+
+    /// If two areas have a part in common, and each one also has a part of its own. It also compares two lines, or two
+    /// groups of points, but not a line with an area: they cross.
+    public func overlaps<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Overlaps(\(self), \(other)) = 1")
+    }
+
+    /// If the two geometries are the same place, even if their points start somewhere else or go the other way.
+    public func isEqual<Other: QueryExpression>(
+        to other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Equals(\(self), \(other)) = 1")
+    }
+
+    /// If the two geometries have nothing in common. If one of them is missing, they are neither disjoint nor intersect.
+    public func isDisjoint<Other: QueryExpression>(
+        from other: Other
+    ) -> SQLQueryExpression<Bool>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression("ST_Disjoint(\(self), \(other)) = 1")
+    }
+
     /// If no part of the geometry is outside of an area. It can be on the edge.
     public func isCovered<Other: QueryExpression>(
         by other: Other
@@ -198,10 +232,76 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == Point {
+    /// The hexagon where the point is, in a grid of hexagons with this side. To make a heat map, group the rows by it.
+    /// The grid is always the same, so the hexagons of two queries fit together.
+    public func hexagon(side meters: Double) -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        // ST_HexagonalGrid does not take a point, and its grids for two areas can be half a hexagon apart. The centers
+        // are the corners and the middles of rectangles, and a point is in the hexagon of the closest one.
+        let width = 3 * meters
+        let height = 3.0.squareRoot() * meters
+        let corners = [(2, 0), (1, 1), (-1, 1), (-2, 0), (-1, -1), (1, -1), (2, 0)].map { x, y in
+            Coordinate(latitude: y * height / 2, longitude: x * meters / 2)
+        }
+        let isMiddle: QueryFragment = """
+            (("x" - "x1") * ("x" - "x1") + ("y" - "y1") * ("y" - "y1") \
+            > ("x" - "x2") * ("x" - "x2") + ("y" - "y2") * ("y" - "y2"))
+            """
+        return cell(
+            """
+            SetSRID(ShiftCoords(\(Polygon._queryFragment(for: [corners], srid: 0)), \
+            CASE \(isMiddle) WHEN 1 THEN "x2" ELSE "x1" END, CASE \(isMiddle) WHEN 1 THEN "y2" ELSE "y1" END), "srid")
+            """,
+            from: """
+                (SELECT *, round("x" / \(width)) * \(width) AS "x1", round("y" / \(height)) * \(height) AS "y1", \
+                (floor("x" / \(width)) + 0.5) * \(width) AS "x2", (floor("y" / \(height)) + 0.5) * \(height) AS "y2" FROM
+                """
+        )
+    }
+
+    /// The square where the point is, in a grid of squares with this side. The grid is always the same, so the squares
+    /// of two queries fit together.
+    public func square(side meters: Double) -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        cell(
+            """
+            BuildMbr("column" * \(meters), "row" * \(meters), ("column" + 1) * \(meters), ("row" + 1) * \(meters), "srid")
+            """,
+            from: #"(SELECT *, floor("x" / \#(meters)) AS "column", floor("y" / \#(meters)) AS "row" FROM"#
+        )
+    }
+
+    // A point that cannot be projected has infinite coordinates, and is in no cell.
+    private func cell(
+        _ cell: QueryFragment, from source: QueryFragment
+    ) -> SQLQueryExpression<Spatial<Polygon, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression(
+            calculatingOnce("\(self)") { point in
+                """
+                (SELECT \(cell) FROM \(source) \
+                (SELECT ST_X(\(point)) AS "x", ST_Y(\(point)) AS "y", ST_SRID(\(point)) AS "srid")) \
+                WHERE abs("x") + abs("y") < 1e999)
+                """
+            }
+        )
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     /// The lines of all the rows, or of all the ones in a group, in one geometry.
     public func collect() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Collect(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue {
+    /// The smallest area without hollows that has the whole geometry inside, as a rubber band around it. After `collect()`,
+    /// it goes around all the rows. It is `NULL` if all the points are on one line. `concaveHull(factor:)` is closer to the
+    /// points.
+    public func convexHull() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        // Around points on one line, ST_ConvexHull gives a line, and around only one, a point.
+        SQLQueryExpression(
+            withoutElevation("ST_CollectionExtract(ST_ConvexHull(\(self)), \(raw: Polygon._wkbType))")
+        )
     }
 }
 
@@ -302,6 +402,12 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     /// once, and they are cut where they cross.
     public func union() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Union(\(self))")
+    }
+
+    /// The lines, each one joined with the next where only those two meet, for example the streets of a route. Where three
+    /// or more meet, they are not joined. A new line can go the other way.
+    public func merged() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_LineMerge(\(self))")
     }
 
     /// All the points of the line.
@@ -736,9 +842,28 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
-        // The function crashes with a line of one point, which has no length.
-        let line = calculatingOnce("\(self)") { "CASE WHEN ST_Length(\($0)) < 1e999 THEN \($0) END" }
-        return SQLQueryExpression("Line_Substring(\(line), \(start), \(end))")
+        SQLQueryExpression("Line_Substring(\(lineWithLength), \(start), \(end))")
+    }
+
+    /// The point at a fraction of the length of the line: 0 is the start, 1 is the end, and 0.5 is half the way.
+    public func point<Fraction: QueryExpression>(
+        at fraction: Fraction
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
+    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
+        SQLQueryExpression("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))")
+    }
+
+    /// The line at a distance from this one: to its left, or to its right if the distance is negative. For example, it
+    /// draws the two directions of a street. It has no elevation. It is `NULL` if nothing is left, for example inside a
+    /// curve that is smaller than the distance.
+    public func offset(meters: Double) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+        // ST_OffsetCurve gives an elevation of 0 to every point.
+        SQLQueryExpression(withoutElevation("ST_OffsetCurve(\(lineWithLength), \(meters))"))
+    }
+
+    // These functions crash with a line of one point, which has no length.
+    private var lineWithLength: QueryFragment {
+        calculatingOnce("\(self)") { "CASE WHEN ST_Length(\($0)) < 1e999 THEN \($0) END" }
     }
 }
 
