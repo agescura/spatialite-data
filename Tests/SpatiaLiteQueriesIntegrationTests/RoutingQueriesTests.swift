@@ -355,6 +355,22 @@ private enum UTM31N: StoredReference, MetricReference {
         )
     }
 
+    // Without the patch, the second search gives the places of the first one again.
+    @Test func aSearchWithoutACostFindsNothing() throws {
+        try expectSameRows(
+            #sql(
+                "SELECT 2, \"NodeTo\", \"Cost\" FROM (\(Street.network.reachable(from: 1, within: 2)))",
+                as: (Int, Int, Double).self
+            ),
+            """
+            SELECT costs.cost, places.NodeTo, places.Cost
+            FROM (SELECT 2 AS cost UNION ALL SELECT NULL) AS costs CROSS JOIN routing_streets_network AS places
+            WHERE places.NodeFrom = 1 AND places.Cost <= costs.cost AND +places.NodeTo IS NOT NULL
+            """,
+            in: database
+        )
+    }
+
     private func text(_ geometry: some QueryExpression) throws -> String? {
         try database.read { try #sql("SELECT AsText(\(geometry))", as: String?.self).fetchOne($0) ?? nil }
     }
