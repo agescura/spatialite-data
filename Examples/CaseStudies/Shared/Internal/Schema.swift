@@ -234,6 +234,12 @@ extension DependencyValues {
         migrator.registerMigration("Create timed hikes") { db in
             try TimedHike.createTable(db)
         }
+        migrator.registerMigration("Create cafes") { db in
+            try Cafe.createTable(db)
+        }
+        migrator.registerMigration("Add the locations of the cafes") { db in
+            try Cafe.addLocations(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database

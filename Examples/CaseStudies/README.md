@@ -35,6 +35,7 @@ work, use an iPhone.
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [Set up a spatial database](Shared/01-GettingStarted-Setup.swift)            | Prepare a database that stores and queries geometries            |
 | [Store geometries](Shared/01-GettingStarted-GeometryColumns.swift)           | Save geometries in a table and read them back                    |
+| [From latitude and longitude](Shared/01-GettingStarted-ExistingTable.swift)  | Add geometries to a table that has two columns of numbers        |
 | [Distances and lengths](Shared/02-Measuring-DistanceAndLength.swift)         | Measure in meters                                                |
 | [Areas and coordinate systems](Shared/02-Measuring-AreaAndProjection.swift)  | Measure areas, and store geometries in another coordinate system |
 | [What is near me?](Shared/03-Searching-Nearby.swift)                         | Find the places inside a radius                                  |

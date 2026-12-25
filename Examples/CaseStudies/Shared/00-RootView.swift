@@ -12,6 +12,9 @@ struct RootView: View {
                     NavigationLink("Store geometries") {
                         GeometryColumnsView()
                     }
+                    NavigationLink("From latitude and longitude") {
+                        ExistingTableView()
+                    }
                 }
                 Section("Measuring") {
                     NavigationLink("Distances and lengths") {
