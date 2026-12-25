@@ -18,8 +18,8 @@ keep their own licenses.
 leaves it in `.build/native/<slice>/<architecture>/install/share/proj/proj.db`.
 
 `Scripts/build-native.sh` modifies SpatiaLite, whose Original Code is by Alessandro
-Furieri, before it builds it. `Scripts/spatialite-routing-cursors.patch` has all the
-changes, under the same licenses as SpatiaLite:
+Furieri, before it builds it. The patches in `Scripts` have all the changes, under the same
+licenses as SpatiaLite. `Scripts/spatialite-routing-cursors.patch`:
 
 - 2026-12-25, `src/spatialite/virtualrouting.c`: the solution of a query of a
   `VirtualRouting` table belongs to its cursor and not to the table, so that one
@@ -27,7 +27,16 @@ changes, under the same licenses as SpatiaLite:
 - 2026-12-25, the same file: a search without a valid cost, as `Cost <= NULL`,
   does not use the cost of the search before.
 
-The library of the releases before 0.6.3 does not have these changes.
+`Scripts/spatialite-measures.patch`:
+
+- 2026-12-25, `src/gaiageo/gg_relations.c`: the lines that
+  `ST_SimplifyPreserveTopology` gives keep their measures, which were 0.
+- 2026-12-25, `src/gaiageo/gg_relations_ext.c`: so do the results of
+  `ST_Line_Substring` and `ST_Line_Interpolate_Point`.
+
+The library of the releases before 0.6.3 does not have the changes of the first
+patch, and the one of the releases before 0.6.4 does not have the ones of the
+second.
 
 GEOS is licensed under the LGPL and is linked statically into
 `libSpatiaGISCore.a`. Check that this satisfies the terms of the licenses
