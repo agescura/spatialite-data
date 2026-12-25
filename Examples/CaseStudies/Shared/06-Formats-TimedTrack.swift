@@ -12,14 +12,16 @@ private let readMe = """
 
     Use the picker to choose a time. The map shows where the bicycle was, and the blue line is its \
     way until then. The list has the places that it passed by, in order, with the time \
-    of each one. It stopped for nine minutes at La Boqueria.
+    of each one. It stopped for nine minutes at La Boqueria. In the second ride the clock went back \
+    there, so nobody knows where the bicycle was, and La Boqueria is after the Catedral.
 
     To accomplish this, the column stores a `LineStringM`, and each of its points is a \
     `MeasuredCoordinate`: a coordinate with a number, which here is the time in seconds. \
     `point(atMeasure:)` calculates the position between two points, and \
     `portion(fromMeasure:toMeasure:)` gives the points that were recorded until a time. \
     `measure(closestTo:)` says when the track passed by a place, and needs meters, so \
-    `transform(to:)` projects both.
+    `transform(to:)` projects both. `isTrajectory()` checks that each time is later than the one \
+    before. If it is false, there is no `point(atMeasure:)`.
     """
 
 @Table
@@ -61,6 +63,26 @@ extension Ride {
         .execute(db)
     }
 
+    /// The same way, but the clock went back 14 minutes at La Boqueria.
+    static func addWrongClock(_ db: Database) throws {
+        try Ride.insert {
+            Ride(
+                id: 2,
+                name: "The same with a wrong clock",
+                path: Geometry([
+                    point(41.3870, 2.1700, minutes: 0),
+                    point(41.3817, 2.1716, minutes: 4),
+                    point(41.3818, 2.1716, minutes: 13),
+                    point(41.3840, 2.1762, minutes: 2),
+                    point(41.3875, 2.1753, minutes: 5),
+                    point(41.4036, 2.1744, minutes: 13),
+                    point(41.4114, 2.1744, minutes: 18),
+                ])
+            )
+        }
+        .execute(db)
+    }
+
     private static func point(_ latitude: Double, _ longitude: Double, minutes: Double) -> MeasuredCoordinate {
         MeasuredCoordinate(
             Coordinate(latitude: latitude, longitude: longitude),
@@ -71,12 +93,14 @@ extension Ride {
 
 @Selection
 struct RideMoment: Equatable {
+    let isInOrder: Bool
     let position: Geometry<PointM>?
     let done: Geometry<CurvesM>?
 
     // The recorded points, and the last piece until the position.
     var line: [CLLocationCoordinate2D] {
-        let positions = (done?.coordinates.flatMap(\.self) ?? []) + [position?.coordinates].compactMap(\.self)
+        guard let position else { return [] }
+        let positions = (done?.coordinates.flatMap(\.self) ?? []) + [position.coordinates]
         return positions.map { CLLocationCoordinate2D($0.coordinate) }
     }
 }
@@ -95,10 +119,11 @@ struct RideAtATime: FetchKeyRequest {
         var places: [PassedPlace] = []
     }
 
+    var id: Ride.ID = 1
     var minutes = 0.0
 
     func fetch(_ db: Database) throws -> Value {
-        guard let ride = try Ride.find(1).fetchOne(db) else { return Value() }
+        guard let ride = try Ride.find(id).fetchOne(db) else { return Value() }
         return Value(
             ride: ride,
             moment: try Ride.moment(id: ride.id, time: Ride.start + minutes * 60).fetchOne(db),
@@ -110,7 +135,8 @@ struct RideAtATime: FetchKeyRequest {
 extension Ride {
     // The SQL, where `time` is the number of seconds:
     //
-    // SELECT CASE WHEN time BETWEEN ST_MinM("rides"."path") AND ST_MaxM("rides"."path")
+    // SELECT ST_IsValidTrajectory("rides"."path") = 1 AS "isInOrder",
+    //   CASE WHEN time BETWEEN ST_MinM("rides"."path") AND ST_MaxM("rides"."path")
     //     THEN ST_TrajectoryInterpolatePoint("rides"."path", time) END AS "position",
     //   ST_CollectionExtract(ST_LocateBetween("rides"."path", 0.0, time), 2) AS "done"
     // FROM "rides"
@@ -120,6 +146,7 @@ extension Ride {
             .where { $0.id.eq(id) }
             .select {
                 RideMoment.Columns(
+                    isInOrder: $0.path.isTrajectory(),
                     position: $0.path.point(atMeasure: time).asGeometry(),
                     done: $0.path.portion(fromMeasure: 0.0, toMeasure: time).asGeometry()
                 )
@@ -155,7 +182,8 @@ extension Place {
 }
 
 struct TimedTrackView: View {
-    @State private var minutes = 22.0
+    @State private var request = RideAtATime(minutes: 22)
+    @FetchAll(Ride.order(by: \.id)) private var rides
     @Fetch private var ride = RideAtATime.Value()
 
     var body: some View {
@@ -164,7 +192,12 @@ struct TimedTrackView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Time", selection: $minutes) {
+                Picker("Ride", selection: $request.id) {
+                    ForEach(rides) { ride in
+                        Text(ride.name)
+                    }
+                }
+                Picker("Time", selection: $request.minutes) {
                     ForEach([0.0, 2, 8, 15, 22, 32], id: \.self) { minutes in
                         Text(time(Ride.start + minutes * 60))
                     }
@@ -186,6 +219,9 @@ struct TimedTrackView: View {
                 }
                 .frame(height: .mapHeight)
                 .listRowInsets(EdgeInsets())
+                if let moment = ride.moment {
+                    LabeledContent("The times are in order", value: moment.isInOrder ? "Yes" : "No")
+                }
             }
             Section("Passed by") {
                 ForEach(ride.places) { place in
@@ -195,16 +231,16 @@ struct TimedTrackView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Where and when")
-        .task(id: minutes) { await minutesChanged() }
+        .task(id: request) { await requestChanged() }
     }
 
     private func time(_ seconds: Double) -> String {
         Date(timeIntervalSince1970: seconds).formatted(date: .omitted, time: .shortened)
     }
 
-    private func minutesChanged() async {
+    private func requestChanged() async {
         await withErrorReporting {
-            _ = try await $ride.load(RideAtATime(minutes: minutes), animation: .default)
+            _ = try await $ride.load(request, animation: .default)
         }
     }
 }
