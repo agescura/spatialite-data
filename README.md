@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.6.4"
+        from: "0.7.0"
     )
 ]
 ```
@@ -448,8 +448,9 @@ let boundaries = try Parcel
     .fetchAll(db)
 ```
 
-The meters of Web Mercator (EPSG:3857) are only true at the equator, so it is not a `MetricReference`. And SpatiaLite only
-remembers the last transformation: a query that moves each row to one system and back can take 10 ms for each of them.
+The meters of Web Mercator (EPSG:3857) are only true at the equator, so it is not a `MetricReference`. The first time that a
+connection transforms from one system to another can take 10 ms. It remembers the last eight transformations, so a query can
+move each row to one system and back.
 
 Conform to both protocols where you declare the type, as above. In a module that is main actor by
 default, Swift 6 rejects the conformance in an extension, unless the extension is `nonisolated`.
@@ -981,7 +982,7 @@ Every pull request is tested on macOS and iOS. tvOS, visionOS and watchOS are te
 
 The native library is not stored in the repository. Swift Package Manager downloads it from the [GitHub release](https://github.com/agescura/spatialite-data/releases) that `Package.swift` points to, and checks its checksum.
 
-`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, applies `Scripts/spatialite-routing-cursors.patch` to SpatiaLite, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
+`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, applies the patches of `Scripts` to SpatiaLite, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
 
 ```bash
 Scripts/build-native.sh
@@ -999,7 +1000,7 @@ spatialite-data/
 ├── Package.swift
 ├── Scripts/
 │   ├── build-native.sh
-│   └── spatialite-routing-cursors.patch
+│   └── spatialite-*.patch
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
@@ -1029,7 +1030,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.6.4**
+**0.7.0**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 

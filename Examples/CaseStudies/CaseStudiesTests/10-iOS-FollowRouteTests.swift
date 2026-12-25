@@ -87,10 +87,13 @@
             let point = "MakePoint(2.155375, 41.375, 4326)"
             let cosine = "cos(radians(ST_Y(\(point))))"
             let scale = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+            let scaledRoute = #"ScaleCoords("routes"."path", \#(scale), 1)"#
+            let scaledPoint = "ScaleCoords(\(point), \(scale), 1)"
             let closest = """
                 CASE ST_Intersects("routes"."path", \(point)) WHEN 1 THEN \(point) \
-                WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(ScaleCoords("routes"."path", \(scale), 1), \
-                ScaleCoords(\(point), \(scale), 1)), 1 / \(scale), 1), \(point)) END
+                WHEN 0 THEN ifnull(ScaleCoords(ifnull(ST_Line_Interpolate_Point(\(scaledRoute), \
+                CASE WHEN ST_Length("routes"."path") < 1e999 THEN Line_Locate_Point(\(scaledRoute), \(scaledPoint)) END), \
+                ST_ClosestPoint(\(scaledRoute), \(scaledPoint))), 1 / \(scale), 1), \(point)) END
                 """
             let line = #"ST_Transform("routes"."path", 32631)"#
             let position = "ST_Transform(\(point), 32631)"

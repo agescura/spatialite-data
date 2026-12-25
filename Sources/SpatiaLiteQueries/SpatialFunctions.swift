@@ -624,12 +624,21 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     private func geodesicClosestPoint(of geometry: QueryFragment, to point: QueryFragment) -> QueryFragment {
         let cosine: QueryFragment = "cos(radians(ST_Y(\(point))))"
         let scale: QueryFragment = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+        let scaledGeometry: QueryFragment = "ScaleCoords(\(geometry), \(scale), 1)"
+        let scaledPoint: QueryFragment = "ScaleCoords(\(point), \(scale), 1)"
+        var closest: QueryFragment = "ST_ClosestPoint(\(scaledGeometry), \(scaledPoint))"
+        if QueryValue.Shape.self is any SingleLine.Type {
+            // ST_ClosestPoint makes a geometry for each point of the line, which is slow. It is only for a line without a
+            // length, which has no fractions, or with the infinite coordinates of what cannot be projected.
+            closest = """
+                ifnull(ST_Line_Interpolate_Point(\(scaledGeometry), CASE WHEN ST_Length(\(geometry)) < 1e999 \
+                THEN Line_Locate_Point(\(scaledGeometry), \(scaledPoint)) END), \(closest))
+                """
+        }
         return withoutElevation(
             """
             CASE ST_Intersects(\(geometry), \(point)) WHEN 1 THEN \(point) \
-            WHEN 0 THEN ifnull(ScaleCoords(ST_ClosestPoint(\
-            ScaleCoords(\(geometry), \(scale), 1), ScaleCoords(\(point), \(scale), 1)\
-            ), 1 / \(scale), 1), \(point)) END
+            WHEN 0 THEN ifnull(ScaleCoords(\(closest), 1 / \(scale), 1), \(point)) END
             """
         )
     }

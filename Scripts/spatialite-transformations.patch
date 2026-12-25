@@ -1,0 +1,368 @@
+A query that moved a geometry to another reference system and back was slow in
+every row.
+
+SpatiaLite 5.1.0 remembers only the last transformation of PROJ. With two of them
+in one statement, as in ST_Transform(ST_Transform(geometry, 25831), 4326), each
+one replaced the other, and PROJ had to look for both again in every row: 7 ms for
+each one with EPSG:25831. Now a connection remembers the last 8, and forgets the
+one that was used the longest time ago.
+
+The three functions of spatialite.h that use them are the same. "Current" is the
+one that was found or saved last. A connection forgets all of them when
+gaiaSetProjDatabasePath() or PROJ_SetDatabasePath() change the proj.db.
+
+--- a/src/connection_cache/alloc_cache.c
++++ b/src/connection_cache/alloc_cache.c
+@@ -42,6 +42,13 @@
+  
+ */
+ 
++/*
++ Modified on 2026-12-25 for https://github.com/agescura/spatialite-data
++
++ This file is derived from the Original Code of Alessandro Furieri. A connection
++ remembers several transformations of PROJ, and not only the last one.
++*/
++
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <string.h>
+@@ -383,11 +390,7 @@
+     cache->decimal_precision = -1;
+     cache->GEOS_handle = NULL;
+     cache->PROJ_handle = NULL;
+-    cache->proj6_cached = 0;
+-    cache->proj6_cached_pj = NULL;
+-    cache->proj6_cached_string_1 = NULL;
+-    cache->proj6_cached_string_2 = NULL;
+-    cache->proj6_cached_area = NULL;
++    memset (cache->proj6_cache, 0, sizeof (cache->proj6_cache));
+     cache->is_pause_enabled = 0;
+     cache->RTTOPO_handle = NULL;
+     cache->cutterMessage = NULL;
+@@ -875,7 +878,35 @@
+     return 0;
+ }
+ 
++#ifndef OMIT_PROJ
++#ifdef PROJ_NEW			/* supporting new PROJ.6 */
++static void
++free_proj6_cache_item (struct splite_proj6_cache_item *item)
++{
++/* forgetting a transformation of PROJ */
++    if (item->string_1 != NULL)
++	free (item->string_1);
++    if (item->string_2 != NULL)
++	free (item->string_2);
++    if (item->area != NULL)
++	free (item->area);
++    if (item->pj != NULL)
++	proj_destroy (item->pj);
++    memset (item, 0, sizeof (struct splite_proj6_cache_item));
++}
++
+ SPATIALITE_PRIVATE void
++reset_proj6_cache (struct splite_internal_cache *cache)
++{
++/* forgetting all the transformations of PROJ */
++    int i;
++    for (i = 0; i < MAX_PROJ6_CACHE; i++)
++	free_proj6_cache_item (&(cache->proj6_cache[i]));
++}
++#endif
++#endif
++
++SPATIALITE_PRIVATE void
+ free_internal_cache (struct splite_internal_cache *cache)
+ {
+ /* freeing an internal cache */
+@@ -913,22 +944,10 @@
+ 
+ #ifndef OMIT_PROJ
+ #ifdef PROJ_NEW			/* supporting new PROJ.6 */
+-    if (cache->proj6_cached_string_1 != NULL)
+-	free (cache->proj6_cached_string_1);
+-    if (cache->proj6_cached_string_2 != NULL)
+-	free (cache->proj6_cached_string_2);
+-    if (cache->proj6_cached_area != NULL)
+-	free (cache->proj6_cached_area);
+-    if (cache->proj6_cached_pj != NULL)
+-	proj_destroy (cache->proj6_cached_pj);
++    reset_proj6_cache (cache);
+     if (cache->PROJ_handle != NULL)
+ 	proj_context_destroy (cache->PROJ_handle);
+     cache->PROJ_handle = NULL;
+-    cache->proj6_cached = 0;
+-    cache->proj6_cached_pj = NULL;
+-    cache->proj6_cached_string_1 = NULL;
+-    cache->proj6_cached_string_2 = NULL;
+-    cache->proj6_cached_area = NULL;
+ #else /* supporting old PROJ.4 */
+     if (cache->PROJ_handle != NULL)
+ 	pj_ctx_free (cache->PROJ_handle);
+@@ -1593,6 +1612,7 @@
+ /* updates the PROJ6 internal cache */
+     int ok = 0;
+     int len;
++    struct splite_proj6_cache_item *item;
+     gaiaProjAreaPtr bbox_in = (gaiaProjAreaPtr) area;
+     struct splite_internal_cache *cache =
+ 	(struct splite_internal_cache *) p_cache;
+@@ -1607,44 +1627,35 @@
+     if (proj_string_1 == NULL || pj == NULL)
+ 	return 0;
+ 
+-/* resetting the PROJ6 internal cache */
+-    if (cache->proj6_cached_string_1 != NULL)
+-	free (cache->proj6_cached_string_1);
+-    if (cache->proj6_cached_string_2 != NULL)
+-	free (cache->proj6_cached_string_2);
+-    if (cache->proj6_cached_area != NULL)
+-	free (cache->proj6_cached_area);
+-    if (cache->proj6_cached_pj != NULL)
+-	proj_destroy (cache->proj6_cached_pj);
++/* forgetting the transformation that was used the longest time ago */
++    free_proj6_cache_item (&(cache->proj6_cache[MAX_PROJ6_CACHE - 1]));
++    memmove (&(cache->proj6_cache[1]), &(cache->proj6_cache[0]),
++	     sizeof (struct splite_proj6_cache_item) * (MAX_PROJ6_CACHE - 1));
+ 
+-/* updating the PROJ6 internal cache */
+-    cache->proj6_cached = 1;
+-    cache->proj6_cached_pj = pj;
++/* the new one goes first */
++    item = &(cache->proj6_cache[0]);
++    item->pj = pj;
+     len = strlen (proj_string_1);
+-    cache->proj6_cached_string_1 = malloc (len + 1);
+-    strcpy (cache->proj6_cached_string_1, proj_string_1);
++    item->string_1 = malloc (len + 1);
++    strcpy (item->string_1, proj_string_1);
+     if (proj_string_2 == NULL)
+-	cache->proj6_cached_string_2 = NULL;
++	item->string_2 = NULL;
+     else
+       {
+ 	  len = strlen (proj_string_2);
+-	  cache->proj6_cached_string_2 = malloc (len + 1);
+-	  strcpy (cache->proj6_cached_string_2, proj_string_2);
++	  item->string_2 = malloc (len + 1);
++	  strcpy (item->string_2, proj_string_2);
+       }
+     if (bbox_in == NULL)
+-	cache->proj6_cached_area = NULL;
++	item->area = NULL;
+     else
+       {
+-	  gaiaProjAreaPtr bbox_out =
+-	      (gaiaProjAreaPtr) (cache->proj6_cached_area);
+-	  if (bbox_out != NULL)
+-	      free (bbox_out);
+-	  bbox_out = malloc (sizeof (gaiaProjArea));
++	  gaiaProjAreaPtr bbox_out = malloc (sizeof (gaiaProjArea));
+ 	  bbox_out->WestLongitude = bbox_in->WestLongitude;
+ 	  bbox_out->SouthLatitude = bbox_in->SouthLatitude;
+ 	  bbox_out->EastLongitude = bbox_in->EastLongitude;
+ 	  bbox_out->NorthLatitude = bbox_in->NorthLatitude;
+-	  cache->proj6_cached_area = bbox_out;
++	  item->area = bbox_out;
+       }
+     return 1;
+ }
+@@ -1660,56 +1671,34 @@
+ 	  if (cache->magic1 == SPATIALITE_CACHE_MAGIC1
+ 	      && cache->magic2 == SPATIALITE_CACHE_MAGIC2)
+ 	    {
+-		if (cache->proj6_cached)
+-		    return cache->proj6_cached_pj;
+-		else
+-		    return NULL;
++		return cache->proj6_cache[0].pj;
+ 	    }
+       }
+     return NULL;		/* invalid cache */
+ }
+ 
+-SPATIALITE_DECLARE int
+-gaiaCurrentCachedProjMatches (const void *p_cache,
+-			      const char
+-			      *proj_string_1,
+-			      const char *proj_string_2, void *area)
++static int
++proj6_cache_item_matches (const struct splite_proj6_cache_item *item,
++			  const char *proj_string_1,
++			  const char *proj_string_2, gaiaProjAreaPtr bbox_1)
+ {
+-/* checking if the currently cached PROJ6 object matches */
+-    int ok = 0;
+-    gaiaProjAreaPtr bbox_1 = (gaiaProjAreaPtr) area;
+-    struct splite_internal_cache *cache =
+-	(struct splite_internal_cache *) p_cache;
+-    if (cache != NULL)
+-      {
+-	  if (cache->magic1 == SPATIALITE_CACHE_MAGIC1
+-	      && cache->magic2 == SPATIALITE_CACHE_MAGIC2)
+-	      ok = 1;
+-      }
+-    if (!ok)
+-	return 0;		/* invalid cache */
+-    if (proj_string_1 == NULL)
+-	return 0;		/* invalid request */
+-    if (cache->proj6_cached == 0)
+-	return 0;		/* there is no PROJ6 object currently cached */
+-
+ /* checking all definitions */
+-    if (strcmp (proj_string_1, cache->proj6_cached_string_1) != 0)
++    if (strcmp (proj_string_1, item->string_1) != 0)
+ 	return 0;		/* mismatching string #1 */
+-    if (proj_string_2 == NULL && cache->proj6_cached_string_2 == NULL)
++    if (proj_string_2 == NULL && item->string_2 == NULL)
+ 	;
+-    else if (proj_string_2 != NULL && cache->proj6_cached_string_2 != NULL)
++    else if (proj_string_2 != NULL && item->string_2 != NULL)
+       {
+-	  if (strcmp (proj_string_2, cache->proj6_cached_string_2) != 0)
++	  if (strcmp (proj_string_2, item->string_2) != 0)
+ 	      return 0;		/* mismatching string #2 */
+       }
+     else
+ 	return 0;		/* mismatching string #2 */
+-    if (bbox_1 == NULL && cache->proj6_cached_area == NULL)
++    if (bbox_1 == NULL && item->area == NULL)
+ 	;
+-    else if (bbox_1 != NULL && cache->proj6_cached_area != NULL)
++    else if (bbox_1 != NULL && item->area != NULL)
+       {
+-	  gaiaProjAreaPtr bbox_2 = (gaiaProjAreaPtr) (cache->proj6_cached_area);
++	  gaiaProjAreaPtr bbox_2 = (gaiaProjAreaPtr) (item->area);
+ 	  if (bbox_1->WestLongitude != bbox_2->WestLongitude)
+ 	      return 0;
+ 	  if (bbox_1->SouthLatitude != bbox_2->SouthLatitude)
+@@ -1723,5 +1712,47 @@
+ 	return 0;		/* mismatching area */
+ 
+     return 1;			/* anything nicely matches */
++}
++
++SPATIALITE_DECLARE int
++gaiaCurrentCachedProjMatches (const void *p_cache,
++			      const char
++			      *proj_string_1,
++			      const char *proj_string_2, void *area)
++{
++/* looking for a cached PROJ6 object that matches, which becomes the current one */
++    int ok = 0;
++    int i;
++    gaiaProjAreaPtr bbox = (gaiaProjAreaPtr) area;
++    struct splite_internal_cache *cache =
++	(struct splite_internal_cache *) p_cache;
++    if (cache != NULL)
++      {
++	  if (cache->magic1 == SPATIALITE_CACHE_MAGIC1
++	      && cache->magic2 == SPATIALITE_CACHE_MAGIC2)
++	      ok = 1;
++      }
++    if (!ok)
++	return 0;		/* invalid cache */
++    if (proj_string_1 == NULL)
++	return 0;		/* invalid request */
++    for (i = 0; i < MAX_PROJ6_CACHE; i++)
++      {
++	  struct splite_proj6_cache_item item = cache->proj6_cache[i];
++	  if (item.pj == NULL)
++	      return 0;		/* there are no more */
++	  if (!proj6_cache_item_matches
++	      (&item, proj_string_1, proj_string_2, bbox))
++	      continue;
++	  if (i > 0)
++	    {
++		/* it is the last one that was used, so it goes first */
++		memmove (&(cache->proj6_cache[1]), &(cache->proj6_cache[0]),
++			 sizeof (struct splite_proj6_cache_item) * i);
++		cache->proj6_cache[0] = item;
++	    }
++	  return 1;
++      }
++    return 0;
+ }
+ #endif
+--- a/src/gaiageo/gg_transform.c
++++ b/src/gaiageo/gg_transform.c
+@@ -43,6 +43,13 @@
+  
+ */
+ 
++/*
++ Modified on 2026-12-25 for https://github.com/agescura/spatialite-data
++
++ This file is derived from the Original Code of Alessandro Furieri. The
++ transformations made with another proj.db are forgotten.
++*/
++
+ #include <sys/types.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+@@ -123,6 +130,7 @@
+ 		if (!proj_context_set_database_path
+ 		    (cache->PROJ_handle, path, NULL, NULL))
+ 		    return NULL;
++		reset_proj6_cache (cache);
+ 		return proj_context_get_database_path (cache->PROJ_handle);
+ 	    }
+       }
+--- a/src/headers/spatialite_private.h
++++ b/src/headers/spatialite_private.h
+@@ -42,6 +42,13 @@
+  
+ */
+ 
++/*
++ Modified on 2026-12-25 for https://github.com/agescura/spatialite-data
++
++ This file is derived from the Original Code of Alessandro Furieri. A connection
++ remembers several transformations of PROJ, and not only the last one.
++*/
++
+ #include <time.h>
+ #include <stdarg.h>
+ 
+@@ -173,6 +180,16 @@
+ 
+ #define MAX_XMLSCHEMA_CACHE	16
+ 
++    struct splite_proj6_cache_item
++    {
++	void *pj;
++	char *string_1;
++	char *string_2;
++	void *area;
++    };
++
++#define MAX_PROJ6_CACHE	8
++
+     struct splite_internal_cache
+     {
+ 	unsigned char magic1;
+@@ -229,11 +246,8 @@
+ 	int buffer_join_style;
+ 	double buffer_mitre_limit;
+ 	int buffer_quadrant_segments;
+-	int proj6_cached;
+-	void *proj6_cached_pj;
+-	char *proj6_cached_string_1;
+-	char *proj6_cached_string_2;
+-	void *proj6_cached_area;
++	/* the transformations of PROJ, the last one that was used first */
++	struct splite_proj6_cache_item proj6_cache[MAX_PROJ6_CACHE];
+ 	int is_pause_enabled;
+     };
+ 
+@@ -294,6 +308,9 @@
+ 
+     SPATIALITE_PRIVATE void free_internal_cache (struct splite_internal_cache
+ 						 *cache);
++
++    SPATIALITE_PRIVATE void reset_proj6_cache (struct splite_internal_cache
++					       *cache);
+ 
+     SPATIALITE_PRIVATE void free_internal_cache_topologies (void *first);
+ 

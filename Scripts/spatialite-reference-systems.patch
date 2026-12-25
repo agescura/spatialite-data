@@ -1,0 +1,192 @@
+Four functions made queries of their own in every row.
+
+ST_Transform() looks in spatial_ref_sys for the names of the two reference
+systems, and ST_Distance(), ST_Length() and ST_Perimeter() on the ellipsoid look
+for its size. SpatiaLite 5.1.0 does it for each row, and with points it takes longer
+than the calculation itself.
+
+Now they keep what they found with sqlite3_set_auxdata(), if the SRID of
+ST_Transform() or the last argument of the others is a constant. SQLite forgets it
+when the statement ends, so a change in spatial_ref_sys is in the next one. What is
+not found is not kept.
+
+--- a/src/spatialite/spatialite.c
++++ b/src/spatialite/spatialite.c
+@@ -48,6 +48,14 @@
+ */
+ 
+ /*
++ Modified on 2026-12-25 for https://github.com/agescura/spatialite-data
++
++ This file is derived from the Original Code of Alessandro Furieri.
++ ST_Transform(), ST_Distance(), ST_Length() and ST_Perimeter() look for a
++ reference system only once in each statement, and not in every row.
++*/
++
++/*
+  
+ CREDITS:
+ 
+@@ -22594,6 +22602,47 @@
+     return 0;
+ }
+ 
++struct aux_ellipsoid
++{
++/* the ellipsoid of a SRID, for the next rows of the same statement */
++    int srid;
++    double a;
++    double b;
++    double rf;
++};
++
++static int
++getStatementEllipsoidParams (sqlite3_context * context, int arg, int srid,
++			     double *a, double *b, double *rf)
++{
++/*
++/ the same as getEllipsoidParams(), but it looks for the SRID only once if the
++/ argument is a constant. SQLite forgets it when the statement ends, so a
++/ change in SPATIAL_REF_SYS is always seen by the next one
++*/
++    struct aux_ellipsoid *aux = sqlite3_get_auxdata (context, arg);
++    if (aux == NULL || aux->srid != srid)
++      {
++	  if (!getEllipsoidParams
++	      (sqlite3_context_db_handle (context), srid, a, b, rf))
++	      return 0;
++	  aux = sqlite3_malloc (sizeof (struct aux_ellipsoid));
++	  if (aux != NULL)
++	    {
++		aux->srid = srid;
++		aux->a = *a;
++		aux->b = *b;
++		aux->rf = *rf;
++		sqlite3_set_auxdata (context, arg, aux, sqlite3_free);
++	    }
++	  return 1;
++      }
++    *a = aux->a;
++    *b = aux->b;
++    *rf = aux->rf;
++    return 1;
++}
++
+ static void
+ fnct_FromEWKB (sqlite3_context * context, int argc, sqlite3_value ** argv)
+ {
+@@ -23697,7 +23746,67 @@
+ 
+ #ifndef OMIT_PROJ		/* including PROJ.4 */
+ 
++#ifdef PROJ_NEW			/* supporting new PROJ.6 */
++struct aux_transform
++{
++/* the names of two SRIDs, for the next rows of the same statement */
++    int srid_from;
++    int srid_to;
++    char *proj_from;
++    char *proj_to;
++};
++
+ static void
++free_aux_transform (void *p)
++{
++    struct aux_transform *aux = (struct aux_transform *) p;
++    if (aux->proj_from != NULL)
++	free (aux->proj_from);
++    if (aux->proj_to != NULL)
++	free (aux->proj_to);
++    free (aux);
++}
++
++static char *
++copy_proj_name (const char *name)
++{
++    char *copy = malloc (strlen (name) + 1);
++    strcpy (copy, name);
++    return copy;
++}
++
++static void
++getStatementAuthNames (sqlite3_context * context, int srid_from, int srid_to,
++		       char **proj_from, char **proj_to)
++{
++/*
++/ the AUTH_NAME:AUTH_SRID of both SRIDs. It looks for them only once if the
++/ second argument of ST_Transform() is a constant. SQLite forgets them when
++/ the statement ends, so a change in SPATIAL_REF_SYS is always seen by the
++/ next one
++*/
++    sqlite3 *sqlite = sqlite3_context_db_handle (context);
++    struct aux_transform *aux = sqlite3_get_auxdata (context, 1);
++    if (aux != NULL && aux->srid_from == srid_from && aux->srid_to == srid_to)
++      {
++	  *proj_from = copy_proj_name (aux->proj_from);
++	  *proj_to = copy_proj_name (aux->proj_to);
++	  return;
++      }
++    getProjAuthNameSrid (sqlite, srid_from, proj_from);
++    getProjAuthNameSrid (sqlite, srid_to, proj_to);
++    if (*proj_from == NULL || *proj_to == NULL)
++	return;
++    aux = malloc (sizeof (struct aux_transform));
++    aux->srid_from = srid_from;
++    aux->srid_to = srid_to;
++    aux->proj_from = copy_proj_name (*proj_from);
++    aux->proj_to = copy_proj_name (*proj_to);
++    sqlite3_set_auxdata (context, 1, aux, free_aux_transform);
++}
++#endif
++
++static void
+ fnct_Transform (sqlite3_context * context, int argc, sqlite3_value ** argv)
+ {
+ /* SQL function:
+@@ -23859,8 +23968,8 @@
+ #ifdef PROJ_NEW			/* supporting new PROJ.6 */
+ 	  if (proj_string_1 == NULL && proj_string_2 == NULL)
+ 	    {
+-		getProjAuthNameSrid (sqlite, srid_from, &proj_from);
+-		getProjAuthNameSrid (sqlite, srid_to, &proj_to);
++		getStatementAuthNames (context, srid_from, srid_to, &proj_from,
++				       &proj_to);
+ 		proj_string_1 = proj_from;
+ 		proj_string_2 = proj_to;
+ 		check_origin_destination = 1;
+@@ -25129,7 +25238,6 @@
+     double b;
+     double rf;
+     gaiaGeomCollPtr geo = NULL;
+-    sqlite3 *sqlite = sqlite3_context_db_handle (context);
+     int gpkg_amphibious = 0;
+     int gpkg_mode = 0;
+     struct splite_internal_cache *cache = sqlite3_user_data (context);
+@@ -25167,7 +25275,8 @@
+ 	  if (use_ellipsoid >= 0)
+ 	    {
+ 		/* attempting to identify the corresponding ellipsoid */
+-		if (getEllipsoidParams (sqlite, geo->Srid, &a, &b, &rf))
++		if (getStatementEllipsoidParams
++		    (context, 1, geo->Srid, &a, &b, &rf))
+ 		  {
+ 		      double l;
+ 		      int ib;
+@@ -28053,7 +28162,6 @@
+     double b;
+     double rf;
+     int ret;
+-    sqlite3 *sqlite = sqlite3_context_db_handle (context);
+     void *data = sqlite3_user_data (context);
+     int gpkg_amphibious = 0;
+     int gpkg_mode = 0;
+@@ -28112,7 +28220,8 @@
+ 		  }
+ 
+ 		/* attempting to identify the corresponding ellipsoid */
+-		if (getEllipsoidParams (sqlite, geo1->Srid, &a, &b, &rf))
++		if (getStatementEllipsoidParams
++		    (context, 2, geo1->Srid, &a, &b, &rf))
+ 		  {
+ 		      gaiaGeomCollPtr shortest;
+ 		      if (data != NULL)

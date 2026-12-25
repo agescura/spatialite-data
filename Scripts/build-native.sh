@@ -26,8 +26,21 @@ PROJ_SHA256=26b62002f5ab5c8b0ea77172b7dcff32e01a69b080e473f3a3b8bf2de5e23fc6
 SPATIALITE_VERSION=5.1.0
 SPATIALITE_URL=https://www.gaia-gis.it/gaia-sins/libspatialite-sources/libspatialite-$SPATIALITE_VERSION.tar.gz
 SPATIALITE_SHA256=43be2dd349daffe016dd1400c5d11285828c22fea35ca5109f21f3ed50605080
-SPATIALITE_PATCHES=(spatialite-routing-cursors.patch spatialite-measures.patch)
-SPATIALITE_PATCHED=(spatialite/virtualrouting.c gaiageo/gg_relations.c gaiageo/gg_relations_ext.c)
+SPATIALITE_PATCHES=(
+  spatialite-routing-cursors.patch
+  spatialite-measures.patch
+  spatialite-transformations.patch
+  spatialite-reference-systems.patch
+)
+SPATIALITE_PATCHED=(
+  spatialite/virtualrouting.c
+  gaiageo/gg_relations.c
+  gaiageo/gg_relations_ext.c
+  connection_cache/alloc_cache.c
+  gaiageo/gg_transform.c
+  headers/spatialite_private.h
+  spatialite/spatialite.c
+)
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=${BUILD_DIR:-$ROOT/.build/native}
