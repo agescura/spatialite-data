@@ -12,6 +12,9 @@ struct RootView: View {
                     NavigationLink("Store geometries") {
                         GeometryColumnsView()
                     }
+                    NavigationLink("From latitude and longitude") {
+                        ExistingTableView()
+                    }
                 }
                 Section("Measuring") {
                     NavigationLink("Distances and lengths") {
@@ -33,6 +36,9 @@ struct RootView: View {
                     }
                     NavigationLink("Only what the map shows") {
                         VisibleRegionView()
+                    }
+                    NavigationLink("Across the 180° meridian") {
+                        Meridian180View()
                     }
                     NavigationLink("Groups on a map") {
                         ClustersView()
@@ -70,6 +76,9 @@ struct RootView: View {
                     }
                     NavigationLink("Simplify and compress") {
                         SimplifyView()
+                    }
+                    NavigationLink("Repair a drawn area") {
+                        RepairAreasView()
                     }
                 }
                 Section("Formats") {

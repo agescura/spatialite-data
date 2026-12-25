@@ -5,7 +5,8 @@ iPad, Mac, Apple TV, Apple Vision Pro and Apple Watch.
 
 Every screen explains the case and lets you try it. The code of each case is in one file, with the SQL that it
 generates in a comment. The data is a small map of Barcelona that the app creates the first time: the districts
-have fewer corners than the real ones, and the hikes are invented.
+have fewer corners than the real ones, and the hikes and the cafés are invented. One case is in Fiji, at the 180°
+meridian.
 
 ## Run it
 
@@ -35,12 +36,14 @@ work, use an iPhone.
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | [Set up a spatial database](Shared/01-GettingStarted-Setup.swift)            | Prepare a database that stores and queries geometries            |
 | [Store geometries](Shared/01-GettingStarted-GeometryColumns.swift)           | Save geometries in a table and read them back                    |
+| [From latitude and longitude](Shared/01-GettingStarted-ExistingTable.swift)  | Add geometries to a table that has two columns of numbers        |
 | [Distances and lengths](Shared/02-Measuring-DistanceAndLength.swift)         | Measure in meters                                                |
 | [Areas and coordinate systems](Shared/02-Measuring-AreaAndProjection.swift)  | Measure areas, and store geometries in another coordinate system |
 | [What is near me?](Shared/03-Searching-Nearby.swift)                         | Find the places inside a radius                                  |
 | [Places in sections](Shared/03-Searching-Sections.swift)                     | Group the places by their distance, direction or district        |
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
+| [Across the 180° meridian](Shared/03-Searching-Meridian180.swift)            | Search where the longitude goes from 180° to -180°               |
 | [Groups on a map](Shared/03-Searching-Clusters.swift)                        | Show how many photos there are in each part of a map             |
 | [Heat map](Shared/03-Searching-HexagonGrid.swift)                            | Group the photos in hexagons of the same size                    |
 | [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
@@ -52,6 +55,7 @@ work, use an iPhone.
 | [The squares you have explored](Shared/05-Processing-ExploredSquares.swift)  | Count the squares of a grid where somebody has been              |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |
+| [Repair a drawn area](Shared/05-Processing-RepairAreas.swift)                | Find what is wrong in an area, and repair it                     |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
 | [Read and write KML and GML](Shared/06-Formats-KML.swift)                    | Read files of Google Earth, and write the places for it          |
 | [Elevation profile](Shared/06-Formats-Elevation.swift)                       | Store routes with elevation, and draw their profile              |

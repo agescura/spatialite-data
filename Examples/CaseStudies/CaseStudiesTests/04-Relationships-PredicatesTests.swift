@@ -60,7 +60,59 @@ struct PredicatesTests {
         }
     }
 
+    @Test(
+        arguments: [
+            (1, [], ["Ciutat Vella", "Eixample"]),
+            (2, ["Ciutat Vella"], ["Ciutat Vella"]),
+            (6, ["Eixample"], ["Eixample"]),
+            (8, [], ["Eixample"]),
+        ]
+    )
+    func theDistrictsOfAPlace(placeID: Place.ID, within: [String], covered: [String]) throws {
+        try withDatabase { db in
+            let districts = try RelatedShapes(placeID: placeID).fetch(db).districts
+            #expect(districts.filter(\.isWithin).map(\.name) == within)
+            #expect(districts.filter(\.isCovered).map(\.name) == covered)
+        }
+    }
+
+    @Test func theDistrictsAreTheOnesOfThePlainSQL() throws {
+        try withDatabase { db in
+            for place in try Place.order(by: \.id).fetchAll(db) {
+                let plain = try #sql(
+                    """
+                    SELECT districts.name, ST_Within(location, boundary), ST_CoveredBy(location, boundary)
+                    FROM places, districts
+                    WHERE places.id = \(place.id)
+                    ORDER BY districts.id
+                    """,
+                    as: (String, Bool, Bool).self
+                )
+                .fetchAll(db)
+                let districts = try Place.districts(of: place.id).fetchAll(db)
+                #expect(districts.filter(\.isWithin).map(\.name) == plain.filter(\.1).map(\.0))
+                #expect(districts.filter(\.isCovered).map(\.name) == plain.filter(\.2).map(\.0))
+            }
+        }
+    }
+
     @Test func generatesTheSQLInTheComment() {
+        #expect(
+            Place.districts(of: 1).query.debugDescription == """
+                SELECT "districts"."name" AS "name", \
+                ST_Within("places"."location", "districts"."boundary") = 1 AS "isWithin", \
+                ST_Intersects("places"."location", "districts"."boundary") = 1 AS "isCovered"
+                FROM "places"
+                JOIN "districts" ON ("districts"."rowid" IN (\
+                SELECT "pkid" FROM (SELECT "places"."location" AS "frame") \
+                CROSS JOIN "idx_districts_boundary" \
+                WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
+                AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                ) AND "districts"."rowid" IS NOT NULL)
+                WHERE (("places"."id") = (1))
+                ORDER BY "districts"."id"
+                """
+        )
         #expect(
             Place.related(to: 1, by: .contains).query.debugDescription == """
                 SELECT "places"."id", "places"."name", "places"."location"

@@ -54,10 +54,37 @@ struct TimedTrackTests {
         }
     }
 
+    @Test func nobodyKnowsWhereItWasWithAWrongClock() throws {
+        try withDatabase { db in
+            for minutes in [0.0, 2, 8, 15] {
+                let good = try #require(try RideAtATime(id: 1, minutes: minutes).fetch(db).moment)
+                #expect(good.isInOrder)
+                #expect(good.position != nil)
+                let wrong = try #require(try RideAtATime(id: 2, minutes: minutes).fetch(db).moment)
+                #expect(!wrong.isInOrder)
+                #expect(wrong.position == nil)
+                #expect(wrong.line.isEmpty)
+            }
+            // La Boqueria was before the Catedral.
+            #expect(try RideAtATime(id: 2).fetch(db).places.map(\.id) == [1, 3, 2, 4, 6, 7])
+            let plain = try #sql(
+                """
+                SELECT ST_IsValidTrajectory(path), ST_TrajectoryInterpolatePoint(path, ST_MinM(path) + 120) IS NULL
+                FROM rides ORDER BY id
+                """,
+                as: (Bool, Bool).self
+            )
+            .fetchAll(db)
+            #expect(plain.map(\.0) == [true, false])
+            #expect(plain.map(\.1) == [false, true])
+        }
+    }
+
     @Test func generatesTheSQLInTheComment() {
         #expect(
             Ride.moment(id: 1, time: 60).query.debugDescription == """
-                SELECT CASE WHEN 60.0 BETWEEN ST_MinM("rides"."path") AND ST_MaxM("rides"."path") \
+                SELECT ST_IsValidTrajectory("rides"."path") = 1 AS "isInOrder", \
+                CASE WHEN 60.0 BETWEEN ST_MinM("rides"."path") AND ST_MaxM("rides"."path") \
                 THEN ST_TrajectoryInterpolatePoint("rides"."path", 60.0) END AS "position", \
                 ST_CollectionExtract(ST_LocateBetween("rides"."path", 0.0, 60.0), 2) AS "done"
                 FROM "rides"
