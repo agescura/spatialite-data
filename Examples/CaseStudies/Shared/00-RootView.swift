@@ -96,6 +96,9 @@ struct RootView: View {
                     NavigationLink("A route with stops") {
                         StopsView()
                     }
+                    NavigationLink("By car or on foot") {
+                        ThereAndBackView()
+                    }
                 }
                 #if os(iOS)
                     Section("iOS") {

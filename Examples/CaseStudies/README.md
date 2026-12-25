@@ -59,6 +59,7 @@ work, use an iPhone.
 | [Where do we meet?](Shared/07-Networks-MeetingPoint.swift)                   | Find the best corner for two people to meet                      |
 | [Which station is the closest?](Shared/07-Networks-ClosestStation.swift)     | Divide a city between its stations, along the streets            |
 | [A route with stops](Shared/07-Networks-Stops.swift)                         | Visit several places, and draw the walk as one line              |
+| [By car or on foot](Shared/07-Networks-ThereAndBack.swift)                   | Have two networks of the same streets, with their directions     |
 
 ## Cases for one platform
 

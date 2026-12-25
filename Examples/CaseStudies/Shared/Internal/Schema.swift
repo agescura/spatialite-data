@@ -228,6 +228,9 @@ extension DependencyValues {
         migrator.registerMigration("Create stations") { db in
             try Station.createTable(db)
         }
+        migrator.registerMigration("Create roads") { db in
+            try Road.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database
