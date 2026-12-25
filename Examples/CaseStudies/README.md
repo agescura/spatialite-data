@@ -45,6 +45,7 @@ work, use an iPhone.
 | [Heat map](Shared/03-Searching-HexagonGrid.swift)                            | Group the photos in hexagons of the same size                    |
 | [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
 | [Which place serves each area?](Shared/03-Searching-ServiceAreas.swift)      | Divide a map by the closest place                                |
+| [Which route is it?](Shared/03-Searching-SimilarRoutes.swift)                | Know which route somebody followed, from their track             |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |

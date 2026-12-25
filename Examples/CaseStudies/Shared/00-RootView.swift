@@ -46,6 +46,9 @@ struct RootView: View {
                     NavigationLink("Which place serves each area?") {
                         ServiceAreasView()
                     }
+                    NavigationLink("Which route is it?") {
+                        SimilarRoutesView()
+                    }
                 }
                 Section("Relationships") {
                     NavigationLink("Contain, cover, touch, intersect") {
