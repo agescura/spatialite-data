@@ -22,7 +22,9 @@ struct GeometryColumnsTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)))
+    // The limit is only for an update that never arrives. The time also counts while the test waits for
+    // the main actor, which the other tests use too, so it can be the one of all of them.
+    @Test(.timeLimit(.minutes(10)))
     func fetchAllUpdatesItself() async throws {
         try await withDatabaseWriter { database in
             @FetchAll(SavedPlace.order { $0.id.desc() }) var places
