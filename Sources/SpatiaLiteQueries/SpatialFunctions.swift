@@ -916,8 +916,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     ) -> SQLQueryExpression<Double?>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: SingleLine, Other.QueryValue.Reference == QueryValue.Reference {
         // ST_FrechetDistance only looks at the points of the lines, so they need more of them. From 1,024, GEOS keeps the
-        // distances in another way, and never ends if the lines are not alike. The functions crash with a line of one
-        // point, which has no length.
+        // distances in another way, which is extremely slow if the lines are not alike. The functions crash with a line of
+        // one point, which has no length.
         func isShort(_ line: QueryFragment) -> QueryFragment {
             "ST_NumPoints(\(line)) + ST_Length(\(line)) / \(meters) < 1024"
         }

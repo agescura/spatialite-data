@@ -62,7 +62,7 @@ import Testing
         }
     }
 
-    // GEOS never ends with 1,024 points if the lines are not alike.
+    // With 1,024 points, GEOS is extremely slow if the lines are not alike.
     @Test func aLineWithTooManyPointsHasNoDistance() throws {
         let there = line("LINESTRING(0 0, 1022 0)")
         let back = line("LINESTRING(1022 0, 0 0)")
