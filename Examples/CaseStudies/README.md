@@ -47,6 +47,7 @@ work, use an iPhone.
 | [Which place serves each area?](Shared/03-Searching-ServiceAreas.swift)      | Divide a map by the closest place                                |
 | [Which route is it?](Shared/03-Searching-SimilarRoutes.swift)                | Know which route somebody followed, from their track             |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
+| [Cross, overlap, equal, disjoint](Shared/04-Relationships-Crossings.swift)   | Compare shapes with the other relationships                      |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |

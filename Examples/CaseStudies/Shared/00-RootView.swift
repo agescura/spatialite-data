@@ -54,6 +54,9 @@ struct RootView: View {
                     NavigationLink("Contain, cover, touch, intersect") {
                         PredicatesView()
                     }
+                    NavigationLink("Cross, overlap, equal, disjoint") {
+                        CrossingsView()
+                    }
                 }
                 Section("Processing") {
                     NavigationLink("The area you have walked") {
