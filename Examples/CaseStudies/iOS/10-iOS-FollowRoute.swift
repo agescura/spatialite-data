@@ -49,7 +49,7 @@
     extension Route {
         // The SQL, where `point` is MakePoint(2.155375, 41.375, 4326), `line` and `position` are the
         // route and the point in UTM, and `closest` is all that it takes to find the closest point in
-        // meters, because ST_ClosestPoint looks for it in degrees:
+        // meters, because SpatiaLite looks for it in degrees:
         //
         // SELECT "routes"."path" AS "path",
         //   ST_Transform(Line_Substring((SELECT CASE WHEN ST_Length("g1") < 1e999 THEN "g1" END

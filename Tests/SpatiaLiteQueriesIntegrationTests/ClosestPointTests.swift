@@ -3,6 +3,11 @@ import SpatiaLiteQueries
 import SQLiteData
 import Testing
 
+@Table private struct Trail: Identifiable {
+    let id: Int
+    var path: Geometry<LineString>
+}
+
 struct ClosestPointTests {
     let database: any DatabaseWriter
 
@@ -65,6 +70,58 @@ struct ClosestPointTests {
         }
 
         #expect(abs(distance / closestSample - 1) < 0.0001)
+    }
+
+    // The typed query does not use ST_ClosestPoint with a line, because it is slow.
+    @Test func theClosestPointOfALineIsTheOneOfSpatiaLite() throws {
+        // One of the trails has no length, and others stop in the same place or cross themselves.
+        let trails = (1...60).map { id in
+            Trail(
+                id: id,
+                path: Geometry((0...(1 + id % 9)).map { step in
+                    let step = id == 60 ? 0 : step - step % (1 + id % 2)
+                    return Coordinate(
+                        latitude: 41.3 + Double((id * 37 + step * 53) % 101) / 500,
+                        longitude: 2.1 + Double((id * 71 + step * 29) % 97) / 500
+                    )
+                })
+            )
+        }
+        try database.write { db in
+            try db.execute(sql: "CREATE TABLE trails (id INTEGER PRIMARY KEY NOT NULL)")
+            _ = try Trail.addGeometryColumn(\.path).fetchOne(db)
+            try Trail.insert { trails }.execute(db)
+        }
+        try expectSameRows(
+            Trail.order(by: \.id).select {
+                let closest = $0.path.closestPoint(to: place)
+                return ($0.path.distance(to: place), closest.distance(to: place), closest.wkt())
+            },
+            """
+            SELECT ST_Distance(closest, place, 1), ST_Distance(closest, place, 1), AsText(closest) FROM (
+                SELECT id, place, ScaleCoords(
+                    ST_ClosestPoint(ScaleCoords(path, scale, 1), ScaleCoords(place, scale, 1)), 1 / scale, 1
+                ) AS closest
+                FROM trails, (
+                    SELECT
+                        MakePoint(2.17, 41.387, 4326) AS place,
+                        cos(radians(41.387)) * (1 + 0.00673949674 * pow(cos(radians(41.387)), 2)) AS scale
+                )
+            )
+            ORDER BY id
+            """,
+            in: database
+        )
+        let distances = try database.read { try Trail.select { $0.path.distance(to: place) }.fetchAll($0) }
+        #expect(distances.allSatisfy { $0 > 0 })
+    }
+
+    // What cannot be projected has infinite coordinates. The closest point is in the part that does not.
+    @Test(arguments: ["2 41, 1e999 42", "2 41, -1e999 42", "2 41, 3 1e999", "2 41, 3 -1e999"])
+    func noInfiniteCoordinateIsTheClosest(points: String) throws {
+        let line = #sql("GeomFromText('LINESTRING(\(raw: points))', 4326)", as: Geometry<LineString>.self)
+        let closest = try database.read { try Select(line.closestPoint(to: place).wkt()).fetchOne($0) ?? nil }
+        #expect(closest == "POINT(2 41)")
     }
 
     @Test func choosesTheClosestOfManyPointsInMeters() throws {
