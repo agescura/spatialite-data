@@ -37,6 +37,9 @@ struct RootView: View {
                     NavigationLink("Only what the map shows") {
                         VisibleRegionView()
                     }
+                    NavigationLink("Across the 180° meridian") {
+                        Meridian180View()
+                    }
                     NavigationLink("Groups on a map") {
                         ClustersView()
                     }

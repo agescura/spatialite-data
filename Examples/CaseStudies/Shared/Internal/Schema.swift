@@ -240,6 +240,9 @@ extension DependencyValues {
         migrator.registerMigration("Add the locations of the cafes") { db in
             try Cafe.addLocations(db)
         }
+        migrator.registerMigration("Create ports") { db in
+            try Port.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database

@@ -42,6 +42,7 @@ work, use an iPhone.
 | [Places in sections](Shared/03-Searching-Sections.swift)                     | Group the places by their distance, direction or district        |
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
+| [Across the 180° meridian](Shared/03-Searching-Meridian180.swift)            | Search where the longitude goes from 180° to -180°               |
 | [Groups on a map](Shared/03-Searching-Clusters.swift)                        | Show how many photos there are in each part of a map             |
 | [Heat map](Shared/03-Searching-HexagonGrid.swift)                            | Group the photos in hexagons of the same size                    |
 | [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
