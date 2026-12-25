@@ -53,8 +53,8 @@ public enum PointM: Measured {
 
 /// One line with a measure in each position, for example a track with the time.
 ///
-/// The functions that cut a line lose the measures. `portion(fromMeasure:toMeasure:)` keeps them, and for the others there is
-/// `withoutMeasures()`.
+/// The functions that cut a line lose the measures, and give a line without them. `portion(fromMeasure:toMeasure:)` keeps
+/// them.
 public enum LineStringM: SingleLine, Measured {
     public typealias PointShape = PointM
     public typealias PartsShape = Curves
@@ -270,6 +270,30 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         SQLQueryExpression(
             calculatingOnce("\(self)") { ifItHasALength($0, "ST_AddMeasure(\($0), \(start), \(end))") }
         )
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == LineStringM {
+    /// The part of the line between two fractions of its length, which go from 0 at the start to 1 at the end, without its
+    /// measures. `portion(fromMeasure:toMeasure:)` keeps them.
+    public func portion<Start: QueryExpression, End: QueryExpression>(
+        from start: Start = 0.0,
+        to end: End = 1.0
+    ) -> SQLQueryExpression<Spatial<LineString, QueryValue.Reference, Nullable>>
+    where
+        Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
+        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
+    {
+        withoutMeasures().portion(from: start, to: end)
+    }
+
+    /// The point at a fraction of the length of the line, without its measure: 0 is the start, 1 is the end, and 0.5 is half
+    /// the way. `point(atMeasure:)` keeps it.
+    public func point<Fraction: QueryExpression>(
+        at fraction: Fraction
+    ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
+    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
+        withoutMeasures().point(at: fraction)
     }
 }
 

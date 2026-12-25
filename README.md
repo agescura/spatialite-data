@@ -770,8 +770,8 @@ let (place, halfHour, time) = try Ride
   of the line.
 * The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
   time, `point(atMeasure:)` is `nil`.
-* SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)`, does not have
-  them. To cut a line by its length, use `withoutMeasures()` first.
+* SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)` or
+  `portion(from:to:)`, does not have them.
 * GeoJSON, KML and GML do not have the measures.
 
 ### KML and GML

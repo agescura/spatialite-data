@@ -235,13 +235,18 @@ import Testing
         #expect(try text(path.merged()) == "LINESTRING(0 0, 5 0.1, 10 0)")
         #expect(try text(path.makeValid()) == "LINESTRING(0 0, 5 0.1, 10 0)")
         #expect(try text(path.union()) == "LINESTRING(0 0, 5 0.1, 10 0)")
+        let straight = measured("LINESTRING M(0 0 7, 10 0 9)")
+        #expect(try text(straight.portion(from: 0.2, to: 0.5)) == "LINESTRING(2 0, 5 0)")
+        #expect(try text(straight.portion(to: 0.5)) == "LINESTRING(0 0, 5 0)")
+        #expect(try text(straight.point(at: 0.5)) == "POINT(5 0)")
         #expect(try text(path.startPoint()) == "POINT M(0 0 7)")
         #expect(try text(path.endPoint()) == "POINT M(10 0 9)")
         #expect(try text(path.reverse()) == "LINESTRING M(10 0 9, 5 0.1 8, 0 0 7)")
         #expect(try text(path.dissolvePoints()) == "MULTIPOINT(0 0, 5 0.1, 10 0)")
         let results: [any QueryExpression] = [
             path.offset(meters: 1), path.points(every: 3), path.buffer(meters: 1), path.convexHull(),
-            path.closestPoint(to: area), path.crossings(with: path.reverse()), path.withoutMeasures().portion(to: 0.5),
+            path.closestPoint(to: area), path.crossings(with: path.reverse()), path.portion(to: 0.5),
+            path.point(at: 0.5),
         ]
         for result in results {
             #expect(try text(result)?.contains("M(") != true)

@@ -89,7 +89,7 @@ extension QueryExpression where QueryValue: SpatialValue {
         QueryValue.Shape.canHaveElevation ? "CastToXY(\(result))" : result
     }
 
-    // GEOS keeps the elevation, but gives a measure of 0 to every point.
+    // GEOS keeps the elevation, but gives a measure of 0 to every point, and so do the functions that cut a line.
     fileprivate func withoutMeasures(_ result: QueryFragment) -> QueryFragment {
         QueryValue.Shape.isMeasured ? "CastToXY(\(result))" : result
     }
@@ -877,23 +877,17 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, Nullable>>
     where
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
-        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?,
-        // Line_Substring gives a measure of 0 to every point.
-        QueryValue.Shape.PartsShape.PointShape == QueryValue.Shape.PointShape
+        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
-        SQLQueryExpression("Line_Substring(\(lineWithLength), \(start), \(end))")
+        SQLQueryExpression(withoutMeasures("Line_Substring(\(lineWithLength), \(start), \(end))"))
     }
 
     /// The point at a fraction of the length of the line: 0 is the start, 1 is the end, and 0.5 is half the way.
     public func point<Fraction: QueryExpression>(
         at fraction: Fraction
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
-    where
-        Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double?,
-        // And so does ST_Line_Interpolate_Point.
-        QueryValue.Shape.PartsShape.PointShape == QueryValue.Shape.PointShape
-    {
-        SQLQueryExpression("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))")
+    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
+        SQLQueryExpression(withoutMeasures("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))"))
     }
 
     /// The line at a distance from this one: to its left, or to its right if the distance is negative. For example, it
