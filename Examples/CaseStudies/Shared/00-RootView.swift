@@ -76,6 +76,9 @@ struct RootView: View {
                     NavigationLink("Elevation profile") {
                         ElevationView()
                     }
+                    NavigationLink("Where and when") {
+                        TimedTrackView()
+                    }
                 }
                 Section("Networks") {
                     NavigationLink("Find a route") {
