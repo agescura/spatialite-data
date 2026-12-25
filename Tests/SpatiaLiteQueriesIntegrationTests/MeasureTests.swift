@@ -258,6 +258,73 @@ import Testing
         let path = measured("LINESTRING M(0 0 1, 5 0.1 2, 10 0 3, 10 8 4, 10 0 5, 5 0.1 6, 0 0 7)")
         // One of the points stays, because without it the line would be on itself.
         #expect(try text(path.simplify(tolerance: 1)) == "LINESTRING M(0 0 1, 10 0 3, 10 8 4, 10 0 5, 5 0.1 6, 0 0 7)")
+        let straight = measured("LINESTRING M(0 0 1, 10 0 3, 0 0 7)")
+        #expect(try text(straight.portion(from: 0.25, to: 0.75)) == "LINESTRING M(5 0 2, 10 0 3, 5 0 5)")
+        #expect(try text(straight.point(at: 0.75)) == "POINT M(5 0 5)")
+    }
+
+    @Test func aPortionOfTheLengthKeepsItsMeasures() throws {
+        try expectSameRows(
+            Ride.order(by: \.id).select {
+                (
+                    $0.path.transform(to: utm).portion(from: 0.2, to: 0.7).transformToWGS84().wkt(),
+                    $0.path.transform(to: utm).portion().transformToWGS84().wkt(),
+                    $0.path.transform(to: utm).point(at: 0.4).transformToWGS84().wkt(),
+                    $0.path.transform(to: utm).point(at: 0.4).measure()
+                )
+            },
+            """
+            SELECT
+                AsText(ST_Transform(Line_Substring(path, 0.2, 0.7), 4326)),
+                AsText(ST_Transform(path, 4326)),
+                AsText(ST_Transform(ST_Line_Interpolate_Point(path, 0.4), 4326)),
+                ST_M(ST_Line_Interpolate_Point(path, 0.4))
+            FROM (SELECT id, ST_Transform(path, 32631) AS path FROM rides) ORDER BY id
+            """,
+            in: database
+        )
+        let straight = measured("LINESTRING M(0 0 7, 10 0 9)")
+        #expect(try text(straight.portion(from: 0.2, to: 0.5)) == "LINESTRING M(2 0 7.4, 5 0 8)")
+        #expect(try text(straight.portion(to: 0.5)) == "LINESTRING M(0 0 7, 5 0 8)")
+        #expect(try text(straight.portion(from: 0.5, to: 0.5)) == nil)
+        #expect(try text(straight.point(at: 0)) == "POINT M(0 0 7)")
+        #expect(try text(straight.point(at: 0.5)) == "POINT M(5 0 8)")
+        #expect(try text(straight.point(at: 1)) == "POINT M(10 0 9)")
+        // What it gives is where the ride was at that time.
+        let (place, time) = try #require(
+            try database.read { db in
+                try Ride.find(1).select {
+                    ($0.path.transform(to: utm).point(at: 0.4).transformToWGS84().wkt(), $0.path.transform(to: utm).point(at: 0.4).measure())
+                }
+                .fetchOne(db)
+            }
+        )
+        let known = try #require(time)
+        let there = try database.read { db in
+            try Ride.find(1).select { $0.path.transform(to: utm).point(atMeasure: known).transformToWGS84().wkt() }.fetchOne(db) ?? nil
+        }
+        #expect(place != nil && place == there)
+    }
+
+    @Test func aStopIsInThePortion() throws {
+        let path = measured("LINESTRING M(0 0 0, 10 0 10, 10 0 60, 20 0 70)")
+        #expect(try text(path.portion(to: 0.5)) == "LINESTRING M(0 0 0, 10 0 10, 10 0 60)")
+        #expect(try text(path.portion(from: 0.5)) == "LINESTRING M(10 0 10, 10 0 60, 20 0 70)")
+        #expect(try text(path.portion(from: 0.25, to: 0.75)) == "LINESTRING M(5 0 5, 10 0 10, 10 0 60, 15 0 65)")
+        #expect(try text(path.point(at: 0.5)) == "POINT M(10 0 60)")
+        let stopped = measured("LINESTRING M(0 0 0, 0 0 5, 10 0 10, 10 0 60)")
+        #expect(try text(stopped.portion()) == "LINESTRING M(0 0 0, 0 0 5, 10 0 10, 10 0 60)")
+    }
+
+    // Two points at the same time would not be a trajectory, and then point(atMeasure:) finds nothing.
+    @Test func aCutAtAPointDoesNotRepeatIt() throws {
+        let positions = (0...30).map { "\($0) \(Double($0) / 10) \(1_790_000_000 + $0)" }
+        let path = measured("LINESTRING M(\(positions.joined(separator: ", ")))")
+        for point in 1..<30 {
+            for part in [path.portion(from: Double(point) / 30), path.portion(to: Double(point) / 30)] {
+                #expect(try database.read { try #sql("SELECT \(part.isTrajectory())", as: Bool.self).fetchOne($0) } == true)
+            }
+        }
     }
 
     // A track that crosses itself was there at two times, and SpatiaLite gives a measure of 0, so these results have none.
@@ -271,18 +338,13 @@ import Testing
         #expect(try text(path.merged()) == "LINESTRING(0 0, 5 0.1, 10 0)")
         #expect(try text(path.makeValid()) == "LINESTRING(0 0, 5 0.1, 10 0)")
         #expect(try text(path.union()) == "LINESTRING(0 0, 5 0.1, 10 0)")
-        let straight = measured("LINESTRING M(0 0 7, 10 0 9)")
-        #expect(try text(straight.portion(from: 0.2, to: 0.5)) == "LINESTRING(2 0, 5 0)")
-        #expect(try text(straight.portion(to: 0.5)) == "LINESTRING(0 0, 5 0)")
-        #expect(try text(straight.point(at: 0.5)) == "POINT(5 0)")
         #expect(try text(path.startPoint()) == "POINT M(0 0 7)")
         #expect(try text(path.endPoint()) == "POINT M(10 0 9)")
         #expect(try text(path.reverse()) == "LINESTRING M(10 0 9, 5 0.1 8, 0 0 7)")
         #expect(try text(path.dissolvePoints()) == "MULTIPOINT(0 0, 5 0.1, 10 0)")
         let results: [any QueryExpression] = [
             path.offset(meters: 1), path.points(every: 3), path.buffer(meters: 1), path.convexHull(),
-            path.closestPoint(to: area), path.crossings(with: path.reverse()), path.portion(to: 0.5),
-            path.point(at: 0.5),
+            path.closestPoint(to: area), path.crossings(with: path.reverse()),
         ]
         for result in results {
             #expect(try text(result)?.contains("M(") != true)

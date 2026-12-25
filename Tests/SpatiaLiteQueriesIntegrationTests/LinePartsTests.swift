@@ -263,6 +263,11 @@ import Testing
         #expect(try text(point) == "POINT(4.5 0)")
         #expect(try text(hill) == "LINESTRING Z(0 0 10, 50 0 15)")
         #expect(try text(top) == "POINT Z(50 0 15)")
+        let (ride, moment) = half(
+            SQLQueryExpression<Spatial<LineStringM, Projected, NotNull>>("GeomFromText('LINESTRING M(0 0 10, 100 0 20)', 32631)")
+        )
+        #expect(try text(ride) == "LINESTRING M(0 0 10, 50 0 15)")
+        #expect(try text(moment) == "POINT M(50 0 15)")
     }
 
     // It does not know if the line has measures, and the type of its result has none.

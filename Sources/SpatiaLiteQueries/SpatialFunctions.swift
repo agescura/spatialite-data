@@ -89,7 +89,7 @@ extension QueryExpression where QueryValue: SpatialValue {
         QueryValue.Shape.canHaveElevation ? "CastToXY(\(result))" : result
     }
 
-    // GEOS keeps the elevation, but gives a measure of 0 to every point, and so do the functions that cut a line.
+    // SpatiaLite gives a measure of 0 to every point of what GEOS makes. Where a line crosses itself, it would have two.
     fileprivate func withoutMeasures(_ result: QueryFragment) -> QueryFragment {
         QueryValue.Shape._withoutMeasures(result)
     }
@@ -871,6 +871,9 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 
     /// The part of the line between two fractions of its length, which go from 0 at the start to 1 at the end.
     /// `fraction(closestTo:)` gives the one of a point. If there is nothing between them, the part is `NULL`.
+    ///
+    /// It keeps the elevation and the measures. If a line with measures has several points in the place of a cut, for example
+    /// because somebody stopped there, all of them are in the part.
     public func portion<Start: QueryExpression, End: QueryExpression>(
         from start: Start = 0.0,
         to end: End = 1.0
@@ -879,15 +882,17 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
-        SQLQueryExpression(withoutMeasures("Line_Substring(\(lineWithLength), \(start), \(end))"))
+        SQLQueryExpression("Line_Substring(\(lineWithLength), \(start), \(end))")
     }
 
-    /// The point at a fraction of the length of the line: 0 is the start, 1 is the end, and 0.5 is half the way.
+    /// The point at a fraction of the length of the line: 0 is the start, 1 is the end, and 0.5 is half the way. It has the
+    /// elevation and the measure of the line there. If somebody stopped at that point, the time is when they left, but with 0 it
+    /// is always the one of the start.
     public func point<Fraction: QueryExpression>(
         at fraction: Fraction
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
     where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
-        SQLQueryExpression(withoutMeasures("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))"))
+        SQLQueryExpression("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))")
     }
 
     /// The line at a distance from this one: to its left, or to its right if the distance is negative. For example, it

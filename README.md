@@ -770,9 +770,10 @@ let (place, halfHour, time) = try Ride
   of the line.
 * The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
   time, `point(atMeasure:)` is `nil`.
-* `simplify(tolerance:)` also keeps the measures. A simplified line only has the points
+* `simplify(tolerance:)`, `portion(from:to:)` and `point(at:)` also keep the measures. A simplified line only has the points
   that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
-* The result of the other functions that cut a line, as `portion(from:to:)` or `intersection(_:)`, does not have them.
+* The functions that cut a line where it crosses something, as `intersection(_:)`, `difference(_:)` or `union()`, give a line
+  without measures: where a track crosses itself, somebody was there at two times.
 * GeoJSON, KML and GML do not have the measures.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.

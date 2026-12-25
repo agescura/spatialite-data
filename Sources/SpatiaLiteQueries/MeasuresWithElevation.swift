@@ -55,8 +55,8 @@ public enum PointZM: Elevated, Measured {
 
 /// One line with elevation and a measure in each position, for example a hike with the time.
 ///
-/// `simplify(tolerance:)` and `portion(fromMeasure:toMeasure:)` keep both. The other functions that cut a line lose the
-/// measures, and give a line that only has elevation.
+/// `simplify(tolerance:)`, `portion(from:to:)`, `portion(fromMeasure:toMeasure:)` and `point(at:)` keep both. The functions that
+/// cut the line where it crosses something, as `intersection(_:)` or `union()`, give a line that only has elevation.
 public enum LineStringZM: SingleLine, Elevated, Measured {
     public typealias PointShape = PointZM
     public typealias PartsShape = CurvesZ

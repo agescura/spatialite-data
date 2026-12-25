@@ -53,8 +53,9 @@ public enum PointM: Measured {
 
 /// One line with a measure in each position, for example a track with the time. `LineStringZM` also has the elevation.
 ///
-/// `simplify(tolerance:)` and `portion(fromMeasure:toMeasure:)` keep the measures. The other functions that cut a line lose them,
-/// and give a line without them.
+/// `simplify(tolerance:)`, `portion(from:to:)`, `portion(fromMeasure:toMeasure:)` and `point(at:)` keep the measures. The
+/// functions that cut the line where it crosses something, as `intersection(_:)` or `union()`, give a line without them: where a
+/// track crosses itself, somebody was there at two times.
 public enum LineStringM: SingleLine, Measured {
     public typealias PointShape = PointM
     public typealias PartsShape = Curves
@@ -283,34 +284,6 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 extension QueryExpression {
     func measuresAdded(from start: Double, to end: Double) -> QueryFragment {
         calculatingOnce("\(self)") { ifItHasALength($0, "ST_AddMeasure(\($0), \(start), \(end))") }
-    }
-}
-
-extension QueryExpression
-where
-    QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: SingleLine & Measured,
-    QueryValue.Shape.UnmeasuredShape: SingleLine
-{
-    /// The part of the line between two fractions of its length, which go from 0 at the start to 1 at the end, without its
-    /// measures. `portion(fromMeasure:toMeasure:)` keeps them.
-    public func portion<Start: QueryExpression, End: QueryExpression>(
-        from start: Start = 0.0,
-        to end: End = 1.0
-    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape, QueryValue.Reference, Nullable>>
-    where
-        Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
-        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
-    {
-        withoutMeasures().portion(from: start, to: end)
-    }
-
-    /// The point at a fraction of the length of the line, without its measure: 0 is the start, 1 is the end, and 0.5 is half
-    /// the way. `point(atMeasure:)` keeps it.
-    public func point<Fraction: QueryExpression>(
-        at fraction: Fraction
-    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape.PointShape, QueryValue.Reference, Nullable>>
-    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
-        withoutMeasures().point(at: fraction)
     }
 }
 
