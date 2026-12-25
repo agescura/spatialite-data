@@ -7,7 +7,7 @@ public enum GeometryDecodingError: Error, Equatable {
     /// One of the bytes that SpatiaLite always writes has another value.
     case unexpectedMarker(UInt8)
     /// It is another shape. The numbers are the ones of WKB: 1 is a point, 2 is a line, 3 is an area, 4 to 6 are
-    /// several of them, and 7 is a collection. With elevation, they start at 1,001.
+    /// several of them, and 7 is a collection. With elevation, they start at 1,001, and with a measure, at 2,001.
     case unexpectedType(expected: UInt32, found: UInt32)
     /// It is in another reference system.
     case unexpectedSRID(Int)
@@ -84,6 +84,14 @@ public struct _WKBWriter {
             write(position.elevation)
         }
     }
+
+    public mutating func write(_ positions: [MeasuredCoordinate]) {
+        write(UInt32(positions.count))
+        for position in positions {
+            write(position.coordinate)
+            write(position.measure)
+        }
+    }
 }
 
 public struct _WKBReader {
@@ -139,7 +147,7 @@ public struct _WKBReader {
         }
         var type = try readUInt32()
         isCompressed = format == .spatiaLite
-            && ((1_000_001...1_000_007).contains(type) || (1_001_001...1_001_007).contains(type))
+            && [1_000_001...1_000_007, 1_001_001...1_001_007, 1_002_001...1_002_007].contains { $0.contains(type) }
         if isCompressed {
             type -= 1_000_000
         }
@@ -201,6 +209,30 @@ public struct _WKBReader {
                 let latitude = previous.coordinate.latitude + Double(try readFloat())
                 let elevation = previous.elevation + Double(try readFloat())
                 positions.append(ElevatedCoordinate(Coordinate(latitude: latitude, longitude: longitude), elevation: elevation))
+            }
+        }
+        return positions
+    }
+
+    public mutating func readMeasuredCoordinate() throws -> MeasuredCoordinate {
+        MeasuredCoordinate(try readCoordinate(), measure: try readDouble())
+    }
+
+    public mutating func readMeasuredCoordinates() throws -> [MeasuredCoordinate] {
+        let count = try readCount()
+        var positions: [MeasuredCoordinate] = []
+        positions.reserveCapacity(count)
+        for index in 0..<count {
+            if !isCompressed || index == 0 || index == count - 1 {
+                positions.append(try readMeasuredCoordinate())
+            } else {
+                // The measure is never compressed.
+                let previous = positions[index - 1].coordinate
+                let longitude = previous.longitude + Double(try readFloat())
+                let latitude = previous.latitude + Double(try readFloat())
+                positions.append(
+                    MeasuredCoordinate(Coordinate(latitude: latitude, longitude: longitude), measure: try readDouble())
+                )
             }
         }
         return positions

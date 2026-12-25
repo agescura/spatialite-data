@@ -104,6 +104,7 @@ private enum UTM31N: StoredReference, MetricReference {
         let line = route.transform(to: utm)
         let area = city.transform(to: utm)
         #expect(try projectionsOfEachRow { $0.path.transform(to: utm).hausdorffDistance(to: line) } == 1)
+        #expect(try projectionsOfEachRow { $0.path.transform(to: utm).frechetDistance(to: line) } == 1)
         #expect(try projectionsOfEachRow { $0.path.transform(to: utm).closestPoint(to: line).isValid() } == 1)
         #expect(try projectionsOfEachRow { $0.path.transform(to: utm).fraction(closestTo: point) } == 1)
         #expect(try projectionsOfEachRow { $0.path.transform(to: utm).length(upTo: point) } == 1)

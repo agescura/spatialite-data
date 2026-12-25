@@ -89,6 +89,11 @@ extension QueryExpression where QueryValue: SpatialValue {
         QueryValue.Shape.canHaveElevation ? "CastToXY(\(result))" : result
     }
 
+    // GEOS keeps the elevation, but gives a measure of 0 to every point, and so do the functions that cut a line.
+    fileprivate func withoutMeasures(_ result: QueryFragment) -> QueryFragment {
+        QueryValue.Shape.isMeasured ? "CastToXY(\(result))" : result
+    }
+
     // Where the geometries cross, ST_ClosestPoint gives the end of a line, a point of the edge of an area, or NULL.
     fileprivate func closestPoint<Other: QueryExpression>(toAny other: Other) -> QueryFragment
     where Other.QueryValue: SpatialValue {
@@ -155,7 +160,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     /// The line, repaired. It is `NULL` if all its points are the same place.
     public func makeValid() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression(calculatingOnce("\(self)") { repaired($0) })
+        SQLQueryExpression(withoutMeasures(calculatingOnce("\(self)") { repaired($0) }))
     }
 }
 
@@ -313,6 +318,36 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Mu
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == MultiPoint {
+    /// The Voronoi diagram of the points: a cell for each one, with what is closer to it than to the others. For example,
+    /// it says which part of a city each fountain serves. After `collect()`, it has the points of all the rows.
+    ///
+    /// The cells end at the rectangle around the points, or farther with a margin. Each one of the `parts` of the geometry
+    /// is a cell. Read them before you cut them, because `intersection(_:)` joins all of them into one area. It is `NULL` if
+    /// there are not two points in different places.
+    public func voronoiCells(margin meters: Double = 0) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        // VoronojDiagram crashes if all the points are in the same place, and takes the margin as a percentage of the
+        // longest side.
+        SQLQueryExpression(
+            calculatingOnce("\(self)") { points in
+                let side: QueryFragment = """
+                    max(MbrMaxX(\(points)) - MbrMinX(\(points)), MbrMaxY(\(points)) - MbrMinY(\(points)))
+                    """
+                return """
+                    CASE WHEN \(side) > 0 THEN VoronojDiagram(\(points), 0, \(Swift.max(meters, 0) * 100) / \(side)) END
+                    """
+            }
+        )
+    }
+
+    /// The Delaunay triangulation of the points: triangles that join each one with the ones around it, as even as they can
+    /// be. After `collect()`, it has the points of all the rows. Each one of the `parts` of the geometry is a triangle. It is
+    /// `NULL` if all the points are on one line.
+    public func delaunayTriangles() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("DelaunayTriangulation(\(self))")
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
     /// What two areas have in common. It is `NULL` if they are apart, or if they only touch.
     public func intersection<Other: QueryExpression>(
@@ -371,7 +406,9 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
         // Where a line only touches an area, ST_Intersection gives points.
-        SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
+        SQLQueryExpression(
+            withoutMeasures("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
+        )
     }
 
     /// The part of the line that is outside of an area. It is `NULL` if there is none.
@@ -379,7 +416,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         _ other: Other
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Difference(\(self), \(other))")
+        SQLQueryExpression(withoutMeasures("ST_Difference(\(self), \(other))"))
     }
 
     /// The points where the line crosses or touches another one. It is `NULL` if there are none. Where both lines go the same
@@ -401,13 +438,13 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     /// The lines of all the rows, or of all the ones in a group. What several of them have in common is there only
     /// once, and they are cut where they cross.
     public func union() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_Union(\(self))")
+        SQLQueryExpression(withoutMeasures("ST_Union(\(self))"))
     }
 
     /// The lines, each one joined with the next where only those two meet, for example the streets of a route. Where three
     /// or more meet, they are not joined. A new line can go the other way.
     public func merged() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_LineMerge(\(self))")
+        SQLQueryExpression(withoutMeasures("ST_LineMerge(\(self))"))
     }
 
     /// All the points of the line.
@@ -721,7 +758,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     /// The line with fewer points: without the ones that are closer than this to the new line. A degree to the east is
     /// shorter than one to the north, so project the line to use meters.
     public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, WGS84, Nullable>> {
-        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
+        SQLQueryExpression(withoutMeasures("ST_SimplifyPreserveTopology(\(self), \(degrees))"))
     }
 }
 
@@ -800,7 +837,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 
     /// The line with fewer points: without the ones that are closer than this to the new line.
     public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
+        SQLQueryExpression(withoutMeasures("ST_SimplifyPreserveTopology(\(self), \(meters))"))
     }
 }
 
@@ -842,7 +879,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
-        SQLQueryExpression("Line_Substring(\(lineWithLength), \(start), \(end))")
+        SQLQueryExpression(withoutMeasures("Line_Substring(\(lineWithLength), \(start), \(end))"))
     }
 
     /// The point at a fraction of the length of the line: 0 is the start, 1 is the end, and 0.5 is half the way.
@@ -850,7 +887,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         at fraction: Fraction
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
     where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
-        SQLQueryExpression("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))")
+        SQLQueryExpression(withoutMeasures("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))"))
     }
 
     /// The line at a distance from this one: to its left, or to its right if the distance is negative. For example, it
@@ -859,6 +896,33 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     public func offset(meters: Double) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
         // ST_OffsetCurve gives an elevation of 0 to every point.
         SQLQueryExpression(withoutElevation("ST_OffsetCurve(\(lineWithLength), \(meters))"))
+    }
+
+    /// How different the ways of two lines are, in meters: how far from each other two people have to be, at least, if each
+    /// one goes through a line without going back. For example, it says if somebody followed a route. Unlike
+    /// `hausdorffDistance(to:)`, it also says that two lines are different if they go to the same places in another order.
+    ///
+    /// The result is too long by the precision at most. It is `NULL` if one of the lines has more than 1,023 points, with
+    /// one more every time that the precision fits in its length. If so, use `simplify(tolerance:)` first, or a bigger
+    /// number.
+    public func frechetDistance<Other: QueryExpression>(
+        to other: Other, precision meters: Double = 10
+    ) -> SQLQueryExpression<Double?>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: SingleLine, Other.QueryValue.Reference == QueryValue.Reference {
+        // ST_FrechetDistance only looks at the points of the lines, so they need more of them. From 1,024, GEOS keeps the
+        // distances in another way, which is extremely slow if the lines are not alike. The functions crash with a line of
+        // one point, which has no length.
+        func isShort(_ line: QueryFragment) -> QueryFragment {
+            "ST_NumPoints(\(line)) + ST_Length(\(line)) / \(meters) < 1024"
+        }
+        return SQLQueryExpression(
+            calculatingOnce("\(self)", "\(other)") { line, other in
+                """
+                CASE WHEN \(isShort(line)) AND \(isShort(other)) \
+                THEN ST_FrechetDistance(GEOSDensify(\(line), \(meters)), GEOSDensify(\(other), \(meters))) END
+                """
+            }
+        )
     }
 
     // These functions crash with a line of one point, which has no length.

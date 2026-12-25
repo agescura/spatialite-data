@@ -42,6 +42,11 @@ extension ElevatedCoordinate: Position {
     var isFinite: Bool { coordinate.isFinite && elevation.isFinite }
 }
 
+extension MeasuredCoordinate: Position {
+    var latitude: Double { coordinate.latitude }
+    var isFinite: Bool { coordinate.isFinite && measure.isFinite }
+}
+
 extension GeometryEncodingError {
     // GEOS crashes if a ring starts at NaN: it is not equal to itself, so the ring is never closed.
     static func checkPoint(_ position: some Position, srid: SRID) throws {

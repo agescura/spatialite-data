@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.6.0"
+        from: "0.6.1"
     )
 ]
 ```
@@ -411,6 +411,8 @@ The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or
 `PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
 the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
+`PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time). No shape
+has both.
 
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
 its own `StoredReference`. If the system is in meters, `MetricReference` lets you measure in it:
@@ -568,6 +570,20 @@ let fountains = try Fountain
     .fetchAll(db)
 ```
 
+`frechetDistance(to:precision:)` says how different the ways of two lines are, in meters. `hausdorffDistance(to:)` is
+faster, but it is also 0 if one goes the other way. This is the route that is most like the one that somebody followed:
+
+```swift
+let followed = try Route
+    .order {
+        $0.path.transform(to: zone).frechetDistance(to: route.transform(to: zone), precision: 20).asc(nulls: .last)
+    }
+    .fetchOne(db)
+```
+
+It is `nil` if a line has more than 1,023 points, with one more for every 20 meters of its length, because GEOS is extremely
+slow with them. Use `simplify(tolerance:)` first, or a bigger precision.
+
 `isWithin(meters:of:)` also takes a geometry, for example to find what is near the route that somebody follows:
 
 ```swift
@@ -603,6 +619,16 @@ let rectangle = try Fountain
 let area = try Fountain
     .select { $0.location.collect().convexHull().asGeometry() }
     .fetchOne(db) ?? nil
+```
+
+`voronoiCells(margin:)` divides the space around the points: each cell has what is closer to its point than to the others.
+`delaunayTriangles()` joins the points with triangles. Each cell and each triangle is one of the `parts`:
+
+```swift
+let cells = try Fountain
+    .select { $0.location.transform(to: zone).collect().voronoiCells(margin: 500).transformToWGS84().asGeometry() }
+    .fetchOne(db) ?? nil
+let areas = cells?.parts ?? []
 ```
 
 To show the rows in sections by their distance, round it up to the limit of its section. The limit is a number, so read the
@@ -713,6 +739,61 @@ let fountainsInEachDistrict = try District
     .fetchAll(db)
 ```
 
+### Tracks with Time
+
+A line can have a measure in each position. If it is the time, the database knows where somebody was at any moment:
+
+```swift
+@Table struct Ride {
+    let id: Int
+    var path: Geometry<LineStringM>
+}
+
+// SpatiaLiteMapKit converts the coordinates of CoreLocation.
+let path = Geometry<LineStringM>(
+    locations.map { MeasuredCoordinate(Coordinate($0.coordinate), measure: $0.timestamp.timeIntervalSince1970) }
+)
+
+let (place, halfHour, time) = try Ride
+    .find(1)
+    .select {
+        (
+            $0.path.point(atMeasure: noon).asGeometry(),
+            $0.path.portion(fromMeasure: noon, toMeasure: noon + 1_800).asGeometry(),
+            $0.path.transform(to: zone).measure(closestTo: here.transform(to: zone)) // when somebody passed by
+        )
+    }
+    .fetchOne(db) ?? (nil, nil, nil)
+```
+
+* `point(atMeasure:)` calculates what is between two positions, and `portion(fromMeasure:toMeasure:)` only has the positions
+  of the line.
+* The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
+  time, `point(atMeasure:)` is `nil`.
+* SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)` or
+  `portion(from:to:)`, does not have them.
+* GeoJSON, KML and GML do not have the measures.
+
+### KML and GML
+
+`kml()` and `gml()` write a geometry, and `kmlPlacemark(name:description:)` also gives it a name. `fromKML(_:)` and
+`fromGML(_:)` read all the points, lines and areas of a file, wherever they are in it:
+
+```swift
+let placemarks = try Fountain
+    .select { $0.location.kmlPlacemark(name: "Fountain") }
+    .fetchAll(db)
+let file = """
+    <kml xmlns="http://www.opengis.net/kml/2.2"><Document>\(placemarks.joined())</Document></kml>
+    """
+
+let track = Geometry<MultiLineString>.fromKML(try String(contentsOf: url, encoding: .utf8))
+try Track.insert { Track.Columns(id: 1, geometry: #sql("\(track)")) }.execute(db)
+```
+
+They do not read the names of the places, nor the curves of GML that are not made of straight lines. Do not call the
+`GeomFromKml` and `GeomFromGml` of SpatiaLite with a text that comes from outside: they can crash.
+
 ### Routes
 
 If the lines of a table meet at their ends, like the streets of a city, they are a network, and SpatiaLite can find the
@@ -746,7 +827,8 @@ Without a `cost`, the best route is the shortest one, in meters. A table can hav
   network comes back.
 * The cost of every line has to be more than 0, and its ends have to be where the other lines of the same place have theirs.
 * It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces.
-* Read a network only once in each statement. SpatiaLite crashes if one has two of its queries, for example in a `union`.
+* Read a network only once in each statement. SpatiaLite crashes if one has two of its queries, for example in a `union`,
+  because it frees the same memory twice. Two different networks can be in the same statement.
 
 ### The 180° meridian
 
@@ -942,7 +1024,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.6.0**
+**0.6.1**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 

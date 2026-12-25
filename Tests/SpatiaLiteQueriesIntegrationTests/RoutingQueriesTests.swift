@@ -244,6 +244,24 @@ private enum UTM31N: StoredReference, MetricReference {
         #expect(costs == (0..<200).map { [1, 2, 3][$0 % 3] })
     }
 
+    // With the same network twice, SpatiaLite crashes.
+    @Test func twoNetworksCanBeInTheSameStatement() throws {
+        let costs = try database.read { db in
+            try [Street.network, Street.oneWay].map { try $0.route(from: 1, to: 4).fetchOne(db)?.cost }
+        }
+        let together = try database.read { db in
+            try Double.fetchAll(
+                db,
+                sql: """
+                    SELECT max(Cost) FROM routing_streets_network WHERE NodeFrom = 1 AND NodeTo = 4
+                    UNION ALL
+                    SELECT max(Cost) FROM routing_streets_oneWay WHERE NodeFrom = 1 AND NodeTo = 4
+                    """
+            )
+        }
+        #expect(together == costs)
+    }
+
     private func text(_ geometry: some QueryExpression) throws -> String? {
         try database.read { try #sql("SELECT AsText(\(geometry))", as: String?.self).fetchOne($0) ?? nil }
     }

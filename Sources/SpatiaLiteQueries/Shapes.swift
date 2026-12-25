@@ -102,8 +102,13 @@ extension _GeometryCoding {
         [LineString._wkbType, MultiLineString._wkbType, GeometryCollection._wkbType].contains(_wkbType % 1_000)
     }
 
+    // Or a measure, which CastToXY also takes out.
     static var canHaveElevation: Bool {
         _wkbType > 1_000 || _wkbType == GeometryCollection._wkbType
+    }
+
+    static var isMeasured: Bool {
+        _wkbType / 1_000 == 2
     }
 
     static func _wkb(_ coordinates: Coordinates) -> [UInt8] {

@@ -245,6 +245,26 @@ import Testing
         #expect(try text(hills.merged()) == "LINESTRING Z(0 0 10, 100 0 20, 200 0 30)")
     }
 
+    // An app can have functions for any line.
+    @Test func theFunctionsForAnyLineCanCutIt() throws {
+        func half<Shape: SingleLine>(
+            _ line: SQLQueryExpression<Spatial<Shape, Projected, NotNull>>
+        ) -> (
+            SQLQueryExpression<Spatial<Shape, Projected, Nullable>>,
+            SQLQueryExpression<Spatial<Shape.PointShape, Projected, Nullable>>
+        ) {
+            (line.portion(from: 0.0, to: 0.5), line.point(at: 0.5))
+        }
+        let (part, point) = half(SQLQueryExpression<Spatial<LineString, Projected, NotNull>>("GeomFromText('LINESTRING(0 0, 9 0)', 32631)"))
+        let (hill, top) = half(
+            SQLQueryExpression<Spatial<LineStringZ, Projected, NotNull>>("GeomFromText('LINESTRING Z(0 0 10, 100 0 20)', 32631)")
+        )
+        #expect(try text(part) == "LINESTRING(0 0, 4.5 0)")
+        #expect(try text(point) == "POINT(4.5 0)")
+        #expect(try text(hill) == "LINESTRING Z(0 0 10, 50 0 15)")
+        #expect(try text(top) == "POINT Z(50 0 15)")
+    }
+
     // SpatiaLite crashes with a line of one point, which another program could have saved.
     @Test func aLineWithoutALengthOrAFractionGivesNothing() throws {
         let one = "GeomFromWKB(x'010200000001000000000000000000F03F000000000000F03F', 32631)"
