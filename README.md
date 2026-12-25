@@ -770,8 +770,9 @@ let (place, halfHour, time) = try Ride
   of the line.
 * The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
   time, `point(atMeasure:)` is `nil`.
-* SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)` or
-  `portion(from:to:)`, does not have them.
+* `simplify(tolerance:)` also keeps the measures. A simplified line only has the points
+  that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
+* The result of the other functions that cut a line, as `portion(from:to:)` or `intersection(_:)`, does not have them.
 * GeoJSON, KML and GML do not have the measures.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.

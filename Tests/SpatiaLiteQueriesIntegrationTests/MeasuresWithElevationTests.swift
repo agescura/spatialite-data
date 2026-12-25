@@ -217,13 +217,32 @@ import Testing
         #expect(try text(place.addingMeasures(from: 1, to: 2)) == nil)
     }
 
-    // GEOS gives a measure of 0 to every point, so these results have none, but they keep the elevation.
+    @Test func aSimplerLineKeepsTheElevationAndTheMeasures() throws {
+        try expectSameRows(
+            Hike.order(by: \.id).select {
+                (
+                    $0.path.simplify(degrees: 0.002).wkt(),
+                    $0.path.transform(to: utm).simplify(tolerance: 150).transformToWGS84().wkt()
+                )
+            },
+            """
+            SELECT
+                AsText(ST_SimplifyPreserveTopology(path, 0.002)),
+                AsText(ST_Transform(ST_SimplifyPreserveTopology(ST_Transform(path, 32631), 150), 4326))
+            FROM hikes ORDER BY id
+            """,
+            in: database
+        )
+        let path = both("LINESTRING ZM(0 0 1 7, 5 0.1 2 8, 10 0 3 9)")
+        #expect(try text(path.simplify(tolerance: 1)) == "LINESTRING ZM(0 0 1 7, 10 0 3 9)")
+    }
+
+    // A track that crosses itself was there at two times, so these results have no measures, but they keep the elevation.
     @Test func theOtherFunctionsOnlyKeepTheElevation() throws {
         let path = both("LINESTRING ZM(0 0 1 7, 5 0.1 2 8, 10 0 3 9)")
         let area = SQLQueryExpression<Spatial<Polygon, Projected, NotNull>>(
             "GeomFromText('POLYGON((-1 -1, 5 -1, 5 5, -1 5, -1 -1))', 32631)"
         )
-        #expect(try text(path.simplify(tolerance: 1)) == "LINESTRING Z(0 0 1, 10 0 3)")
         #expect(try text(path.intersection(area)) == "LINESTRING Z(0 0 1, 5 0.1 2)")
         #expect(try text(path.difference(area)) == "LINESTRING Z(5 0.1 2, 10 0 3)")
         #expect(try text(path.merged()) == "LINESTRING Z(0 0 1, 5 0.1 2, 10 0 3)")
@@ -265,6 +284,7 @@ import Testing
             }
         )
         #expect(shorter?.coordinates.first?.map(\.elevation) == [10, 60])
+        #expect(shorter?.coordinates.first?.map(\.measure) == [1_000, 1_200])
         #expect(half?.coordinates.first?.elevation == 10)
         #expect(start.coordinates == line.coordinates.first)
         #expect(closest != nil)
@@ -277,15 +297,20 @@ import Testing
             of path: Path
         ) -> (
             SQLQueryExpression<Spatial<CurvesM, WGS84, Nullable>>,
+            SQLQueryExpression<Spatial<CurvesM, WGS84, Nullable>>,
             SQLQueryExpression<Spatial<CurvesM, WGS84, Nullable>>
         ) where Path.QueryValue: SpatialValue, Path.QueryValue.Reference == WGS84, Path.QueryValue.Shape: Lineal & Measured {
-            (path.portion(fromMeasure: 1_050, toMeasure: 1_190), path.collect())
+            (path.portion(fromMeasure: 1_050, toMeasure: 1_190), path.collect(), path.simplify(degrees: 0.01))
         }
-        let (portion, all) = try #require(
+        let (portion, all, simpler) = try #require(
             try database.read { db in
-                try Hike.find(1).select { (parts(of: $0.path).0.asGeometry(), parts(of: $0.path).1.asGeometry()) }.fetchOne(db)
+                try Hike.find(1).select {
+                    (parts(of: $0.path).0.asGeometry(), parts(of: $0.path).1.asGeometry(), parts(of: $0.path).2.asGeometry())
+                }
+                .fetchOne(db)
             }
         )
+        #expect(simpler?.coordinates.first?.map(\.measure) == [1_000, 1_200])
         #expect(portion?.coordinates == [line.coordinates[1...2].map { MeasuredCoordinate($0.coordinate, measure: $0.measure) }])
         #expect(all?.coordinates.first?.count == 4)
     }

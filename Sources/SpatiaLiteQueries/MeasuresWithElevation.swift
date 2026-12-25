@@ -55,8 +55,8 @@ public enum PointZM: Elevated, Measured {
 
 /// One line with elevation and a measure in each position, for example a hike with the time.
 ///
-/// The functions that cut a line lose the measures, and give a line that only has elevation.
-/// `portion(fromMeasure:toMeasure:)` keeps both.
+/// `simplify(tolerance:)` and `portion(fromMeasure:toMeasure:)` keep both. The other functions that cut a line lose the
+/// measures, and give a line that only has elevation.
 public enum LineStringZM: SingleLine, Elevated, Measured {
     public typealias PointShape = PointZM
     public typealias PartsShape = CurvesZ
@@ -201,6 +201,33 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     /// The lines of all the rows, or of all the ones in a group, in one geometry, with their elevation and their measures.
     public func collect() -> SQLQueryExpression<Spatial<CurvesZM, QueryValue.Reference, Nullable>> {
         SQLQueryExpression("ST_Collect(\(self))")
+    }
+}
+
+extension QueryExpression
+where
+    QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal & Measured,
+    QueryValue.Shape.PointShape == PointZM
+{
+    /// The line with fewer points: without the ones that are closer than this to the new line. The others keep their elevation
+    /// and their measures.
+    ///
+    /// It only looks at where the points are on the map, so a stop in the middle of a straight street can disappear. Then, the
+    /// time between two points is in proportion to the distance, as if there had been no stop.
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<CurvesZM, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression(simplified(meters))
+    }
+}
+
+extension QueryExpression
+where
+    QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Lineal & Measured,
+    QueryValue.Shape.PointShape == PointZM
+{
+    /// The line with fewer points: without the ones that are closer than this to the new line. The others keep their elevation
+    /// and their measures. A degree to the east is shorter than one to the north, so project the line to use meters.
+    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<CurvesZM, WGS84, Nullable>> {
+        SQLQueryExpression(simplified(degrees))
     }
 }
 

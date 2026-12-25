@@ -13,8 +13,8 @@ public struct MeasuredCoordinate: Hashable, Sendable {
     }
 }
 
-/// A shape whose positions have a measure. SpatiaLite only keeps the measures in some functions, so the result of the
-/// others does not have them.
+/// A shape whose positions have a measure. Only some functions keep the measures, so the result of the others does not have
+/// them.
 public protocol Measured: GeometryShape {
     /// The same shape, without the measures.
     associatedtype UnmeasuredShape: GeometryShape
@@ -53,8 +53,8 @@ public enum PointM: Measured {
 
 /// One line with a measure in each position, for example a track with the time. `LineStringZM` also has the elevation.
 ///
-/// The functions that cut a line lose the measures, and give a line without them. `portion(fromMeasure:toMeasure:)` keeps
-/// them.
+/// `simplify(tolerance:)` and `portion(fromMeasure:toMeasure:)` keep the measures. The other functions that cut a line lose them,
+/// and give a line without them.
 public enum LineStringM: SingleLine, Measured {
     public typealias PointShape = PointM
     public typealias PartsShape = Curves
@@ -311,6 +311,31 @@ where
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape.PointShape, QueryValue.Reference, Nullable>>
     where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
         withoutMeasures().point(at: fraction)
+    }
+}
+
+// A function of an app for any line does not see these, and its result has no measures.
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal & Measured {
+    /// The line with fewer points: without the ones that are closer than this to the new line. The others keep their measures.
+    ///
+    /// It only looks at where the points are, so a stop in the middle of a straight street can disappear. Then, the time between
+    /// two points is in proportion to the distance, as if there had been no stop.
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<CurvesM, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression(withoutTheElevationOfTheResult(simplified(meters)))
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Lineal & Measured {
+    /// The line with fewer points: without the ones that are closer than this to the new line. The others keep their measures.
+    /// A degree to the east is shorter than one to the north, so project the line to use meters.
+    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<CurvesM, WGS84, Nullable>> {
+        SQLQueryExpression(withoutTheElevationOfTheResult(simplified(degrees)))
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal & Measured {
+    func simplified(_ tolerance: Double) -> QueryFragment {
+        "ST_SimplifyPreserveTopology(\(self), \(tolerance))"
     }
 }
 

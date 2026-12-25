@@ -223,13 +223,49 @@ import Testing
         #expect(try number(measured("LINESTRING M(0 3 1, 5 5 2)").measure(closestTo: place)) == 1)
     }
 
-    // GEOS gives a measure of 0 to every point, so these results have none.
+    @Test func aSimplerLineKeepsItsMeasures() throws {
+        try expectSameRows(
+            Ride.order(by: \.id).select {
+                (
+                    $0.path.simplify(degrees: 0.002).wkt(),
+                    $0.path.transform(to: utm).simplify(tolerance: 150).transformToWGS84().wkt(),
+                    $0.path.simplify(degrees: 0.002).minMeasure(),
+                    $0.path.simplify(degrees: 0.002).maxMeasure()
+                )
+            },
+            """
+            SELECT
+                AsText(ST_SimplifyPreserveTopology(path, 0.002)),
+                AsText(ST_Transform(ST_SimplifyPreserveTopology(ST_Transform(path, 32631), 150), 4326)),
+                ST_MinM(path),
+                ST_MaxM(path)
+            FROM rides ORDER BY id
+            """,
+            in: database
+        )
+        let path = measured("LINESTRING M(0 0 7, 5 0.1 8, 10 0 9, 10 5 20, 10.1 9 21, 10 20 40)")
+        #expect(try text(path.simplify(tolerance: 1)) == "LINESTRING M(0 0 7, 10 0 9, 10 20 40)")
+        let lines = SQLQueryExpression<Spatial<MultiLineStringM, Projected, NotNull>>(
+            "GeomFromText('MULTILINESTRING M((0 0 7, 5 0.1 8, 10 0 9), (0 5 10, 5 5 11, 5 9 12))', 32631)"
+        )
+        #expect(try text(lines.simplify(tolerance: 1)) == "MULTILINESTRING M((0 0 7, 10 0 9), (0 5 10, 5 5 11, 5 9 12))")
+        let simpler = try database.read { try Ride.find(1).select { $0.path.simplify(degrees: 0.002).asGeometry() }.fetchOne($0) ?? nil }
+        #expect(simpler?.coordinates == [[line.coordinates[0], line.coordinates[3]]])
+    }
+
+    // The same places at other times: the measures do not come from where the points are.
+    @Test func theWayBackHasItsOwnTimes() throws {
+        let path = measured("LINESTRING M(0 0 1, 5 0.1 2, 10 0 3, 10 8 4, 10 0 5, 5 0.1 6, 0 0 7)")
+        // One of the points stays, because without it the line would be on itself.
+        #expect(try text(path.simplify(tolerance: 1)) == "LINESTRING M(0 0 1, 10 0 3, 10 8 4, 10 0 5, 5 0.1 6, 0 0 7)")
+    }
+
+    // A track that crosses itself was there at two times, and SpatiaLite gives a measure of 0, so these results have none.
     @Test func theOtherFunctionsDoNotInventMeasures() throws {
         let path = measured("LINESTRING M(0 0 7, 5 0.1 8, 10 0 9)")
         let area = SQLQueryExpression<Spatial<Polygon, Projected, NotNull>>(
             "GeomFromText('POLYGON((-1 -1, 5 -1, 5 5, -1 5, -1 -1))', 32631)"
         )
-        #expect(try text(path.simplify(tolerance: 1)) == "LINESTRING(0 0, 10 0)")
         #expect(try text(path.intersection(area)) == "LINESTRING(0 0, 5 0.1)")
         #expect(try text(path.difference(area)) == "LINESTRING(5 0.1, 10 0)")
         #expect(try text(path.merged()) == "LINESTRING(0 0, 5 0.1, 10 0)")
