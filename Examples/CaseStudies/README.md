@@ -5,7 +5,8 @@ iPad, Mac, Apple TV, Apple Vision Pro and Apple Watch.
 
 Every screen explains the case and lets you try it. The code of each case is in one file, with the SQL that it
 generates in a comment. The data is a small map of Barcelona that the app creates the first time: the districts
-have fewer corners than the real ones, and the hikes are invented.
+have fewer corners than the real ones, and the hikes and the cafés are invented. One case is in Fiji, at the 180°
+meridian.
 
 ## Run it
 
