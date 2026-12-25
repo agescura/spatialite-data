@@ -411,8 +411,8 @@ The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or
 `PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
 the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
-`PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time). No shape
-has both.
+`PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time), and
+`PointZM`, `LineStringZM` and `MultiLineStringZM` store both.
 
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
 its own `StoredReference`. If the system is in meters, `MetricReference` lets you measure in it:
@@ -773,6 +773,8 @@ let (place, halfHour, time) = try Ride
 * SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)` or
   `portion(from:to:)`, does not have them.
 * GeoJSON, KML and GML do not have the measures.
+* With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
+  `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
 
 ### KML and GML
 

@@ -26,6 +26,9 @@ public protocol Lineal: GeometryShape {
     associatedtype PartsShape: Lineal = Curves
 }
 
+/// A shape whose positions have an elevation in meters.
+public protocol Elevated: GeometryShape {}
+
 /// Only one line, so it has one start and one end.
 public protocol SingleLine: Lineal {}
 
@@ -107,8 +110,18 @@ extension _GeometryCoding {
         _wkbType > 1_000 || _wkbType == GeometryCollection._wkbType
     }
 
+    // Without elevation, which the ones of 3,000 also have.
     static var isMeasured: Bool {
         _wkbType / 1_000 == 2
+    }
+
+    static var isElevatedAndMeasured: Bool {
+        _wkbType / 1_000 == 3
+    }
+
+    static func _withoutMeasures(_ geometry: QueryFragment) -> QueryFragment {
+        if isElevatedAndMeasured { return "CastToXYZ(\(geometry))" }
+        return isMeasured ? "CastToXY(\(geometry))" : geometry
     }
 
     static func _wkb(_ coordinates: Coordinates) -> [UInt8] {
@@ -358,7 +371,7 @@ public struct ElevatedCoordinate: Hashable, Sendable {
 }
 
 /// One line with elevation, for example a hike.
-public enum LineStringZ: SingleLine {
+public enum LineStringZ: SingleLine, Elevated {
     public typealias PointShape = PointZ
     public typealias PartsShape = CurvesZ
 
@@ -383,7 +396,7 @@ public enum LineStringZ: SingleLine {
 }
 
 /// Several lines with elevation in one geometry.
-public enum MultiLineStringZ: Lineal {
+public enum MultiLineStringZ: Lineal, Elevated {
     public typealias PointShape = PointZ
     public typealias PartsShape = CurvesZ
 
@@ -413,7 +426,7 @@ public enum MultiLineStringZ: Lineal {
 }
 
 /// One line with elevation or several: what a function gives, as an intersection. A column cannot have it.
-public enum CurvesZ: Lineal {
+public enum CurvesZ: Lineal, Elevated {
     public typealias PointShape = PointZ
     public typealias PartsShape = CurvesZ
 
@@ -444,7 +457,7 @@ public enum CurvesZ: Lineal {
 }
 
 /// One place with its elevation.
-public enum PointZ: GeometryShape {
+public enum PointZ: Elevated {
     public static let _wkbType: UInt32 = 1001
     public static let _geoJSONType = "Point"
 
@@ -473,7 +486,7 @@ public enum PointZ: GeometryShape {
 }
 
 /// One area with the elevation of its edge.
-public enum PolygonZ: Areal {
+public enum PolygonZ: Areal, Elevated {
     public static let _wkbType: UInt32 = 1003
     public static let _geoJSONType = "Polygon"
 
