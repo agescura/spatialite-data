@@ -827,8 +827,6 @@ Without a `cost`, the best route is the shortest one, in meters. A table can hav
   network comes back.
 * The cost of every line has to be more than 0, and its ends have to be where the other lines of the same place have theirs.
 * It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces.
-* Read a network only once in each statement. SpatiaLite crashes if one has two of its queries, for example in a `union`,
-  because it frees the same memory twice. Two different networks can be in the same statement.
 
 ### The 180° meridian
 
