@@ -209,6 +209,22 @@ struct WKBTests {
         #expect(lines.geoJSONString(precision: 7) == #"{"type":"MultiLineString","coordinates":[[[2.17,41.387,12],[2.171,41.39,14.5]]]}"#)
     }
 
+    @Test func roundTripsLinesWithMeasures() throws {
+        let lines = Geometry<MultiLineStringM>([[
+            MeasuredCoordinate(Coordinate(latitude: 41.387, longitude: 2.17), measure: 1_766_650_000),
+            MeasuredCoordinate(Coordinate(latitude: 41.39, longitude: 2.171), measure: 1_766_650_010.25),
+        ]])
+
+        #expect(Array(lines.wkb.prefix(5)) == [0x01, 0xD5, 0x07, 0x00, 0x00])
+        #expect(try Geometry<MultiLineStringM>(wkb: lines.wkb) == lines)
+        #expect(try Geometry<LineStringM>(wkb: lines.parts[0].wkb) == lines.parts[0])
+        // GeoJSON has no measures.
+        #expect(lines.geoJSONString() == #"{"type":"MultiLineString","coordinates":[[[2.17,41.387],[2.171,41.39]]]}"#)
+        #expect(throws: GeometryDecodingError.unexpectedType(expected: 1_002, found: 2_002)) {
+            try Geometry<LineStringZ>(wkb: lines.parts[0].wkb)
+        }
+    }
+
     @Test func measuresSurfacesInSquareMeters() {
         let southWest = Coordinate(latitude: 41.38, longitude: 2.16)
         let northEast = Coordinate(latitude: 41.39, longitude: 2.17)

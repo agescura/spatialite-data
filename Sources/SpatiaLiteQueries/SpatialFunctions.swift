@@ -89,6 +89,11 @@ extension QueryExpression where QueryValue: SpatialValue {
         QueryValue.Shape.canHaveElevation ? "CastToXY(\(result))" : result
     }
 
+    // GEOS keeps the elevation, but gives a measure of 0 to every point.
+    fileprivate func withoutMeasures(_ result: QueryFragment) -> QueryFragment {
+        QueryValue.Shape.isMeasured ? "CastToXY(\(result))" : result
+    }
+
     // Where the geometries cross, ST_ClosestPoint gives the end of a line, a point of the edge of an area, or NULL.
     fileprivate func closestPoint<Other: QueryExpression>(toAny other: Other) -> QueryFragment
     where Other.QueryValue: SpatialValue {
@@ -155,7 +160,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     /// The line, repaired. It is `NULL` if all its points are the same place.
     public func makeValid() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression(calculatingOnce("\(self)") { repaired($0) })
+        SQLQueryExpression(withoutMeasures(calculatingOnce("\(self)") { repaired($0) }))
     }
 }
 
@@ -401,7 +406,9 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
         // Where a line only touches an area, ST_Intersection gives points.
-        SQLQueryExpression("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
+        SQLQueryExpression(
+            withoutMeasures("ST_CollectionExtract(ST_Intersection(\(self), \(other)), \(raw: LineString._wkbType))")
+        )
     }
 
     /// The part of the line that is outside of an area. It is `NULL` if there is none.
@@ -409,7 +416,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         _ other: Other
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
-        SQLQueryExpression("ST_Difference(\(self), \(other))")
+        SQLQueryExpression(withoutMeasures("ST_Difference(\(self), \(other))"))
     }
 
     /// The points where the line crosses or touches another one. It is `NULL` if there are none. Where both lines go the same
@@ -431,13 +438,13 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     /// The lines of all the rows, or of all the ones in a group. What several of them have in common is there only
     /// once, and they are cut where they cross.
     public func union() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_Union(\(self))")
+        SQLQueryExpression(withoutMeasures("ST_Union(\(self))"))
     }
 
     /// The lines, each one joined with the next where only those two meet, for example the streets of a route. Where three
     /// or more meet, they are not joined. A new line can go the other way.
     public func merged() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_LineMerge(\(self))")
+        SQLQueryExpression(withoutMeasures("ST_LineMerge(\(self))"))
     }
 
     /// All the points of the line.
@@ -751,7 +758,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     /// The line with fewer points: without the ones that are closer than this to the new line. A degree to the east is
     /// shorter than one to the north, so project the line to use meters.
     public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, WGS84, Nullable>> {
-        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(degrees))")
+        SQLQueryExpression(withoutMeasures("ST_SimplifyPreserveTopology(\(self), \(degrees))"))
     }
 }
 
@@ -830,7 +837,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
 
     /// The line with fewer points: without the ones that are closer than this to the new line.
     public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_SimplifyPreserveTopology(\(self), \(meters))")
+        SQLQueryExpression(withoutMeasures("ST_SimplifyPreserveTopology(\(self), \(meters))"))
     }
 }
 
@@ -870,7 +877,9 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape, QueryValue.Reference, Nullable>>
     where
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
-        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
+        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?,
+        // Line_Substring gives a measure of 0 to every point.
+        QueryValue.Shape.PartsShape.PointShape == QueryValue.Shape.PointShape
     {
         SQLQueryExpression("Line_Substring(\(lineWithLength), \(start), \(end))")
     }
@@ -879,7 +888,11 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     public func point<Fraction: QueryExpression>(
         at fraction: Fraction
     ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
-    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
+    where
+        Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double?,
+        // And so does ST_Line_Interpolate_Point.
+        QueryValue.Shape.PartsShape.PointShape == QueryValue.Shape.PointShape
+    {
         SQLQueryExpression("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))")
     }
 
