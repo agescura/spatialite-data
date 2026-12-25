@@ -84,6 +84,9 @@ struct RootView: View {
                     NavigationLink("Find a route") {
                         RoutingView()
                     }
+                    NavigationLink("Closest on foot") {
+                        ClosestOnFootView()
+                    }
                 }
                 #if os(iOS)
                     Section("iOS") {

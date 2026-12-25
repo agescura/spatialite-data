@@ -222,6 +222,9 @@ extension DependencyValues {
         migrator.registerMigration("Create rides") { db in
             try Ride.createTable(db)
         }
+        migrator.registerMigration("Create pharmacies") { db in
+            try Pharmacy.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database

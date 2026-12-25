@@ -55,6 +55,7 @@ work, use an iPhone.
 | [Elevation profile](Shared/06-Formats-Elevation.swift)                       | Store routes with elevation, and draw their profile              |
 | [Where and when](Shared/06-Formats-TimedTrack.swift)                         | Store the time of each point, and know where somebody was        |
 | [Find a route](Shared/07-Networks-Routing.swift)                             | Find the way in a network of streets, without a server           |
+| [Closest on foot](Shared/07-Networks-ClosestOnFoot.swift)                    | Sort places by the minutes that it takes to walk there           |
 
 ## Cases for one platform
 
