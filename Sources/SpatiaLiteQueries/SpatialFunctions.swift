@@ -350,6 +350,12 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         SQLQueryExpression("ST_Union(\(self))")
     }
 
+    /// The lines, each one joined with the next where only those two meet, for example the streets of a route. Where three
+    /// or more meet, they are not joined. A new line can go the other way.
+    public func merged() -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("ST_LineMerge(\(self))")
+    }
+
     /// All the points of the line.
     public func dissolvePoints() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_DissolvePoints(\(self))"))
@@ -782,9 +788,28 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
-        // The function crashes with a line of one point, which has no length.
-        let line = calculatingOnce("\(self)") { "CASE WHEN ST_Length(\($0)) < 1e999 THEN \($0) END" }
-        return SQLQueryExpression("Line_Substring(\(line), \(start), \(end))")
+        SQLQueryExpression("Line_Substring(\(lineWithLength), \(start), \(end))")
+    }
+
+    /// The point at a fraction of the length of the line: 0 is the start, 1 is the end, and 0.5 is half the way.
+    public func point<Fraction: QueryExpression>(
+        at fraction: Fraction
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
+    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
+        SQLQueryExpression("ST_Line_Interpolate_Point(\(lineWithLength), \(fraction))")
+    }
+
+    /// The line at a distance from this one: to its left, or to its right if the distance is negative. For example, it
+    /// draws the two directions of a street. It has no elevation. It is `NULL` if nothing is left, for example inside a
+    /// curve that is smaller than the distance.
+    public func offset(meters: Double) -> SQLQueryExpression<Spatial<Curves, QueryValue.Reference, Nullable>> {
+        // ST_OffsetCurve gives an elevation of 0 to every point.
+        SQLQueryExpression(withoutElevation("ST_OffsetCurve(\(lineWithLength), \(meters))"))
+    }
+
+    // These functions crash with a line of one point, which has no length.
+    private var lineWithLength: QueryFragment {
+        calculatingOnce("\(self)") { "CASE WHEN ST_Length(\($0)) < 1e999 THEN \($0) END" }
     }
 }
 
