@@ -14,10 +14,10 @@ private let readMe = """
     shortest: Consell de Cent and Girona have no cars, so there are no traffic lights to wait \
     for. The orange points are the corners that you can reach in the time of the last picker.
 
-    To accomplish this, `CreateRouting` builds a routing table from the table of streets. A \
-    query with `NodeFrom` and `NodeTo` gives the route and its streets, and one with `NodeFrom` \
-    and `Cost` gives every corner that is not farther. Both are written with `#sql`, because \
-    this package has no routing. `nearest(_:to:within:by:)` finds the corner where the walk starts.
+    To accomplish this, `network(from:to:path:cost:name:)` says which columns have the corners \
+    and the minutes of a street, and `create()` makes the network. `route(from:to:)` gives the \
+    fastest route, `steps(from:to:)` its streets, and `reachable(from:within:)` every corner that \
+    is not farther. `nearest(_:to:within:by:)` finds the corner where the walk starts.
     """
 
 @Table
@@ -68,41 +68,20 @@ extension Street {
         .execute(db)
         _ = try Street.addGeometryColumn(\.path).fetchOne(db)
         try Street.insert { StreetGrid.streets }.execute(db)
-        _ = try createNetwork.fetchOne(db)
-    }
-
-    // The last two arguments are for the A* algorithm and for walking the streets in both directions.
-    // Without the first one, the network does not keep the position of the corners, and the search
-    // for reachable corners gives impossible coordinates.
-    static var createNetwork: SQLQueryExpression<Bool> {
-        #sql(
-            """
-            SELECT CreateRouting(\
-            'streets_data', 'streets_network', 'streets', 'startID', 'endID', \
-            'path', 'minutes', 'name', 1, 1)
-            """
-        )
     }
 }
 
-@Selection
-struct WalkingRoute: Equatable {
-    let minutes: Double
-    let path: Geometry<LineString>
-}
+extension Street {
+    static let network = network(
+        from: \.startID, to: \.endID, path: \.path, cost: \.minutes, name: \.name
+    )
 
-@Selection
-struct WalkingStep: Identifiable, Equatable {
-    let id: Int
-    let street: String
-    let minutes: Double
-}
-
-@Selection
-struct ReachableCorner: Identifiable, Equatable {
-    let id: Corner.ID
-    let minutes: Double
-    let location: Geometry<SpatiaLiteQueries.Point>
+    // An app from before the package had networks made its own, with other names.
+    static func createNetwork(_ db: Database) throws {
+        try #sql(#"DROP TABLE IF EXISTS "streets_network""#).execute(db)
+        try #sql(#"DROP TABLE IF EXISTS "streets_data""#).execute(db)
+        _ = try network.create().fetchOne(db)
+    }
 }
 
 extension Corner {
@@ -116,59 +95,39 @@ extension Corner {
 extension Street {
     // The SQL, where '…' is the search for the nearest corner:
     //
-    // WITH "route" AS MATERIALIZED (
-    //   SELECT * FROM "streets_network"
+    // WITH "rows" AS MATERIALIZED (
+    //   SELECT "Role", "Cost", "Geometry" FROM "routing_streets_network"
     //   WHERE "NodeFrom" = (…) AND "NodeTo" = (…)
     // )
-    // SELECT "Cost", CastToXY("Geometry") FROM "route" WHERE "Role" = 'Route'
-    static func route(from start: Coordinate, to end: Coordinate) -> SQLQueryExpression<WalkingRoute> {
-        #sql(
-            """
-            \(routeRows(from: start, to: end))
-            SELECT "Cost", CastToXY("Geometry") FROM "route" WHERE "Role" = 'Route'
-            """
-        )
+    // SELECT "Cost", CastToXY("Geometry") FROM "rows" WHERE "Role" = 'Route'
+    static func route(
+        from start: Coordinate, to end: Coordinate
+    ) -> SQLQueryExpression<NetworkRoute<WGS84>> {
+        network.route(from: Corner.nearest(to: start), to: Corner.nearest(to: end))
     }
 
     // The SQL is the same as above, but it reads the other rows of the route:
     //
-    // SELECT "RouteRow", "Name", "Cost" FROM "route" WHERE "Role" = 'Link' ORDER BY "RouteRow"
-    static func steps(from start: Coordinate, to end: Coordinate) -> SQLQueryExpression<WalkingStep> {
-        #sql(
-            """
-            \(routeRows(from: start, to: end))
-            SELECT "RouteRow", "Name", "Cost" FROM "route" WHERE "Role" = 'Link' ORDER BY "RouteRow"
-            """
-        )
+    // SELECT "LinkRowid", "NodeFrom", "NodeTo", "Cost", "name"
+    // FROM "rows" WHERE "Role" = 'Link' ORDER BY "RouteRow"
+    static func steps(
+        from start: Coordinate, to end: Coordinate
+    ) -> SQLQueryExpression<NetworkStep<Corner.ID>> {
+        network.steps(from: Corner.nearest(to: start), to: Corner.nearest(to: end))
     }
 
     // The SQL for 5 minutes:
     //
-    // SELECT "NodeTo", "Cost", "Geometry"
-    // FROM "streets_network"
-    // WHERE "NodeFrom" = (…) AND "Cost" <= 5.0
+    // WITH "rows" AS MATERIALIZED (
+    //   SELECT "Role", "NodeTo", "Cost", "Geometry" FROM "routing_streets_network"
+    //   WHERE "NodeFrom" = (…) AND "Cost" <= 5.0
+    // )
+    // SELECT "NodeTo", "Cost", "Geometry" FROM "rows"
+    // WHERE "Role" = 'Solution' AND "NodeTo" IS NOT NULL ORDER BY "Cost", "NodeTo"
     static func corners(
-        within minutes: Double,
-        of start: Coordinate
-    ) -> SQLQueryExpression<ReachableCorner> {
-        #sql(
-            """
-            SELECT "NodeTo", "Cost", "Geometry"
-            FROM "streets_network"
-            WHERE "NodeFrom" = (\(Corner.nearest(to: start))) AND "Cost" <= \(minutes)
-            """
-        )
-    }
-
-    // The routing table only takes the conditions that it knows. With any other one, even a LIMIT,
-    // it gives no rows. That is why the rows are read first and filtered later.
-    private static func routeRows(from start: Coordinate, to end: Coordinate) -> QueryFragment {
-        """
-        WITH "route" AS MATERIALIZED (
-          SELECT * FROM "streets_network"
-          WHERE "NodeFrom" = (\(Corner.nearest(to: start))) AND "NodeTo" = (\(Corner.nearest(to: end)))
-        )
-        """
+        within minutes: Double, of start: Coordinate
+    ) -> SQLQueryExpression<NetworkPlace<Corner.ID, WGS84>> {
+        network.reachable(from: Corner.nearest(to: start), within: minutes)
     }
 }
 
@@ -194,9 +153,9 @@ struct WalkingDirections: FetchKeyRequest {
     var minutes = 5.0
 
     struct Value {
-        var route: WalkingRoute?
-        var steps: [WalkingStep] = []
-        var reachable: [ReachableCorner] = []
+        var route: NetworkRoute<WGS84>?
+        var steps: [NetworkStep<Corner.ID>] = []
+        var reachable: [NetworkPlace<Corner.ID, WGS84>] = []
     }
 
     func fetch(_ db: Database) throws -> Value {
@@ -213,14 +172,15 @@ struct WalkingLeg: Equatable {
     var minutes: Double
 }
 
-extension [WalkingStep] {
+extension [NetworkStep<Corner.ID>] {
     // There is one step for each block, so the blocks of the same street go together.
     var legs: [WalkingLeg] {
         reduce(into: []) { legs, step in
-            if legs.last?.street == step.street {
-                legs[legs.count - 1].minutes += step.minutes
+            let street = step.name ?? ""
+            if legs.last?.street == street {
+                legs[legs.count - 1].minutes += step.cost
             } else {
-                legs.append(WalkingLeg(street: step.street, minutes: step.minutes))
+                legs.append(WalkingLeg(street: street, minutes: step.cost))
             }
         }
     }
@@ -254,7 +214,7 @@ struct RoutingView: View {
                     ForEach(Array(directions.steps.legs.enumerated()), id: \.offset) { _, leg in
                         LabeledContent(leg.street, value: text(leg.minutes))
                     }
-                    LabeledContent("Total", value: text(route.minutes))
+                    LabeledContent("Total", value: text(route.cost))
                         .bold()
                 } else {
                     Text("You are already there")
@@ -269,7 +229,7 @@ struct RoutingView: View {
                         MapPolyline(route.path)
                             .stroke(.blue, lineWidth: 5)
                     }
-                    ForEach(directions.reachable) { corner in
+                    ForEach(directions.reachable, id: \.node) { corner in
                         Annotation("", coordinate: CLLocationCoordinate2D(corner.location.coordinates)) {
                             Circle()
                                 .fill(.orange)

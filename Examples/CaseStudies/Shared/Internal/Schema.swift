@@ -216,6 +216,9 @@ extension DependencyValues {
                 try ImportedShape.createTable(db)
             }
         #endif
+        migrator.registerMigration("Create the network of the streets") { db in
+            try Street.createNetwork(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database

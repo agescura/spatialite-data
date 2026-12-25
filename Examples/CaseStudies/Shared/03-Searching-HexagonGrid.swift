@@ -7,18 +7,17 @@ import SQLiteData
 import SwiftUI
 
 private let readMe = """
-    This case study demonstrates how to make a heat map, which needs SpatiaLite functions that \
-    this package does not have.
+    This case study demonstrates how to make a heat map.
 
     The map covers 600 photos with hexagons, and each one is darker the more photos were taken \
     inside. Use the picker to change the size of the hexagons: small ones show the exact places, \
     and big ones show the neighborhoods. The photos are always 600, because each one is in one \
     hexagon only.
 
-    To accomplish this, `#sql` calls `ST_ConvexHull`, the area to cover, and `ST_HexagonalGrid`. \
-    The functions that the package has are interpolated in the same query: `contains(_:)` finds \
-    the photos of each hexagon, and `pointOnSurface()` is a place inside for the number. A column \
-    with a wrong name does not compile, even here.
+    To accomplish this, `hexagon(side:)` gives the hexagon where each photo is, and the query \
+    groups the photos by it. The hexagons have the same size in meters, so `transform(to:)` \
+    projects the photos first, and `transformToWGS84()` brings the hexagons back to the map. \
+    `centroid()` is the place for the number.
     """
 
 @Table
@@ -71,74 +70,32 @@ extension Photo {
 
 @Selection
 struct Hexagon: Identifiable, Equatable {
-    let id: Int
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>
-    let center: Geometry<SpatiaLiteQueries.Point>
+    let id: Photo.ID
+    let boundary: Geometry<SpatiaLiteQueries.Polygon>?
+    let center: Geometry<SpatiaLiteQueries.Point>?
     let photosCount: Int
 }
 
 extension Photo {
-    // The SQL for hexagons with sides of 250 meters:
+    // The SQL for hexagons with sides of 250 meters, where 'hexagon' is the one of each photo:
     //
-    // WITH "grid" AS (
-    //   SELECT ST_HexagonalGrid(ST_ConvexHull(
-    //     CastToMultiPoint(ST_Collect(ST_Transform("photos"."location", 32631)))
-    //   ), 250.0) AS "cells"
-    //   FROM "photos"
-    // ),
-    // "numbers" AS (
-    //   SELECT 1 AS "id"
-    //   UNION ALL
-    //   SELECT "id" + 1 FROM "numbers", "grid" WHERE "id" < ST_NumGeometries("cells")
-    // ),
-    // "hexagons" AS MATERIALIZED (
-    //   SELECT "id", ST_Transform(ST_GeometryN("cells", "id"), 4326) AS "boundary"
-    //   FROM "numbers", "grid"
-    // )
-    // SELECT
-    //   "hexagons"."id",
-    //   "hexagons"."boundary",
-    //   ST_PointOnSurface("hexagons"."boundary"),
-    //   count(*)
-    // FROM "hexagons"
-    // JOIN "photos" ON ST_Contains("hexagons"."boundary", "photos"."location") = 1
-    // GROUP BY "hexagons"."id"
-    static func hexagons(side meters: Double) -> SQLQueryExpression<Hexagon> {
-        let photos = Photo.columns.location
-            .transform(to: SRID.utm(around: Center.catalunya.coordinate))
-            .collect()
-        let boundary = #sql(
-            """
-            "hexagons"."boundary"
-            """,
-            as: Geometry<SpatiaLiteQueries.Polygon>.self
-        )
-        return #sql(
-            """
-            WITH "grid" AS (
-              SELECT ST_HexagonalGrid(ST_ConvexHull(\(photos)), \(meters)) AS "cells"
-              FROM \(Photo.self)
-            ),
-            "numbers" AS (
-              SELECT 1 AS "id"
-              UNION ALL
-              SELECT "id" + 1 FROM "numbers", "grid" WHERE "id" < ST_NumGeometries("cells")
-            ),
-            "hexagons" AS MATERIALIZED (
-              SELECT "id", ST_Transform(ST_GeometryN("cells", "id"), 4326) AS "boundary"
-              FROM "numbers", "grid"
-            )
-            SELECT
-              "hexagons"."id",
-              \(boundary),
-              \(boundary.pointOnSurface()),
-              count(*)
-            FROM "hexagons"
-            JOIN \(Photo.self) ON \(boundary.contains(Photo.columns.location))
-            GROUP BY "hexagons"."id"
-            """,
-            as: Hexagon.self
-        )
+    // SELECT coalesce(min("photos"."id"), 0) AS "id", ST_Transform(hexagon, 4326) AS "boundary",
+    //   ST_Centroid(ST_Transform(hexagon, 4326)) AS "center", count("photos"."id") AS "photosCount"
+    // FROM "photos"
+    // GROUP BY hexagon
+    static func hexagons(side meters: Double) -> Select<Hexagon, Photo, ()> {
+        let zone = SRID.utm(around: Center.catalunya.coordinate)
+        return Photo
+            .group { $0.location.transform(to: zone).hexagon(side: meters) }
+            .select {
+                let boundary = $0.location.transform(to: zone).hexagon(side: meters).transformToWGS84()
+                return Hexagon.Columns(
+                    id: $0.id.min() ?? 0,
+                    boundary: boundary.asGeometry(),
+                    center: boundary.centroid().asGeometry(),
+                    photosCount: $0.count()
+                )
+            }
     }
 }
 
@@ -146,7 +103,7 @@ struct HexagonGridView: View {
     @State private var side = 250.0
     @FetchAll private var hexagons: [Hexagon]
 
-    private var query: SQLQueryExpression<Hexagon> {
+    private var query: Select<Hexagon, Photo, ()> {
         Photo.hexagons(side: side)
     }
 
@@ -172,15 +129,19 @@ struct HexagonGridView: View {
                 LabeledContent("Most photos in one", value: "\(maximum)")
                 Map(initialPosition: .region(.photos), interactionModes: []) {
                     ForEach(hexagons) { hexagon in
-                        MapPolygon(hexagon.boundary)
-                            .foregroundStyle(.red.opacity(opacity(of: hexagon)))
-                            .stroke(.red.opacity(0.5), lineWidth: 1)
+                        if let boundary = hexagon.boundary {
+                            MapPolygon(boundary)
+                                .foregroundStyle(.red.opacity(opacity(of: hexagon)))
+                                .stroke(.red.opacity(0.5), lineWidth: 1)
+                        }
                     }
                     if side >= .smallestSideWithNumbers {
                         ForEach(hexagons) { hexagon in
-                            Annotation("", coordinate: CLLocationCoordinate2D(hexagon.center.coordinates)) {
-                                Text("\(hexagon.photosCount)")
-                                    .font(.caption2.bold())
+                            if let center = hexagon.center {
+                                Annotation("", coordinate: CLLocationCoordinate2D(center.coordinates)) {
+                                    Text("\(hexagon.photosCount)")
+                                        .font(.caption2.bold())
+                                }
                             }
                         }
                     }
