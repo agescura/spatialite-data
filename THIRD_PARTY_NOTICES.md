@@ -8,7 +8,7 @@ keep their own licenses.
 
 | Component | Version | License | Source |
 | --------- | ------- | ------- | ------ |
-| SpatiaLite | 5.1.0 | MPL 1.1, GPL 2.0 or later, or LGPL 2.1 or later (tri-license) | https://www.gaia-gis.it/fossil/libspatialite |
+| SpatiaLite | 5.1.0, modified as explained below | MPL 1.1, GPL 2.0 or later, or LGPL 2.1 or later (tri-license) | https://www.gaia-gis.it/fossil/libspatialite |
 | GEOS | 3.15.1 | LGPL 2.1 | https://libgeos.org |
 | PROJ | 9.9.1 | MIT | https://proj.org |
 | `proj.db` (PROJ database) | PROJ 9.9.1, layout 1.7, EPSG v13.108 | PROJ license (MIT); contains EPSG, ESRI, IGNF and NKG data under their own terms | https://proj.org |
@@ -16,6 +16,18 @@ keep their own licenses.
 
 `proj.db` is the database that the build of PROJ 9.9.1 generates. `Scripts/build-native.sh`
 leaves it in `.build/native/<slice>/<architecture>/install/share/proj/proj.db`.
+
+`Scripts/build-native.sh` modifies SpatiaLite, whose Original Code is by Alessandro
+Furieri, before it builds it. `Scripts/spatialite-routing-cursors.patch` has all the
+changes, under the same licenses as SpatiaLite:
+
+- 2026-12-25, `src/spatialite/virtualrouting.c`: the solution of a query of a
+  `VirtualRouting` table belongs to its cursor and not to the table, so that one
+  SQL statement can have two of them.
+- 2026-12-25, the same file: a search without a valid cost, as `Cost <= NULL`,
+  does not use the cost of the search before.
+
+The library of the releases before 0.6.3 does not have these changes.
 
 GEOS is licensed under the LGPL and is linked statically into
 `libSpatiaGISCore.a`. Check that this satisfies the terms of the licenses

@@ -91,7 +91,7 @@ extension QueryExpression where QueryValue: SpatialValue {
 
     // GEOS keeps the elevation, but gives a measure of 0 to every point, and so do the functions that cut a line.
     fileprivate func withoutMeasures(_ result: QueryFragment) -> QueryFragment {
-        QueryValue.Shape.isMeasured ? "CastToXY(\(result))" : result
+        QueryValue.Shape._withoutMeasures(result)
     }
 
     // Where the geometries cross, ST_ClosestPoint gives the end of a line, a point of the edge of an area, or NULL.
@@ -492,7 +492,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine, QueryValue.Shape.PointShape == PointZ {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine, QueryValue.Shape.PointShape: Elevated {
     /// How many meters the line goes up. What it goes down does not count.
     public func ascent() -> SQLQueryExpression<QueryValue.Nullability.Number> {
         SQLQueryExpression("UphillHeight(\(self))")
@@ -504,7 +504,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Sing
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal, QueryValue.Shape.PointShape == PointZ {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal, QueryValue.Shape.PointShape: Elevated {
     /// How many meters the lines go up. What is between the end of one and the start of the next does not count.
     public func ascent() -> SQLQueryExpression<QueryValue.Nullability.Number> {
         SQLQueryExpression(sumOfParts("UphillHeight"))

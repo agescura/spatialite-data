@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.6.1"
+        from: "0.6.3"
     )
 ]
 ```
@@ -411,8 +411,8 @@ The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or
 `PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
 the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
-`PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time). No shape
-has both.
+`PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time), and
+`PointZM`, `LineStringZM` and `MultiLineStringZM` store both.
 
 `Geometry<Shape>` stores WGS 84 (SRID 4326). A column in another reference system declares it with
 its own `StoredReference`. If the system is in meters, `MetricReference` lets you measure in it:
@@ -773,6 +773,8 @@ let (place, halfHour, time) = try Ride
 * SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)` or
   `portion(from:to:)`, does not have them.
 * GeoJSON, KML and GML do not have the measures.
+* With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
+  `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
 
 ### KML and GML
 
@@ -827,8 +829,6 @@ Without a `cost`, the best route is the shortest one, in meters. A table can hav
   network comes back.
 * The cost of every line has to be more than 0, and its ends have to be where the other lines of the same place have theirs.
 * It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces.
-* Read a network only once in each statement. SpatiaLite crashes if one has two of its queries, for example in a `union`,
-  because it frees the same memory twice. Two different networks can be in the same statement.
 
 ### The 180° meridian
 
@@ -881,16 +881,16 @@ It also converts between a map and the database:
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 34 small examples, one idea each. 18 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 38 small examples, one idea each. 22 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
 * **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, a heat
-  map, the ones near a route
+  map, the ones near a route, the area that is closest to each one, the route that a track follows
 * **Relationships**: contain, cover, touch, intersect
 * **Processing**: buffer and union, clipping, simplifying
-* **Formats**: GeoJSON, elevation
+* **Formats**: GeoJSON, KML and GML, elevation, tracks with time
 * **Networks**: a route in a network of streets
 
 The others use what each platform does best:
@@ -977,7 +977,7 @@ Every pull request is tested on macOS and iOS. tvOS, visionOS and watchOS are te
 
 The native library is not stored in the repository. Swift Package Manager downloads it from the [GitHub release](https://github.com/agescura/spatialite-data/releases) that `Package.swift` points to, and checks its checksum.
 
-`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
+`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, applies `Scripts/spatialite-routing-cursors.patch` to SpatiaLite, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
 
 ```bash
 Scripts/build-native.sh
@@ -994,7 +994,8 @@ spatialite-data/
 │
 ├── Package.swift
 ├── Scripts/
-│   └── build-native.sh
+│   ├── build-native.sh
+│   └── spatialite-routing-cursors.patch
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
@@ -1024,7 +1025,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.6.1**
+**0.6.3**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 

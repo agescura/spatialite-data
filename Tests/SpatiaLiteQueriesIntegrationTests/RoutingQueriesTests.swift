@@ -232,7 +232,7 @@ private enum UTM31N: StoredReference, MetricReference {
         #expect(places.map(\.cost) == [50])
     }
 
-    // The table with the network gives no rows if a statement has a LIMIT, and it is not stable with two queries at once.
+    // The table with the network gives no rows if a statement has a LIMIT.
     @Test func manyQueriesGoOneAfterTheOther() throws {
         let costs = try database.read { db in
             try (0..<200).map { index in
@@ -244,7 +244,6 @@ private enum UTM31N: StoredReference, MetricReference {
         #expect(costs == (0..<200).map { [1, 2, 3][$0 % 3] })
     }
 
-    // With the same network twice, SpatiaLite crashes.
     @Test func twoNetworksCanBeInTheSameStatement() throws {
         let costs = try database.read { db in
             try [Street.network, Street.oneWay].map { try $0.route(from: 1, to: 4).fetchOne(db)?.cost }
@@ -260,6 +259,116 @@ private enum UTM31N: StoredReference, MetricReference {
             )
         }
         #expect(together == costs)
+    }
+
+    // SpatiaLite 5.1.0 crashes with any of these statements, and Scripts/spatialite-routing-cursors.patch repairs it.
+    @Test func aStatementCanHaveTwoRoutes() throws {
+        let there = Street.network.route(from: 1, to: 4)
+        let back = Street.network.route(from: 3, to: 1)
+        let both = #sql("SELECT * FROM (\(there)) UNION ALL SELECT * FROM (\(back))", as: NetworkRoute<WGS84>.self)
+
+        for _ in 0..<200 {
+            let (together, first, second) = try database.read { db in
+                try (both.fetchAll(db), there.fetchAll(db), back.fetchAll(db))
+            }
+            #expect(together == first + second)
+            #expect(together.map(\.cost) == [3, 2])
+        }
+        try expectSameRows(
+            #sql(
+                """
+                WITH "both"("cost", "path") AS (\(both)) SELECT "cost", AsText("path") FROM "both"
+                """,
+                as: (Double, String).self
+            ),
+            """
+            SELECT Cost, AsText(CastToXY(Geometry)) FROM routing_streets_network
+            WHERE NodeFrom = 1 AND NodeTo = 4 AND +Role = 'Route'
+            UNION ALL
+            SELECT Cost, AsText(CastToXY(Geometry)) FROM routing_streets_network
+            WHERE NodeFrom = 3 AND NodeTo = 1 AND +Role = 'Route'
+            """,
+            in: database
+        )
+    }
+
+    @Test func aRowCanHaveTwoRoutes() throws {
+        try expectSameRows(
+            #sql(
+                """
+                SELECT
+                    (SELECT "Cost" FROM (\(Street.network.route(from: 1, to: 4)))),
+                    (SELECT "Cost" FROM (\(Street.network.route(from: 3, to: 1)))),
+                    (SELECT count(*) FROM (\(Street.network.reachable(from: 1, within: 2))))
+                """,
+                as: (Double, Double, Int).self
+            ),
+            """
+            SELECT
+                (SELECT max(Cost) FROM routing_streets_network WHERE NodeFrom = 1 AND NodeTo = 4),
+                (SELECT max(Cost) FROM routing_streets_network WHERE NodeFrom = 3 AND NodeTo = 1),
+                (SELECT count(*) FROM routing_streets_network WHERE NodeFrom = 1 AND Cost <= 2)
+            """,
+            in: database
+        )
+    }
+
+    // The plain SQL goes through the two routes in turns.
+    @Test func theStepsOfTwoRoutesCanBeJoined() throws {
+        try expectSameRows(
+            #sql(
+                """
+                SELECT "there"."name", "back"."name", "there"."Cost" + "back"."Cost"
+                FROM (\(Street.network.steps(from: 1, to: 4))) AS "there"
+                JOIN (\(Street.network.steps(from: 3, to: 1))) AS "back"
+                ORDER BY 1, 2
+                """,
+                as: (String, String, Double).self
+            ),
+            """
+            SELECT there.Name, back.Name, there.Cost + back.Cost
+            FROM routing_streets_network AS there, routing_streets_network AS back
+            WHERE there.NodeFrom = 1 AND there.NodeTo = 4 AND +there.Role = 'Link'
+                AND back.NodeFrom = 3 AND back.NodeTo = 1 AND +back.Role = 'Link'
+            ORDER BY 1, 2
+            """,
+            in: database
+        )
+    }
+
+    @Test func aRouteCanGoToTheFarthestPlaceWithinACost() throws {
+        let places = Street.network.reachable(from: 1, within: 4)
+        let farthest = #sql("SELECT \"NodeTo\" FROM (\(places)) ORDER BY \"Cost\" DESC LIMIT 1", as: Int.self)
+        let steps = Street.network.steps(from: 1, to: farthest)
+
+        #expect(try database.read { try steps.fetchAll($0) }.map(\.name) == ["A", "B", "D"])
+        try expectSameRows(
+            #sql("SELECT \"name\", \"Cost\" FROM (\(steps))", as: (String, Double).self),
+            """
+            SELECT route.Name, route.Cost
+            FROM routing_streets_network AS places, routing_streets_network AS route
+            WHERE places.NodeFrom = 1 AND places.Cost <= 4 AND +places.Cost = 3
+                AND route.NodeFrom = 1 AND route.NodeTo = places.NodeTo AND +route.Role = 'Link'
+            ORDER BY route.RouteRow
+            """,
+            in: database
+        )
+    }
+
+    // Without the patch, the second search gives the places of the first one again.
+    @Test func aSearchWithoutACostFindsNothing() throws {
+        try expectSameRows(
+            #sql(
+                "SELECT 2, \"NodeTo\", \"Cost\" FROM (\(Street.network.reachable(from: 1, within: 2)))",
+                as: (Int, Int, Double).self
+            ),
+            """
+            SELECT costs.cost, places.NodeTo, places.Cost
+            FROM (SELECT 2 AS cost UNION ALL SELECT NULL) AS costs CROSS JOIN routing_streets_network AS places
+            WHERE places.NodeFrom = 1 AND places.Cost <= costs.cost AND +places.NodeTo IS NOT NULL
+            """,
+            in: database
+        )
     }
 
     private func text(_ geometry: some QueryExpression) throws -> String? {

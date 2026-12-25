@@ -225,6 +225,22 @@ struct WKBTests {
         }
     }
 
+    @Test func roundTripsLinesWithElevationAndMeasures() throws {
+        let lines = Geometry<MultiLineStringZM>([[
+            ElevatedMeasuredCoordinate(Coordinate(latitude: 41.387, longitude: 2.17), elevation: 12, measure: 1_766_650_000),
+            ElevatedMeasuredCoordinate(Coordinate(latitude: 41.39, longitude: 2.171), elevation: 14.5, measure: 1_766_650_010.25),
+        ]])
+
+        #expect(Array(lines.wkb.prefix(5)) == [0x01, 0xBD, 0x0B, 0x00, 0x00])
+        #expect(try Geometry<MultiLineStringZM>(wkb: lines.wkb) == lines)
+        #expect(try Geometry<LineStringZM>(wkb: lines.parts[0].wkb) == lines.parts[0])
+        // GeoJSON only has the elevation.
+        #expect(lines.geoJSONString() == #"{"type":"MultiLineString","coordinates":[[[2.17,41.387,12],[2.171,41.39,14.5]]]}"#)
+        #expect(throws: GeometryDecodingError.unexpectedType(expected: 2_002, found: 3_002)) {
+            try Geometry<LineStringM>(wkb: lines.parts[0].wkb)
+        }
+    }
+
     @Test func measuresSurfacesInSquareMeters() {
         let southWest = Coordinate(latitude: 41.38, longitude: 2.16)
         let northEast = Coordinate(latitude: 41.39, longitude: 2.17)

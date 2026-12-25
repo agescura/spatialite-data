@@ -51,7 +51,7 @@ public enum PointM: Measured {
     }
 }
 
-/// One line with a measure in each position, for example a track with the time.
+/// One line with a measure in each position, for example a track with the time. `LineStringZM` also has the elevation.
 ///
 /// The functions that cut a line lose the measures, and give a line without them. `portion(fromMeasure:toMeasure:)` keeps
 /// them.
@@ -178,7 +178,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Meas
     public func withoutMeasures() -> SQLQueryExpression<
         Spatial<QueryValue.Shape.UnmeasuredShape, QueryValue.Reference, QueryValue.Nullability>
     > {
-        SQLQueryExpression("CastToXY(\(self))")
+        SQLQueryExpression(QueryValue.Shape._withoutMeasures("\(self)"))
     }
 }
 
@@ -190,6 +190,11 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Po
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal & Measured {
+    // Where there is only one position, ST_LocateBetween gives a point.
+    func portionBetweenMeasures(_ start: some QueryExpression, _ end: some QueryExpression) -> QueryFragment {
+        "ST_CollectionExtract(ST_LocateBetween(\(self), \(start), \(end)), \(raw: LineString._wkbType))"
+    }
+
     /// The lowest measure of the line, for example when a track starts.
     public func minMeasure() -> SQLQueryExpression<QueryValue.Nullability.Number> {
         SQLQueryExpression("ST_MinM(\(self))")
@@ -210,19 +215,22 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
     {
-        // Where there is only one position, ST_LocateBetween gives a point.
-        SQLQueryExpression(
-            "ST_CollectionExtract(ST_LocateBetween(\(self), \(start), \(end)), \(raw: LineString._wkbType))"
-        )
+        SQLQueryExpression(withoutTheElevationOfTheResult(portionBetweenMeasures(start, end)))
     }
 
     /// The lines of all the rows, or of all the ones in a group, in one geometry, with their measures.
     public func collect() -> SQLQueryExpression<Spatial<CurvesM, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression("ST_Collect(\(self))")
+        SQLQueryExpression(withoutTheElevationOfTheResult("ST_Collect(\(self))"))
+    }
+
+    // The lines with elevation have their own functions, which keep it. A function of an app for any line with measures does
+    // not see them.
+    private func withoutTheElevationOfTheResult(_ result: QueryFragment) -> QueryFragment {
+        QueryValue.Shape.isElevatedAndMeasured ? "CastToXYM(\(result))" : result
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == LineStringM {
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine & Measured {
     /// If each measure is higher than the one before, as the time in a track. `point(atMeasure:)` needs it.
     public func isTrajectory() -> SQLQueryExpression<Bool> {
         SQLQueryExpression("ST_IsValidTrajectory(\(self)) = 1")
@@ -232,7 +240,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Li
     /// It is `NULL` before the first measure and after the last one, and if the line is not a trajectory.
     public func point<Measure: QueryExpression>(
         atMeasure measure: Measure
-    ) -> SQLQueryExpression<Spatial<PointM, QueryValue.Reference, Nullable>>
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
     where Measure.QueryValue: _OptionalPromotable, Measure.QueryValue._Optionalized == Double? {
         // Out of the line, the function gives one of its ends, as if somebody were there.
         SQLQueryExpression(
@@ -246,7 +254,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Li
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == LineStringM {
+extension QueryExpression
+where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: SingleLine & Measured {
     /// The measure of the line where it is closest to a point, for example when somebody passed by. If the line is there
     /// more than once, it is the first one.
     public func measure<Other: QueryExpression>(
@@ -267,19 +276,27 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     public func addingMeasures(
         from start: Double, to end: Double
     ) -> SQLQueryExpression<Spatial<LineStringM, QueryValue.Reference, Nullable>> {
-        SQLQueryExpression(
-            calculatingOnce("\(self)") { ifItHasALength($0, "ST_AddMeasure(\($0), \(start), \(end))") }
-        )
+        SQLQueryExpression(measuresAdded(from: start, to: end))
     }
 }
 
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == LineStringM {
+extension QueryExpression {
+    func measuresAdded(from start: Double, to end: Double) -> QueryFragment {
+        calculatingOnce("\(self)") { ifItHasALength($0, "ST_AddMeasure(\($0), \(start), \(end))") }
+    }
+}
+
+extension QueryExpression
+where
+    QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: SingleLine & Measured,
+    QueryValue.Shape.UnmeasuredShape: SingleLine
+{
     /// The part of the line between two fractions of its length, which go from 0 at the start to 1 at the end, without its
     /// measures. `portion(fromMeasure:toMeasure:)` keeps them.
     public func portion<Start: QueryExpression, End: QueryExpression>(
         from start: Start = 0.0,
         to end: End = 1.0
-    ) -> SQLQueryExpression<Spatial<LineString, QueryValue.Reference, Nullable>>
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape, QueryValue.Reference, Nullable>>
     where
         Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
         End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
@@ -291,7 +308,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: 
     /// the way. `point(atMeasure:)` keeps it.
     public func point<Fraction: QueryExpression>(
         at fraction: Fraction
-    ) -> SQLQueryExpression<Spatial<Point, QueryValue.Reference, Nullable>>
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape.PointShape, QueryValue.Reference, Nullable>>
     where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
         withoutMeasures().point(at: fraction)
     }

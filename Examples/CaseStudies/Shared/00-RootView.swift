@@ -43,6 +43,12 @@ struct RootView: View {
                     NavigationLink("What is on the way?") {
                         OnTheWayView()
                     }
+                    NavigationLink("Which place serves each area?") {
+                        ServiceAreasView()
+                    }
+                    NavigationLink("Which route is it?") {
+                        SimilarRoutesView()
+                    }
                 }
                 Section("Relationships") {
                     NavigationLink("Contain, cover, touch, intersect") {
@@ -64,8 +70,14 @@ struct RootView: View {
                     NavigationLink("Read and write GeoJSON") {
                         GeoJSONView()
                     }
+                    NavigationLink("Read and write KML and GML") {
+                        KMLView()
+                    }
                     NavigationLink("Elevation profile") {
                         ElevationView()
+                    }
+                    NavigationLink("Where and when") {
+                        TimedTrackView()
                     }
                 }
                 Section("Networks") {

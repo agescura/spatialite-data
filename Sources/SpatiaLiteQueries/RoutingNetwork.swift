@@ -13,9 +13,6 @@ import StructuredQueriesCore
 ///
 /// _ = try Street.network.create().fetchOne(db)
 /// ```
-///
-/// Read a network only once in each statement: SpatiaLite crashes if one has two of its queries, because the virtual table
-/// has only one place for the solution, and frees it twice. Two different networks can be in the same statement.
 public struct RoutingNetwork<Node: QueryBindable & _OptionalPromotable, Reference: StoredReference>: Sendable {
     /// The virtual table with the network, as `routing_streets_network`. SpatiaLite keeps its data in another one, whose
     /// name ends in `_data`. Do not give those names to other tables, because `create()` replaces them.
