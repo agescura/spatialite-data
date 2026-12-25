@@ -313,6 +313,36 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == Mu
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape == MultiPoint {
+    /// The Voronoi diagram of the points: a cell for each one, with what is closer to it than to the others. For example,
+    /// it says which part of a city each fountain serves. After `collect()`, it has the points of all the rows.
+    ///
+    /// The cells end at the rectangle around the points, or farther with a margin. Each one of the `parts` of the geometry
+    /// is a cell. Read them before you cut them, because `intersection(_:)` joins all of them into one area. It is `NULL` if
+    /// there are not two points in different places.
+    public func voronoiCells(margin meters: Double = 0) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        // VoronojDiagram crashes if all the points are in the same place, and takes the margin as a percentage of the
+        // longest side.
+        SQLQueryExpression(
+            calculatingOnce("\(self)") { points in
+                let side: QueryFragment = """
+                    max(MbrMaxX(\(points)) - MbrMinX(\(points)), MbrMaxY(\(points)) - MbrMinY(\(points)))
+                    """
+                return """
+                    CASE WHEN \(side) > 0 THEN VoronojDiagram(\(points), 0, \(Swift.max(meters, 0) * 100) / \(side)) END
+                    """
+            }
+        )
+    }
+
+    /// The Delaunay triangulation of the points: triangles that join each one with the ones around it, as even as they can
+    /// be. After `collect()`, it has the points of all the rows. Each one of the `parts` of the geometry is a triangle. It is
+    /// `NULL` if all the points are on one line.
+    public func delaunayTriangles() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression("DelaunayTriangulation(\(self))")
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Areal {
     /// What two areas have in common. It is `NULL` if they are apart, or if they only touch.
     public func intersection<Other: QueryExpression>(
