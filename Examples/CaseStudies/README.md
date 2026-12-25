@@ -51,6 +51,7 @@ work, use an iPhone.
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
+| [Read and write KML and GML](Shared/06-Formats-KML.swift)                    | Read files of Google Earth, and write the places for it          |
 | [Elevation profile](Shared/06-Formats-Elevation.swift)                       | Store routes with elevation, and draw their profile              |
 | [Find a route](Shared/07-Networks-Routing.swift)                             | Find the way in a network of streets, without a server           |
 

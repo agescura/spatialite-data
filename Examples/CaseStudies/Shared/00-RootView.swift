@@ -70,6 +70,9 @@ struct RootView: View {
                     NavigationLink("Read and write GeoJSON") {
                         GeoJSONView()
                     }
+                    NavigationLink("Read and write KML and GML") {
+                        KMLView()
+                    }
                     NavigationLink("Elevation profile") {
                         ElevationView()
                     }
