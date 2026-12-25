@@ -1,0 +1,566 @@
+Two queries of the same VirtualRouting table in one SQL statement crashed.
+
+SpatiaLite 5.1.0 keeps the solution of a query (multiSolution and
+point2PointSolution) and its EOF marker in the virtual table. A second cursor
+replaced those of the first one, and vroute_close() freed them twice. This moves
+the three of them to the cursor. What the cursors still share is safe: the
+network does not change, the search (routing) starts and ends inside
+vroute_filter(), and the settings that an UPDATE changes are plain values.
+
+--- a/src/spatialite/virtualrouting.c
++++ b/src/spatialite/virtualrouting.c
+@@ -42,6 +42,14 @@
+ the provisions above, a recipient may use your version of this file under
+ the terms of any one of the MPL, the GPL or the LGPL.
+  
++*/
++
++/*
++ Modified on 2026-12-25 for https://github.com/agescura/spatialite-data
++
++ This file is derived from the Original Code of Alessandro Furieri. The solutions
++ and the EOF marker were in the virtual table, so two cursors on the same table
++ shared them and vroute_close() freed them twice. Now they are in the cursor.
+ */
+ 
+ #include <sys/types.h>
+@@ -487,9 +495,6 @@
+     int currentOptions;		/* the currently selected Shortest Path Options */
+     char currentDelimiter;	/* the currently set delimiter char */
+     double Tolerance;		/* the currently set Tolerance value [Point2Point] */
+-    MultiSolutionPtr multiSolution;	/* the current multiple solution */
+-    Point2PointSolutionPtr point2PointSolution;	/* the current Point2Point solution */
+-    int eof;			/* the EOF marker */
+ } virtualrouting;
+ typedef virtualrouting *virtualroutingPtr;
+ 
+@@ -497,6 +502,9 @@
+ {
+ /* extends the sqlite3_vtab_cursor struct */
+     virtualroutingPtr pVtab;	/* Virtual table of this cursor */
++    MultiSolutionPtr multiSolution;	/* the current multiple solution */
++    Point2PointSolutionPtr point2PointSolution;	/* the current Point2Point solution */
++    int eof;			/* the EOF marker */
+ } virtualroutingCursor;
+ typedef virtualroutingCursor *virtualroutingCursorPtr;
+ 
+@@ -5304,13 +5312,12 @@
+ }
+ 
+ static void
+-add_by_code_to_point2point (virtualroutingPtr net, sqlite3_int64 rowid,
++add_by_code_to_point2point (Point2PointSolutionPtr p2p, sqlite3_int64 rowid,
+ 			    const char *node_from, const char *node_to,
+ 			    int reverse, int mode)
+ {
+ /* adding to the Point2Point list a new candidate */
+     int len;
+-    Point2PointSolutionPtr p2p = net->point2PointSolution;
+     Point2PointCandidatePtr p = malloc (sizeof (Point2PointCandidate));
+     p->linkRowid = rowid;
+     len = strlen (node_from);
+@@ -5386,12 +5393,11 @@
+ }
+ 
+ static void
+-add_by_id_to_point2point (virtualroutingPtr net, sqlite3_int64 rowid,
++add_by_id_to_point2point (Point2PointSolutionPtr p2p, sqlite3_int64 rowid,
+ 			  sqlite_int64 node_from, sqlite3_int64 node_to,
+ 			  int reverse, int mode)
+ {
+ /* adding to the Point2Point list a new candidate */
+-    Point2PointSolutionPtr p2p = net->point2PointSolution;
+     Point2PointCandidatePtr p = malloc (sizeof (Point2PointCandidate));
+     p->linkRowid = rowid;
+     p->codNodeFrom = NULL;
+@@ -5425,11 +5431,10 @@
+ }
+ 
+ static int
+-do_prepare_point (virtualroutingPtr net, int mode)
++do_prepare_point (virtualroutingPtr net, Point2PointSolutionPtr p2p, int mode)
+ {
+ /* preparing a Point for Point2Point */
+     RoutingPtr graph = net->graph;
+-    Point2PointSolutionPtr p2p = net->point2PointSolution;
+     char *xfrom;
+     char *xto;
+     char *xtable;
+@@ -5559,7 +5564,7 @@
+ 			    if (do_check_by_code_point2point_oneway
+ 				(graph, rowid, cod_node_from, cod_node_to))
+ 			      {
+-				  add_by_code_to_point2point (net, rowid,
++				  add_by_code_to_point2point (p2p, rowid,
+ 							      cod_node_from,
+ 							      cod_node_to, 0,
+ 							      mode);
+@@ -5569,7 +5574,7 @@
+ 			    if (do_check_by_code_point2point_oneway
+ 				(graph, rowid, cod_node_to, cod_node_from))
+ 			      {
+-				  add_by_code_to_point2point (net, rowid,
++				  add_by_code_to_point2point (p2p, rowid,
+ 							      cod_node_to,
+ 							      cod_node_from, 1,
+ 							      mode);
+@@ -5582,7 +5587,7 @@
+ 			    if (do_check_by_id_point2point_oneway
+ 				(graph, rowid, id_node_from, id_node_to))
+ 			      {
+-				  add_by_id_to_point2point (net, rowid,
++				  add_by_id_to_point2point (p2p, rowid,
+ 							    id_node_from,
+ 							    id_node_to, 0,
+ 							    mode);
+@@ -5592,7 +5597,7 @@
+ 			    if (do_check_by_id_point2point_oneway
+ 				(graph, rowid, id_node_to, id_node_from))
+ 			      {
+-				  add_by_id_to_point2point (net, rowid,
++				  add_by_id_to_point2point (p2p, rowid,
+ 							    id_node_to,
+ 							    id_node_from, 1,
+ 							    mode);
+@@ -6024,10 +6029,9 @@
+ }
+ 
+ static int
+-do_define_ingress_paths (virtualroutingPtr net)
++do_define_ingress_paths (virtualroutingPtr net, Point2PointSolutionPtr p2p)
+ {
+ /* Point2Point - defining all Ingress Paths */
+-    Point2PointSolutionPtr p2p = net->point2PointSolution;
+     Point2PointCandidatePtr ptr;
+ 
+     ptr = p2p->firstFromCandidate;
+@@ -6042,10 +6046,9 @@
+ }
+ 
+ static int
+-do_define_egress_paths (virtualroutingPtr net)
++do_define_egress_paths (virtualroutingPtr net, Point2PointSolutionPtr p2p)
+ {
+ /* Point2Point - defining all Egress Paths */
+-    Point2PointSolutionPtr p2p = net->point2PointSolution;
+     Point2PointCandidatePtr ptr;
+ 
+     ptr = p2p->firstToCandidate;
+@@ -6807,7 +6810,7 @@
+     Point2PointNodePtr p_node_from;
+     Point2PointNodePtr p_node_to;
+     ShortestPathSolutionPtr solution;
+-    Point2PointSolutionPtr p2p = cursor->pVtab->point2PointSolution;
++    Point2PointSolutionPtr p2p = cursor->point2PointSolution;
+     Point2PointCandidatePtr p_from = p2p->firstFromCandidate;
+     Point2PointCandidatePtr p_to = p2p->firstToCandidate;
+     int route_row;
+@@ -6840,8 +6843,8 @@
+ 	  int i;
+ 	  int items = 0;
+ 	  RoutingMultiDestPtr multiple;
+-	  reset_multiSolution (cursor->pVtab->multiSolution);
+-	  cursor->pVtab->multiSolution->Mode = VROUTE_ROUTING_SOLUTION;
++	  reset_multiSolution (cursor->multiSolution);
++	  cursor->multiSolution->Mode = VROUTE_ROUTING_SOLUTION;
+ 	  p_node_to = p2p->firstToNode;
+ 	  while (p_node_to != NULL)
+ 	    {
+@@ -6851,7 +6854,7 @@
+ 	    }
+ 	  /* allocating the helper struct */
+ 	  multiple = malloc (sizeof (RoutingMultiDest));
+-	  cursor->pVtab->multiSolution->MultiTo = multiple;
++	  cursor->multiSolution->MultiTo = multiple;
+ 	  multiple->CodeNode = graph->NodeCode;
+ 	  multiple->Found = malloc (sizeof (char) * items);
+ 	  multiple->To = malloc (sizeof (RouteNodePtr) * items);
+@@ -6873,10 +6876,10 @@
+ 		multiple->Codes = NULL;
+ 	    }
+ 	  if (graph->NodeCode)
+-	      cursor->pVtab->multiSolution->From =
++	      cursor->multiSolution->From =
+ 		  find_node_by_code (graph, p_node_from->codNode);
+ 	  else
+-	      cursor->pVtab->multiSolution->From =
++	      cursor->multiSolution->From =
+ 		  find_node_by_id (graph, p_node_from->idNode);
+ 	  p_node_to = p2p->firstToNode;
+ 	  while (p_node_to != NULL)
+@@ -6901,8 +6904,8 @@
+ 	  dijkstra_multi_solve (cursor->pVtab->db,
+ 				VROUTE_SHORTEST_PATH_SIMPLE, graph,
+ 				cursor->pVtab->routing,
+-				cursor->pVtab->multiSolution);
+-	  solution = cursor->pVtab->multiSolution->First;
++				cursor->multiSolution);
++	  solution = cursor->multiSolution->First;
+ 	  while (solution != NULL)
+ 	    {
+ 		point2point_eval_solution (p2p, solution, graph->NodeCode);
+@@ -6915,17 +6918,17 @@
+ 	return;			/* invalid solution */
+ 
+ /* fully building the optimal Point2Point solution */
+-    reset_multiSolution (cursor->pVtab->multiSolution);
+-    cursor->pVtab->multiSolution->Mode = VROUTE_ROUTING_SOLUTION;
++    reset_multiSolution (cursor->multiSolution);
++    cursor->multiSolution->Mode = VROUTE_ROUTING_SOLUTION;
+     if (graph->NodeCode)
+-	cursor->pVtab->multiSolution->From =
++	cursor->multiSolution->From =
+ 	    find_node_by_code (graph, p2p->fromCandidate->codNodeTo);
+     else
+-	cursor->pVtab->multiSolution->From =
++	cursor->multiSolution->From =
+ 	    find_node_by_id (graph, p2p->fromCandidate->idNodeTo);
+ /* allocating the helper struct */
+     multiple = malloc (sizeof (RoutingMultiDest));
+-    cursor->pVtab->multiSolution->MultiTo = multiple;
++    cursor->multiSolution->MultiTo = multiple;
+     multiple->CodeNode = graph->NodeCode;
+     multiple->Found = malloc (sizeof (char));
+     multiple->To = malloc (sizeof (RouteNodePtr));
+@@ -6952,12 +6955,12 @@
+       }
+     if (net->currentAlgorithm == VROUTE_A_STAR_ALGORITHM)
+ 	astar_solve (cursor->pVtab->db, VROUTE_SHORTEST_PATH_QUICK, graph,
+-		     cursor->pVtab->routing, cursor->pVtab->multiSolution);
++		     cursor->pVtab->routing, cursor->multiSolution);
+     else
+ 	dijkstra_multi_solve (cursor->pVtab->db, VROUTE_SHORTEST_PATH_QUICK,
+ 			      graph, cursor->pVtab->routing,
+-			      cursor->pVtab->multiSolution);
+-    solution = cursor->pVtab->multiSolution->First;
++			      cursor->multiSolution);
++    solution = cursor->multiSolution->First;
+ 
+ /* building the solution rows */
+     p2p->totalCost =
+@@ -7114,7 +7117,7 @@
+     build_point2point_solution (cursor->pVtab->db,
+ 				cursor->pVtab->currentOptions,
+ 				cursor->pVtab->graph, p2p);
+-    cursor->pVtab->multiSolution->Mode = VROUTE_POINT2POINT_SOLUTION;
++    cursor->multiSolution->Mode = VROUTE_POINT2POINT_SOLUTION;
+ }
+ 
+ static int
+@@ -7442,19 +7445,19 @@
+ vroute_read_row (virtualroutingCursorPtr cursor)
+ {
+ /* trying to read a "row" from Shortest Path solution */
+-    if (cursor->pVtab->multiSolution->Mode == VROUTE_RANGE_SOLUTION)
++    if (cursor->multiSolution->Mode == VROUTE_RANGE_SOLUTION)
+       {
+-	  if (cursor->pVtab->multiSolution->CurrentNodeRow == NULL)
+-	      cursor->pVtab->eof = 1;
++	  if (cursor->multiSolution->CurrentNodeRow == NULL)
++	      cursor->eof = 1;
+ 	  else
+-	      cursor->pVtab->eof = 0;
++	      cursor->eof = 0;
+       }
+     else
+       {
+-	  if (cursor->pVtab->multiSolution->CurrentRow == NULL)
+-	      cursor->pVtab->eof = 1;
++	  if (cursor->multiSolution->CurrentRow == NULL)
++	      cursor->eof = 1;
+ 	  else
+-	      cursor->pVtab->eof = 0;
++	      cursor->eof = 0;
+       }
+     return;
+ }
+@@ -7463,10 +7466,10 @@
+ vroute_read_row_p2p (virtualroutingCursorPtr cursor)
+ {
+ /* trying to read a "row" from Point2Point solution */
+-    if (cursor->pVtab->point2PointSolution->CurrentRow == NULL)
+-	cursor->pVtab->eof = 1;
++    if (cursor->point2PointSolution->CurrentRow == NULL)
++	cursor->eof = 1;
+     else
+-	cursor->pVtab->eof = 0;
++	cursor->eof = 0;
+     return;
+ }
+ 
+@@ -7480,9 +7483,9 @@
+     if (cursor == NULL)
+ 	return SQLITE_ERROR;
+     cursor->pVtab = (virtualroutingPtr) pVTab;
+-    cursor->pVtab->multiSolution = alloc_multiSolution ();
+-    cursor->pVtab->point2PointSolution = alloc_point2PointSolution ();
+-    cursor->pVtab->eof = 0;
++    cursor->multiSolution = alloc_multiSolution ();
++    cursor->point2PointSolution = alloc_point2PointSolution ();
++    cursor->eof = 0;
+     *ppCursor = (sqlite3_vtab_cursor *) cursor;
+     return SQLITE_OK;
+ }
+@@ -7492,8 +7495,8 @@
+ {
+ /* closing the cursor */
+     virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
+-    delete_multiSolution (cursor->pVtab->multiSolution);
+-    delete_point2PointSolution (cursor->pVtab->point2PointSolution);
++    delete_multiSolution (cursor->multiSolution);
++    delete_point2PointSolution (cursor->point2PointSolution);
+     sqlite3_free (pCursor);
+     return SQLITE_OK;
+ }
+@@ -7511,14 +7514,14 @@
+     virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
+     virtualroutingPtr net = (virtualroutingPtr) cursor->pVtab;
+     RoutingMultiDestPtr multiple = NULL;
+-    MultiSolutionPtr multiSolution = cursor->pVtab->multiSolution;
+-    Point2PointSolutionPtr p2p = cursor->pVtab->point2PointSolution;
++    MultiSolutionPtr multiSolution = cursor->multiSolution;
++    Point2PointSolutionPtr p2p = cursor->point2PointSolution;
+     if (idxStr)
+ 	idxStr = idxStr;	/* unused arg warning suppression */
+     node_code = net->graph->NodeCode;
+     reset_multiSolution (multiSolution);
+     reset_point2PointSolution (p2p);
+-    cursor->pVtab->eof = 0;
++    cursor->eof = 0;
+     if (idxNum == 1 && argc == 2)
+       {
+ 	  /* retrieving the Shortest Path From/To params */
+@@ -7818,27 +7821,27 @@
+     if (p2p->validFrom && p2p->validTo)
+       {
+ 	  /* preparing a Point2Point request */
+-	  cursor->pVtab->eof = 0;
++	  cursor->eof = 0;
+ 	  p2p->CurrentRow = NULL;
+ 	  p2p->CurrentRowId = 0;
+ 	  p2p->Mode = VROUTE_POINT2POINT_SOLUTION;
+ 	  /* searching candidates links (From) */
+-	  if (!do_prepare_point (cursor->pVtab, VROUTE_POINT2POINT_FROM))
++	  if (!do_prepare_point (cursor->pVtab, p2p, VROUTE_POINT2POINT_FROM))
+ 	      p2p->Mode = VROUTE_POINT2POINT_ERROR;
+ 	  else
+ 	    {
+ 		/* searching candidates links (To) */
+-		if (!do_prepare_point (cursor->pVtab, VROUTE_POINT2POINT_TO))
++		if (!do_prepare_point (cursor->pVtab, p2p, VROUTE_POINT2POINT_TO))
+ 		    p2p->Mode = VROUTE_POINT2POINT_ERROR;
+ 		else
+ 		  {
+ 		      /* defining Ingress paths */
+-		      if (!do_define_ingress_paths (cursor->pVtab))
++		      if (!do_define_ingress_paths (cursor->pVtab, p2p))
+ 			  p2p->Mode = VROUTE_POINT2POINT_ERROR;
+ 		      else
+ 			{
+ 			    /* defining Egress paths */
+-			    if (!do_define_egress_paths (cursor->pVtab))
++			    if (!do_define_egress_paths (cursor->pVtab, p2p))
+ 				p2p->Mode = VROUTE_POINT2POINT_ERROR;
+ 			}
+ 		  }
+@@ -7853,12 +7856,12 @@
+       }
+     if (multiSolution == NULL)
+       {
+-	  cursor->pVtab->eof = 0;
++	  cursor->eof = 0;
+ 	  return SQLITE_OK;
+       }
+     if (multiSolution->From && multiSolution->MultiTo)
+       {
+-	  cursor->pVtab->eof = 0;
++	  cursor->eof = 0;
+ 	  if (net->currentRequest == VROUTE_TSP_NN)
+ 	    {
+ 		multiSolution->Mode = VROUTE_TSP_SOLUTION;
+@@ -7909,7 +7912,7 @@
+     if (multiSolution->From && multiSolution->MaxCost > 0.0)
+       {
+ 	  find_srid (net->db, net->graph);
+-	  cursor->pVtab->eof = 0;
++	  cursor->eof = 0;
+ 	  multiSolution->Mode = VROUTE_RANGE_SOLUTION;
+ 	  /* always defaulting to Dijkstra's Shortest Path */
+ 	  dijkstra_within_cost_range (net->routing, multiSolution,
+@@ -7918,7 +7921,7 @@
+ 	  multiSolution->CurrentNodeRow = multiSolution->FirstNode;
+ 	  return SQLITE_OK;
+       }
+-    cursor->pVtab->eof = 0;
++    cursor->eof = 0;
+     multiSolution->CurrentRow = NULL;
+     multiSolution->CurrentRowId = 0;
+     multiSolution->Mode = VROUTE_ROUTING_SOLUTION;
+@@ -7930,21 +7933,21 @@
+ {
+ /* fetching a next row from cursor */
+     virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
+-    MultiSolutionPtr multiSolution = cursor->pVtab->multiSolution;
+-    Point2PointSolutionPtr p2p = cursor->pVtab->point2PointSolution;
++    MultiSolutionPtr multiSolution = cursor->multiSolution;
++    Point2PointSolutionPtr p2p = cursor->point2PointSolution;
+     if (p2p != NULL)
+       {
+ 	  if (p2p->Mode == VROUTE_POINT2POINT_SOLUTION)
+ 	    {
+ 		if (p2p->CurrentRow == NULL)
+ 		  {
+-		      cursor->pVtab->eof = 1;
++		      cursor->eof = 1;
+ 		      return SQLITE_OK;
+ 		  }
+ 		p2p->CurrentRow = p2p->CurrentRow->Next;
+ 		if (!(p2p->CurrentRow))
+ 		  {
+-		      cursor->pVtab->eof = 1;
++		      cursor->eof = 1;
+ 		      return SQLITE_OK;
+ 		  }
+ 		(p2p->CurrentRowId)++;
+@@ -7956,13 +7959,13 @@
+       {
+ 	  if (multiSolution->CurrentNodeRow == NULL)
+ 	    {
+-		cursor->pVtab->eof = 1;
++		cursor->eof = 1;
+ 		return SQLITE_OK;
+ 	    }
+ 	  multiSolution->CurrentNodeRow = multiSolution->CurrentNodeRow->Next;
+ 	  if (!(multiSolution->CurrentNodeRow))
+ 	    {
+-		cursor->pVtab->eof = 1;
++		cursor->eof = 1;
+ 		return SQLITE_OK;
+ 	    }
+       }
+@@ -7970,13 +7973,13 @@
+       {
+ 	  if (multiSolution->CurrentRow == NULL)
+ 	    {
+-		cursor->pVtab->eof = 1;
++		cursor->eof = 1;
+ 		return SQLITE_OK;
+ 	    }
+ 	  multiSolution->CurrentRow = multiSolution->CurrentRow->Next;
+ 	  if (!(multiSolution->CurrentRow))
+ 	    {
+-		cursor->pVtab->eof = 1;
++		cursor->eof = 1;
+ 		return SQLITE_OK;
+ 	    }
+       }
+@@ -7990,7 +7993,7 @@
+ {
+ /* cursor EOF */
+     virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
+-    return cursor->pVtab->eof;
++    return cursor->eof;
+ }
+ 
+ static void
+@@ -8002,7 +8005,7 @@
+     const char *algorithm;
+     char delimiter[128];
+     const char *role;
+-    RowNodeSolutionPtr first = cursor->pVtab->multiSolution->FirstNode;
++    RowNodeSolutionPtr first = cursor->multiSolution->FirstNode;
+ 
+     if (column == 0)
+       {
+@@ -8078,12 +8081,12 @@
+ 	  /* the NodeFrom column */
+ 	  if (node_code)
+ 	      sqlite3_result_text (pContext,
+-				   cursor->pVtab->multiSolution->From->Code,
+-				   strlen (cursor->pVtab->multiSolution->
++				   cursor->multiSolution->From->Code,
++				   strlen (cursor->multiSolution->
+ 					   From->Code), SQLITE_STATIC);
+ 	  else
+ 	      sqlite3_result_int64 (pContext,
+-				    cursor->pVtab->multiSolution->From->Id);
++				    cursor->multiSolution->From->Id);
+       }
+     if (column == 9)
+       {
+@@ -8162,8 +8165,8 @@
+     const char *algorithm;
+     char delimiter[128];
+     const char *role;
+-    ResultsetRowPtr first = cursor->pVtab->multiSolution->FirstRow;
+-    MultiSolutionPtr multiSolution = cursor->pVtab->multiSolution;
++    ResultsetRowPtr first = cursor->multiSolution->FirstRow;
++    MultiSolutionPtr multiSolution = cursor->multiSolution;
+ 
+     if (row == NULL)
+       {
+@@ -8485,7 +8488,7 @@
+ 	  if (column == 6)
+ 	    {
+ 		/* role of this row */
+-		if (cursor->pVtab->multiSolution->Mode == VROUTE_TSP_SOLUTION
++		if (cursor->multiSolution->Mode == VROUTE_TSP_SOLUTION
+ 		    && row->RouteNum == 0)
+ 		    role = "TSP Solution";
+ 		else
+@@ -8689,7 +8692,7 @@
+     const char *algorithm;
+     char delimiter[128];
+     const char *role;
+-    Point2PointSolutionPtr p2p = cursor->pVtab->point2PointSolution;
++    Point2PointSolutionPtr p2p = cursor->point2PointSolution;
+     if (row->linkRef == NULL || row->Point2PointRole == VROUTE_POINT2POINT_START
+ 	|| row->Point2PointRole == VROUTE_POINT2POINT_END)
+       {
+@@ -9025,29 +9028,29 @@
+     virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
+     virtualroutingPtr net = (virtualroutingPtr) cursor->pVtab;
+     node_code = net->graph->NodeCode;
+-    if (cursor->pVtab->multiSolution->Mode == VROUTE_RANGE_SOLUTION)
++    if (cursor->multiSolution->Mode == VROUTE_RANGE_SOLUTION)
+       {
+ 	  /* processing "within Cost range" solution */
+-	  row_node = cursor->pVtab->multiSolution->CurrentNodeRow;
++	  row_node = cursor->multiSolution->CurrentNodeRow;
+ 	  do_cost_range_column (cursor, pContext, node_code, row_node, column);
+ 	  return SQLITE_OK;
+       }
+-    else if (cursor->pVtab->multiSolution->Mode == VROUTE_ROUTING_SOLUTION
+-	     || cursor->pVtab->multiSolution->Mode == VROUTE_TSP_SOLUTION)
++    else if (cursor->multiSolution->Mode == VROUTE_ROUTING_SOLUTION
++	     || cursor->multiSolution->Mode == VROUTE_TSP_SOLUTION)
+       {
+ 	  /* processing an ordinary Routing (Shortest Path or TSP) solution */
+-	  row = cursor->pVtab->multiSolution->CurrentRow;
++	  row = cursor->multiSolution->CurrentRow;
+ 	  do_common_column (cursor, net, pContext, node_code, row, column);
+ 	  return SQLITE_OK;
+       }
+ 
+-    if (cursor->pVtab->point2PointSolution != NULL)
++    if (cursor->point2PointSolution != NULL)
+       {
+-	  if (cursor->pVtab->point2PointSolution->Mode ==
++	  if (cursor->point2PointSolution->Mode ==
+ 	      VROUTE_POINT2POINT_SOLUTION)
+ 	    {
+ 		/* processing a Point2Point solution */
+-		row = cursor->pVtab->point2PointSolution->CurrentRow;
++		row = cursor->point2PointSolution->CurrentRow;
+ 		do_point2point_column (cursor, net, pContext, node_code, row,
+ 				       column);
+ 		return SQLITE_OK;
+@@ -9061,7 +9064,7 @@
+ {
+ /* fetching the ROWID */
+     virtualroutingCursorPtr cursor = (virtualroutingCursorPtr) pCursor;
+-    *pRowid = cursor->pVtab->multiSolution->CurrentRowId;
++    *pRowid = cursor->multiSolution->CurrentRowId;
+     return SQLITE_OK;
+ }
+ 

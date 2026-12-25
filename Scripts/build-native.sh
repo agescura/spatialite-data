@@ -3,6 +3,7 @@
 # Builds GEOS, PROJ and SpatiaLite as static libraries, packages them in
 # .build/native/SpatiaGIS.xcframework.zip and prints the checksum that
 # Package.swift needs. The archive is attached to the GitHub release.
+# SpatiaLite is built with the changes of Scripts/spatialite-routing-cursors.patch.
 #
 #   Scripts/build-native.sh                     every slice
 #   Scripts/build-native.sh ios ios-simulator   only these slices
@@ -25,6 +26,8 @@ PROJ_SHA256=26b62002f5ab5c8b0ea77172b7dcff32e01a69b080e473f3a3b8bf2de5e23fc6
 SPATIALITE_VERSION=5.1.0
 SPATIALITE_URL=https://www.gaia-gis.it/gaia-sins/libspatialite-sources/libspatialite-$SPATIALITE_VERSION.tar.gz
 SPATIALITE_SHA256=43be2dd349daffe016dd1400c5d11285828c22fea35ca5109f21f3ed50605080
+SPATIALITE_PATCH=spatialite-routing-cursors.patch
+SPATIALITE_PATCHED=libspatialite-$SPATIALITE_VERSION/src/spatialite/virtualrouting.c
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILD=${BUILD_DIR:-$ROOT/.build/native}
@@ -89,6 +92,20 @@ fetch() {
   local directory=${url##*/}
   directory=$BUILD/src/${directory%.tar.*}
   [ -d "$directory" ] || tar -xf "$archive" -C "$BUILD/src"
+}
+
+# Applies a patch of Scripts to an extracted source, unless it is already there.
+apply_patch() {
+  local directory=$BUILD/src/$1 file=$ROOT/Scripts/$2
+  local options=(-p1 -F 0 -f -s -d "$directory" -i "$file")
+  patch -R --dry-run "${options[@]}" >/dev/null 2>&1 && return
+  log "Applying $2"
+  # The dry run is first because patch leaves the source half changed if it fails.
+  if ! patch --dry-run "${options[@]}" >&2; then
+    echo "Cannot apply $file to $directory. Delete that directory to extract it again." >&2
+    exit 1
+  fi
+  patch "${options[@]}"
 }
 
 cmake_library() {
@@ -222,7 +239,8 @@ use_architecture() {
 
 build_architecture() {
   use_architecture "$1" "$2"
-  [ -f "$WORK/libSpatiaGISCore.a" ] && return
+  # A library that is older than the patched source does not have the change.
+  [ "$WORK/libSpatiaGISCore.a" -nt "$BUILD/src/$SPATIALITE_PATCHED" ] && return
   mkdir -p "$WORK"
   if [ ! -f "$PREFIX/lib/libgeos_c.a" ]; then
     log "$1 $ARCH: GEOS $GEOS_VERSION"
@@ -278,6 +296,7 @@ done
 fetch "$GEOS_URL" "$GEOS_SHA256"
 fetch "$PROJ_URL" "$PROJ_SHA256"
 fetch "$SPATIALITE_URL" "$SPATIALITE_SHA256"
+apply_patch "libspatialite-$SPATIALITE_VERSION" "$SPATIALITE_PATCH"
 
 export BUILD_DIR=$BUILD
 printf '%s\n' "${pending[@]}" | xargs -P "$PARALLEL" -L 1 "$ROOT/Scripts/build-native.sh" --architecture

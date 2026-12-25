@@ -895,7 +895,7 @@ Every pull request is tested on macOS and iOS. tvOS, visionOS and watchOS are te
 
 The native library is not stored in the repository. Swift Package Manager downloads it from the [GitHub release](https://github.com/agescura/spatialite-data/releases) that `Package.swift` points to, and checks its checksum.
 
-`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
+`Scripts/build-native.sh` builds it again. It downloads GEOS, PROJ and SpatiaLite, checks their SHA-256, applies `Scripts/spatialite-routing-cursors.patch` to SpatiaLite, builds them for every platform, writes `.build/native/SpatiaGIS.xcframework.zip` and prints its checksum. It needs Xcode and CMake:
 
 ```bash
 Scripts/build-native.sh
@@ -912,7 +912,8 @@ spatialite-data/
 │
 ├── Package.swift
 ├── Scripts/
-│   └── build-native.sh
+│   ├── build-native.sh
+│   └── spatialite-routing-cursors.patch
 ├── Sources/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
