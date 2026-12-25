@@ -62,6 +62,9 @@ struct RootView: View {
                     NavigationLink("The area you have walked") {
                         BufferAndUnionView()
                     }
+                    NavigationLink("The squares you have explored") {
+                        ExploredSquaresView()
+                    }
                     NavigationLink("Clip a route with a district") {
                         ClippingView()
                     }

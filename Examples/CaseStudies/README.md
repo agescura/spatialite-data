@@ -49,6 +49,7 @@ work, use an iPhone.
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
 | [Cross, overlap, equal, disjoint](Shared/04-Relationships-Crossings.swift)   | Compare shapes with the other relationships                      |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
+| [The squares you have explored](Shared/05-Processing-ExploredSquares.swift)  | Count the squares of a grid where somebody has been              |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
