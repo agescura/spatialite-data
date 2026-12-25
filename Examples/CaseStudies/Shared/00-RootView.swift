@@ -85,6 +85,9 @@ struct RootView: View {
                     NavigationLink("Did we cross paths?") {
                         CrossedPathsView()
                     }
+                    NavigationLink("When will I arrive?") {
+                        ArrivalTimesView()
+                    }
                 }
                 Section("Networks") {
                     NavigationLink("Find a route") {
