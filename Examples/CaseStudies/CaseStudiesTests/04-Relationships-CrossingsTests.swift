@@ -69,7 +69,37 @@ struct CrossingsTests {
         }
     }
 
+    @Test func theNameOfADistrictIsInsideIt() throws {
+        try withDatabase { db in
+            let districts = try District.named.fetchAll(db)
+            #expect(districts.map(\.name) == ["Ciutat Vella", "Eixample", "Gràcia"])
+            let plain = try #sql(
+                """
+                SELECT ST_X(position), ST_Y(position), ST_Contains(boundary, position)
+                FROM (SELECT id, boundary, ST_PointOnSurface(boundary) AS position FROM districts)
+                ORDER BY id
+                """,
+                as: (Double, Double, Bool).self
+            )
+            .fetchAll(db)
+            #expect(plain.count == 3)
+            for (district, row) in zip(districts, plain) {
+                #expect(district.namePosition?.coordinates == Coordinate(latitude: row.1, longitude: row.0))
+                #expect(row.2)
+            }
+        }
+    }
+
     @Test func generatesTheSQLInTheComment() {
+        #expect(
+            District.named.query.debugDescription == """
+                SELECT "districts"."id" AS "id", "districts"."name" AS "name", \
+                "districts"."boundary" AS "boundary", \
+                ST_PointOnSurface("districts"."boundary") AS "namePosition"
+                FROM "districts"
+                ORDER BY "districts"."id"
+                """
+        )
         let shape = Geometry<LineString>([
             Coordinate(latitude: 41, longitude: 2), Coordinate(latitude: 42, longitude: 2),
         ])

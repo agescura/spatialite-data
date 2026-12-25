@@ -18,7 +18,8 @@ private let readMe = """
     To accomplish this, `crosses(_:)`, `overlaps(_:)`, `isEqual(to:)` and `isDisjoint(from:)` compare \
     two geometries. `crossings(with:)` gives the points where two lines cross, and with \
     `exteriorRing()`, which is the edge of an area, the points where a route goes in or out. What \
-    only touches, as two districts that are neighbours, is in none of the lists.
+    only touches, as two districts that are neighbours, is in none of the lists. On the map, the name \
+    of each district is at its `pointOnSurface()`, which is always inside it.
     """
 
 enum SampleShape: String, CaseIterable {
@@ -81,6 +82,36 @@ enum SampleShape: String, CaseIterable {
                 ])
             )
         }
+    }
+}
+
+@Selection
+struct NamedDistrict: Identifiable, Equatable {
+    let id: District.ID
+    let name: String
+    let boundary: Geometry<SpatiaLiteQueries.Polygon>
+    let namePosition: Geometry<SpatiaLiteQueries.Point>?
+}
+
+extension District {
+    // The SQL:
+    //
+    // SELECT "districts"."id" AS "id", "districts"."name" AS "name",
+    //   "districts"."boundary" AS "boundary",
+    //   ST_PointOnSurface("districts"."boundary") AS "namePosition"
+    // FROM "districts"
+    // ORDER BY "districts"."id"
+    static var named: Select<NamedDistrict, District, ()> {
+        District
+            .order(by: \.id)
+            .select {
+                NamedDistrict.Columns(
+                    id: $0.id,
+                    name: $0.name,
+                    boundary: $0.boundary,
+                    namePosition: $0.boundary.pointOnSurface().asGeometry()
+                )
+            }
     }
 }
 
@@ -181,7 +212,7 @@ struct ShapeRelations: FetchKeyRequest {
 
 struct CrossingsView: View {
     @State private var request = ShapeRelations()
-    @FetchAll(District.order(by: \.id)) private var districts
+    @FetchAll(District.named) private var districts
     @FetchAll(Route.order(by: \.id)) private var routes
     @Fetch(ShapeRelations()) private var relations = ShapeRelations.Value()
 
@@ -227,6 +258,15 @@ struct CrossingsView: View {
                 MapPolygon(area)
                     .foregroundStyle(.orange.opacity(0.3))
                     .stroke(.orange, lineWidth: 2)
+            }
+            ForEach(districts) { district in
+                if let position = district.namePosition {
+                    Annotation("", coordinate: CLLocationCoordinate2D(position.coordinates)) {
+                        Text(district.name)
+                            .font(.caption2.bold())
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             ForEach(relations.crossings, id: \.self) { point in
                 Annotation("", coordinate: CLLocationCoordinate2D(point.coordinates)) {
