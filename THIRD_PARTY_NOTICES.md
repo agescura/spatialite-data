@@ -27,7 +27,7 @@ changes, under the same licenses as SpatiaLite:
 - 2026-12-25, the same file: a search without a valid cost, as `Cost <= NULL`,
   does not use the cost of the search before.
 
-The library of release 0.5.0 and the earlier ones do not have these changes.
+The library of the releases before 0.6.3 does not have these changes.
 
 GEOS is licensed under the LGPL and is linked statically into
 `libSpatiaGISCore.a`. Check that this satisfies the terms of the licenses
