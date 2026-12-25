@@ -13,8 +13,8 @@ public struct MeasuredCoordinate: Hashable, Sendable {
     }
 }
 
-/// A shape whose positions have a measure. SpatiaLite only keeps the measures in some functions, so the result of the
-/// others does not have them.
+/// A shape whose positions have a measure. Only some functions keep the measures, so the result of the others does not have
+/// them.
 public protocol Measured: GeometryShape {
     /// The same shape, without the measures.
     associatedtype UnmeasuredShape: GeometryShape
@@ -53,8 +53,9 @@ public enum PointM: Measured {
 
 /// One line with a measure in each position, for example a track with the time. `LineStringZM` also has the elevation.
 ///
-/// The functions that cut a line lose the measures, and give a line without them. `portion(fromMeasure:toMeasure:)` keeps
-/// them.
+/// `simplify(tolerance:)`, `portion(from:to:)`, `portion(fromMeasure:toMeasure:)` and `point(at:)` keep the measures. The
+/// functions that cut the line where it crosses something, as `intersection(_:)` or `union()`, give a line without them: where a
+/// track crosses itself, somebody was there at two times.
 public enum LineStringM: SingleLine, Measured {
     public typealias PointShape = PointM
     public typealias PartsShape = Curves
@@ -286,31 +287,28 @@ extension QueryExpression {
     }
 }
 
-extension QueryExpression
-where
-    QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: SingleLine & Measured,
-    QueryValue.Shape.UnmeasuredShape: SingleLine
-{
-    /// The part of the line between two fractions of its length, which go from 0 at the start to 1 at the end, without its
-    /// measures. `portion(fromMeasure:toMeasure:)` keeps them.
-    public func portion<Start: QueryExpression, End: QueryExpression>(
-        from start: Start = 0.0,
-        to end: End = 1.0
-    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape, QueryValue.Reference, Nullable>>
-    where
-        Start.QueryValue: _OptionalPromotable, Start.QueryValue._Optionalized == Double?,
-        End.QueryValue: _OptionalPromotable, End.QueryValue._Optionalized == Double?
-    {
-        withoutMeasures().portion(from: start, to: end)
+// A function of an app for any line does not see these, and its result has no measures.
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference: MetricReference, QueryValue.Shape: Lineal & Measured {
+    /// The line with fewer points: without the ones that are closer than this to the new line. The others keep their measures.
+    ///
+    /// It only looks at where the points are, so a stop in the middle of a straight street can disappear. Then, the time between
+    /// two points is in proportion to the distance, as if there had been no stop.
+    public func simplify(tolerance meters: Double) -> SQLQueryExpression<Spatial<CurvesM, QueryValue.Reference, Nullable>> {
+        SQLQueryExpression(withoutTheElevationOfTheResult(simplified(meters)))
     }
+}
 
-    /// The point at a fraction of the length of the line, without its measure: 0 is the start, 1 is the end, and 0.5 is half
-    /// the way. `point(atMeasure:)` keeps it.
-    public func point<Fraction: QueryExpression>(
-        at fraction: Fraction
-    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.UnmeasuredShape.PointShape, QueryValue.Reference, Nullable>>
-    where Fraction.QueryValue: _OptionalPromotable, Fraction.QueryValue._Optionalized == Double? {
-        withoutMeasures().point(at: fraction)
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Lineal & Measured {
+    /// The line with fewer points: without the ones that are closer than this to the new line. The others keep their measures.
+    /// A degree to the east is shorter than one to the north, so project the line to use meters.
+    public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<CurvesM, WGS84, Nullable>> {
+        SQLQueryExpression(withoutTheElevationOfTheResult(simplified(degrees)))
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal & Measured {
+    func simplified(_ tolerance: Double) -> QueryFragment {
+        "ST_SimplifyPreserveTopology(\(self), \(tolerance))"
     }
 }
 

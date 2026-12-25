@@ -263,6 +263,25 @@ import Testing
         #expect(try text(point) == "POINT(4.5 0)")
         #expect(try text(hill) == "LINESTRING Z(0 0 10, 50 0 15)")
         #expect(try text(top) == "POINT Z(50 0 15)")
+        let (ride, moment) = half(
+            SQLQueryExpression<Spatial<LineStringM, Projected, NotNull>>("GeomFromText('LINESTRING M(0 0 10, 100 0 20)', 32631)")
+        )
+        #expect(try text(ride) == "LINESTRING M(0 0 10, 50 0 15)")
+        #expect(try text(moment) == "POINT M(50 0 15)")
+    }
+
+    // It does not know if the line has measures, and the type of its result has none.
+    @Test func theFunctionsForAnyLineCanSimplifyIt() throws {
+        func simpler<Shape: Lineal>(
+            _ line: SQLQueryExpression<Spatial<Shape, Projected, NotNull>>
+        ) -> SQLQueryExpression<Spatial<Shape.PartsShape, Projected, Nullable>> {
+            line.simplify(tolerance: 1)
+        }
+        let ride = SQLQueryExpression<Spatial<LineStringM, Projected, NotNull>>(
+            "GeomFromText('LINESTRING M(0 0 7, 5 0.1 8, 10 0 9)', 32631)"
+        )
+        #expect(try text(simpler(ride)) == "LINESTRING(0 0, 10 0)")
+        #expect(try text(ride.simplify(tolerance: 1)) == "LINESTRING M(0 0 7, 10 0 9)")
     }
 
     // SpatiaLite crashes with a line of one point, which another program could have saved.

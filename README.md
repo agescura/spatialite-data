@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.6.3"
+        from: "0.6.4"
     )
 ]
 ```
@@ -770,8 +770,10 @@ let (place, halfHour, time) = try Ride
   of the line.
 * The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
   time, `point(atMeasure:)` is `nil`.
-* SpatiaLite only keeps the measures in some functions. The result of the others, as `simplify(tolerance:)` or
-  `portion(from:to:)`, does not have them.
+* `simplify(tolerance:)`, `portion(from:to:)` and `point(at:)` also keep the measures. A simplified line only has the points
+  that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
+* The functions that cut a line where it crosses something, as `intersection(_:)`, `difference(_:)` or `union()`, give a line
+  without measures: where a track crosses itself, somebody was there at two times.
 * GeoJSON, KML and GML do not have the measures.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
@@ -1025,7 +1027,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.6.3**
+**0.6.4**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 
