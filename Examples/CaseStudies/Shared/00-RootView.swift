@@ -54,10 +54,16 @@ struct RootView: View {
                     NavigationLink("Contain, cover, touch, intersect") {
                         PredicatesView()
                     }
+                    NavigationLink("Cross, overlap, equal, disjoint") {
+                        CrossingsView()
+                    }
                 }
                 Section("Processing") {
                     NavigationLink("The area you have walked") {
                         BufferAndUnionView()
+                    }
+                    NavigationLink("The squares you have explored") {
+                        ExploredSquaresView()
                     }
                     NavigationLink("Clip a route with a district") {
                         ClippingView()
@@ -79,10 +85,34 @@ struct RootView: View {
                     NavigationLink("Where and when") {
                         TimedTrackView()
                     }
+                    NavigationLink("Where, when and how high") {
+                        TimedHikeView()
+                    }
+                    NavigationLink("Did we cross paths?") {
+                        CrossedPathsView()
+                    }
+                    NavigationLink("When will I arrive?") {
+                        ArrivalTimesView()
+                    }
                 }
                 Section("Networks") {
                     NavigationLink("Find a route") {
                         RoutingView()
+                    }
+                    NavigationLink("Closest on foot") {
+                        ClosestOnFootView()
+                    }
+                    NavigationLink("Where do we meet?") {
+                        MeetingPointView()
+                    }
+                    NavigationLink("Which station is the closest?") {
+                        ClosestStationView()
+                    }
+                    NavigationLink("A route with stops") {
+                        StopsView()
+                    }
+                    NavigationLink("By car or on foot") {
+                        ThereAndBackView()
                     }
                 }
                 #if os(iOS)

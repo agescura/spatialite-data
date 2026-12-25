@@ -883,17 +883,19 @@ It also converts between a map and the database:
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 38 small examples, one idea each. 22 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 48 small examples, one idea each. 32 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries
 * **Measuring**: distances, lengths, areas and coordinate systems
 * **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, a heat
   map, the ones near a route, the area that is closest to each one, the route that a track follows
-* **Relationships**: contain, cover, touch, intersect
-* **Processing**: buffer and union, clipping, simplifying
-* **Formats**: GeoJSON, KML and GML, elevation, tracks with time
-* **Networks**: a route in a network of streets
+* **Relationships**: contain, cover, touch, intersect, cross, overlap, equal, disjoint
+* **Processing**: buffer and union, clipping, simplifying, the squares of a grid that somebody has explored
+* **Formats**: GeoJSON, KML and GML, elevation, tracks with time, both together, if two people met, the time of arrival at
+  each place
+* **Networks**: a route in a network of streets, the places that are closest on foot, where two people can meet, the
+  closest station, a route with stops, a network for cars and another one on foot
 
 The others use what each platform does best:
 

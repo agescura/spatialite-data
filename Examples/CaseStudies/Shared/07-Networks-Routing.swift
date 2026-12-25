@@ -264,7 +264,7 @@ struct RoutingView: View {
 }
 
 // Seven streets in each direction, with the minutes to walk one block.
-private enum StreetGrid {
+enum StreetGrid {
     static let across = [
         ("Gran Via", 3.0),
         ("Diputació", 2.5),
@@ -326,11 +326,11 @@ private enum StreetGrid {
         return streets
     }
 
-    private static func id(_ column: Int, _ row: Int) -> Corner.ID {
+    static func id(_ column: Int, _ row: Int) -> Corner.ID {
         row * up.count + column + 1
     }
 
-    private static func coordinate(_ column: Int, _ row: Int) -> Coordinate {
+    static func coordinate(_ column: Int, _ row: Int) -> Coordinate {
         Coordinate(
             latitude: 41.38955 + 0.0009 * Double(column) + 0.0009 * Double(row),
             longitude: 2.1684 + 0.001175 * Double(column) - 0.00118 * Double(row)
@@ -339,7 +339,7 @@ private enum StreetGrid {
 }
 
 extension MKCoordinateRegion {
-    fileprivate static let eixample = MKCoordinateRegion(
+    static let eixample = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 41.39495, longitude: 2.1684),
         span: MKCoordinateSpan(latitudeDelta: 0.013, longitudeDelta: 0.013)
     )

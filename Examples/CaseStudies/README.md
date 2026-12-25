@@ -47,14 +47,24 @@ work, use an iPhone.
 | [Which place serves each area?](Shared/03-Searching-ServiceAreas.swift)      | Divide a map by the closest place                                |
 | [Which route is it?](Shared/03-Searching-SimilarRoutes.swift)                | Know which route somebody followed, from their track             |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
+| [Cross, overlap, equal, disjoint](Shared/04-Relationships-Crossings.swift)   | Compare shapes with the other relationships                      |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
+| [The squares you have explored](Shared/05-Processing-ExploredSquares.swift)  | Count the squares of a grid where somebody has been              |
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
 | [Read and write KML and GML](Shared/06-Formats-KML.swift)                    | Read files of Google Earth, and write the places for it          |
 | [Elevation profile](Shared/06-Formats-Elevation.swift)                       | Store routes with elevation, and draw their profile              |
 | [Where and when](Shared/06-Formats-TimedTrack.swift)                         | Store the time of each point, and know where somebody was        |
+| [Where, when and how high](Shared/06-Formats-TimedHike.swift)                | Store the elevation and the time of each point together          |
+| [Did we cross paths?](Shared/06-Formats-CrossedPaths.swift)                  | Know when two people were closest to each other                  |
+| [When will I arrive?](Shared/06-Formats-ArrivalTimes.swift)                  | Know at what time a ride will pass by each place                 |
 | [Find a route](Shared/07-Networks-Routing.swift)                             | Find the way in a network of streets, without a server           |
+| [Closest on foot](Shared/07-Networks-ClosestOnFoot.swift)                    | Sort places by the minutes that it takes to walk there           |
+| [Where do we meet?](Shared/07-Networks-MeetingPoint.swift)                   | Find the best corner for two people to meet                      |
+| [Which station is the closest?](Shared/07-Networks-ClosestStation.swift)     | Divide a city between its stations, along the streets            |
+| [A route with stops](Shared/07-Networks-Stops.swift)                         | Visit several places, and draw the walk as one line              |
+| [By car or on foot](Shared/07-Networks-ThereAndBack.swift)                   | Have two networks of the same streets, with their directions     |
 
 ## Cases for one platform
 
