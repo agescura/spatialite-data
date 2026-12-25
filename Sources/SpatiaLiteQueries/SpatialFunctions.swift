@@ -239,6 +239,18 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue {
+    /// The smallest area without hollows that has the whole geometry inside, as a rubber band around it. After `collect()`,
+    /// it goes around all the rows. It is `NULL` if all the points are on one line. `concaveHull(factor:)` is closer to the
+    /// points.
+    public func convexHull() -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>> {
+        // Around points on one line, ST_ConvexHull gives a line, and around only one, a point.
+        SQLQueryExpression(
+            withoutElevation("ST_CollectionExtract(ST_ConvexHull(\(self)), \(raw: Polygon._wkbType))")
+        )
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape == MultiPoint {
     /// The area where the points are. The smaller the factor, the closer it is to them, and the points that are far
     /// from the others can have an area of their own.

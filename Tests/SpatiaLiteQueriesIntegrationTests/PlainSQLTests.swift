@@ -297,6 +297,45 @@ struct PlainSQLTests {
         )
     }
 
+    @Test func aConvexHullGoesAroundEverything() throws {
+        try expectSameRows(
+            SavedSpot.select { ($0.geometry.collect().convexHull().wkt(), $0.geometry.extent().convexHull().wkt()) },
+            """
+            SELECT ST_AsText(ST_ConvexHull(ST_Collect(geometry))), ST_AsText(ST_ConvexHull(Extent(geometry)))
+            FROM savedSpots
+            """
+        )
+        try expectSameRows(
+            Track.order(by: \.id).select { $0.geometry.convexHull().wkt() },
+            """
+            SELECT CASE GeometryType(ST_ConvexHull(geometry)) WHEN 'POLYGON' THEN ST_AsText(ST_ConvexHull(geometry)) END
+            FROM tracks ORDER BY id
+            """
+        )
+        // A hull has no holes, and it is never smaller than its area.
+        try expectSameRows(
+            Zone.order(by: \.id).select {
+                ($0.geometry.convexHull().wkt(), $0.geometry.convexHull().covers($0.geometry))
+            },
+            "SELECT ST_AsText(ST_ConvexHull(geometry)), 1 FROM zones ORDER BY id"
+        )
+    }
+
+    @Test(arguments: ["2.17 41.387", "2.17 41.387, 2.18 41.39", "2.17 41.387, 2.18 41.387, 2.19 41.387"])
+    func pointsOnOneLineHaveNoConvexHull(points: String) throws {
+        let group = Geometry<MultiPoint>(coordinates(points))
+        let hull = try database.read { try Select<Geometry<Surface>?, _, _>(group.convexHull().asGeometry()).fetchOne($0) }
+        #expect(hull == .some(nil))
+    }
+
+    @Test func theConvexHullOfAHillHasNoElevation() throws {
+        let hill = SQLQueryExpression<Spatial<LineStringZ, WGS84, NotNull>>(
+            "GeomFromText('LINESTRING Z(2 41 10, 3 41 20, 3 42 30)', 4326)"
+        )
+        let hull = try database.read { try Select<String?, _, _>(hill.convexHull().wkt()).fetchOne($0) }
+        #expect(hull == "POLYGON((2 41, 3 42, 3 41, 2 41))")
+    }
+
     // The plain SQL looks for the four sides one by one.
     @Test func theExtentIsAroundEveryRow() throws {
         try insertSpots(around: Coordinate(latitude: 41.387, longitude: 2.17))
