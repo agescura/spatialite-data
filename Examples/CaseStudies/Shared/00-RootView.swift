@@ -93,6 +93,9 @@ struct RootView: View {
                     NavigationLink("Which station is the closest?") {
                         ClosestStationView()
                     }
+                    NavigationLink("A route with stops") {
+                        StopsView()
+                    }
                 }
                 #if os(iOS)
                     Section("iOS") {

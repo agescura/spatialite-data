@@ -58,6 +58,7 @@ work, use an iPhone.
 | [Closest on foot](Shared/07-Networks-ClosestOnFoot.swift)                    | Sort places by the minutes that it takes to walk there           |
 | [Where do we meet?](Shared/07-Networks-MeetingPoint.swift)                   | Find the best corner for two people to meet                      |
 | [Which station is the closest?](Shared/07-Networks-ClosestStation.swift)     | Divide a city between its stations, along the streets            |
+| [A route with stops](Shared/07-Networks-Stops.swift)                         | Visit several places, and draw the walk as one line              |
 
 ## Cases for one platform
 
