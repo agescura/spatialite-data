@@ -21,10 +21,11 @@ private enum UTM31N: StoredReference, MetricReference {
 }
 
 // Some functions use a geometry several times in their SQL, and SQLite calculates it again each time. In a small table
-// that takes no time, but the projections can be counted: for each one, SpatiaLite looks for the UTM zone in the
-// database.
+// that takes no time, but the projections can be counted: here, ST_Transform is a function that counts and then calls the one
+// of SpatiaLite, which is also there with another name.
 @Suite struct CalculatingOnceTests {
     private let database: any DatabaseWriter
+    private let projections = Projections()
     private let utm = SRID.utm(around: Coordinate(latitude: 41.387, longitude: 2.17))
     private let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
     private let route = Geometry<LineString>([
@@ -41,7 +42,10 @@ private enum UTM31N: StoredReference, MetricReference {
 
     init() throws {
         var configuration = Configuration()
-        configuration.installSpatiaLite()
+        configuration.prepareDatabase { [projections] db in
+            try db.installSpatiaLite()
+            projections.count(in: db)
+        }
         let database = try DatabaseQueue(configuration: configuration)
         try database.write { db in
             try db.initializeSpatialMetadata(.wgs84)
@@ -330,17 +334,26 @@ private enum UTM31N: StoredReference, MetricReference {
         _ query: some StructuredQueriesCore.Statement<(repeat each Value)>
     ) throws -> Int {
         try database.read { db in
-            var count = 0
-            db.trace { event in
-                // SQLite writes "--" before a statement that runs inside another one.
-                let statement = event.description
-                if statement.hasPrefix("--"), statement.contains("spatial_ref_sys"), statement.contains("32631") {
-                    count += 1
-                }
-            }
-            defer { db.trace(options: []) }
+            let before = projections.total
             _ = try query.fetchAll(db)
-            return count
+            return projections.total - before
         }
+    }
+}
+
+// Only the queue of the database uses it.
+private final class Projections: @unchecked Sendable {
+    private(set) var total = 0
+
+    func count(in db: Database) {
+        nonisolated(unsafe) unowned let db = db
+        db.add(
+            function: DatabaseFunction("ST_Transform", argumentCount: 2, pure: true) { [self] values in
+                if !values[0].isNull { total += 1 }
+                return try DatabaseValue.fetchOne(
+                    db.cachedStatement(sql: "SELECT Transform(?, ?)"), arguments: StatementArguments(values)
+                )
+            }
+        )
     }
 }

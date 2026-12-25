@@ -30,6 +30,7 @@ SPATIALITE_PATCHES=(
   spatialite-routing-cursors.patch
   spatialite-measures.patch
   spatialite-transformations.patch
+  spatialite-reference-systems.patch
 )
 SPATIALITE_PATCHED=(
   spatialite/virtualrouting.c
@@ -38,6 +39,7 @@ SPATIALITE_PATCHED=(
   connection_cache/alloc_cache.c
   gaiageo/gg_transform.c
   headers/spatialite_private.h
+  spatialite/spatialite.c
 )
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
