@@ -18,9 +18,9 @@ GEOS_VERSION=3.15.1
 GEOS_URL=https://download.osgeo.org/geos/geos-$GEOS_VERSION.tar.bz2
 GEOS_SHA256=8eb6dc2ea78b00c2f5109c6b0dba9e028c60bad42d7b1b0cc9952b12dc71f571
 
-PROJ_VERSION=9.5.1
+PROJ_VERSION=9.9.1
 PROJ_URL=https://download.osgeo.org/proj/proj-$PROJ_VERSION.tar.gz
-PROJ_SHA256=a8395f9696338ffd46b0feb603edbb730fad6746fba77753c77f7f997345e3d3
+PROJ_SHA256=26b62002f5ab5c8b0ea77172b7dcff32e01a69b080e473f3a3b8bf2de5e23fc6
 
 SPATIALITE_VERSION=5.1.0
 SPATIALITE_URL=https://www.gaia-gis.it/gaia-sins/libspatialite-sources/libspatialite-$SPATIALITE_VERSION.tar.gz
@@ -123,6 +123,7 @@ build_proj() {
     -DENABLE_CURL=OFF \
     -DENABLE_TIFF=OFF \
     -DEMBED_PROJ_DATA_PATH=OFF \
+    -DEMBED_RESOURCE_FILES=OFF \
     -DEXE_SQLITE3=/usr/bin/sqlite3 \
     -DSQLite3_INCLUDE_DIR="$SDK_PATH/usr/include" \
     -DSQLite3_LIBRARY="$SDK_PATH/usr/lib/libsqlite3.tbd"
