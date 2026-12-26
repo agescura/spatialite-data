@@ -779,6 +779,19 @@ let (place, halfHour, time) = try Ride
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
 
+### GeoJSON
+
+`geoJSON()` writes a geometry, and `fromGeoJSON(_:)` reads all the points, lines and areas of a text, which can be a geometry,
+a `Feature` or a whole `FeatureCollection`:
+
+```swift
+let track = Geometry<MultiLineString>.fromGeoJSON(try String(contentsOf: url, encoding: .utf8))
+try Track.insert { Track.Columns(id: 1, geometry: #sql("\(track)")) }.execute(db)
+```
+
+It does not read the `properties`. To save each feature in its own row with its name, divide the file in Swift, as
+[this example](Examples/CaseStudies/macOS/12-macOS-ImportGeoJSON.swift) does.
+
 ### KML and GML
 
 `kml()` and `gml()` write a geometry, and `kmlPlacemark(name:description:)` also gives it a name. `fromKML(_:)` and

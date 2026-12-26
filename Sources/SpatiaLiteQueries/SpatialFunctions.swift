@@ -538,22 +538,46 @@ extension Geometry where Shape == Point {
 }
 
 extension Geometry where Shape == MultiLineString {
-    /// The lines of a GeoJSON geometry, without their elevation. It is `NULL` if the text is another thing: an area, or
-    /// a whole `Feature`.
+    /// The lines of a GeoJSON text, without their elevation. The text is a geometry, a `Feature` or a `FeatureCollection`. It
+    /// is `NULL` if there are no lines, or if the text is not right.
     public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<MultiLineString>?> {
-        SQLQueryExpression(
-            "CastToMultiLineString(CastToXY(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue))))"
-        )
+        var geometry = geometry(fromGeoJSON: text)
+        if GeoJSONText.canHaveFeatures(text) {
+            // The other features can have points and areas.
+            geometry = "ST_CollectionExtract(\(geometry), \(raw: LineString._wkbType))"
+        }
+        return SQLQueryExpression("CastToMultiLineString(CastToXY(\(geometry)))")
     }
 }
 
 extension Geometry where Shape == GeometryCollection {
-    /// A GeoJSON geometry of any shape. It is `NULL` if the text is another thing, for example a whole `Feature`.
+    /// All the points, lines and areas of a GeoJSON text, which is a geometry, a `Feature` or a `FeatureCollection`. It is
+    /// `NULL` if there are none, or if the text or one of its features is not right.
+    ///
+    /// It does not have the `properties` of the features. If only some of the features have elevation, the result has none.
     public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<GeometryCollection>?> {
-        SQLQueryExpression(
-            "CastToGeometryCollection(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue)))"
-        )
+        SQLQueryExpression("CastToGeometryCollection(\(geometry(fromGeoJSON: text)))")
     }
+}
+
+// GeomFromGeoJSON only reads a geometry.
+private func geometry(fromGeoJSON text: String) -> QueryFragment {
+    guard GeoJSONText.canHaveFeatures(text) else {
+        return "SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue))"
+    }
+    // A feature can have no geometry, which is a null. ST_Collect gives an elevation of 0 to what has none, if the first
+    // geometry has one.
+    return """
+        (SELECT CASE WHEN count("text") = count("shape") THEN SetSRID(\
+        CASE count(DISTINCT CoordDimension("shape")) WHEN 1 THEN ST_Collect("shape") ELSE ST_Collect(CastToXY("shape")) END, \
+        \(raw: SRID.wgs84.rawValue)) END \
+        FROM (SELECT "text", GeomFromGeoJSON("text") AS "shape" \
+        FROM (SELECT json_extract("value", '$.geometry') AS "text" \
+        FROM (SELECT \(bind: text) AS "file"), json_each(CASE WHEN json_valid("file") THEN \
+        CASE json_extract("file", '$.type') WHEN 'Feature' THEN json_array(json("file")) \
+        WHEN 'FeatureCollection' THEN json_extract("file", '$.features') ELSE json_array(json_object('geometry', json("file"))) \
+        END END))))
+        """
 }
 
 extension QueryExpression where QueryValue: SpatialValue {

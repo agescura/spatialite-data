@@ -9,13 +9,12 @@ private let readMe = """
 
     Use the picker to choose a text. The first list shows the geometries that were read, and the \
     second one the same geometries in three formats. The elevation of a route is not lost. The \
-    last text is a feature and not a geometry, so nothing is read: take the `geometry` out of the \
-    feature first.
+    last text is a feature: its geometry is read, and its `properties` are not.
 
     To accomplish this, `fromGeoJSON(_:)` reads the text into a `GeometryCollection`, which can \
-    mix points, lines and areas. It is `nil` if the text is not a geometry. `geoJSON()` and \
-    `wkt()` write the formats in the database, and `geoJSONString()` and `wkb` do it in Swift, \
-    without a query.
+    mix points, lines and areas. It also reads a `Feature` and a whole `FeatureCollection`, and it \
+    is `nil` if the text is another thing. `geoJSON()` and `wkt()` write the formats in the \
+    database, and `geoJSONString()` and `wkb` do it in Swift, without a query.
     """
 
 enum GeoJSONSample: String, CaseIterable {

@@ -1,6 +1,11 @@
 import Foundation
 
 enum GeoJSONText {
+    /// If a text can be a `Feature` or a `FeatureCollection`. A geometry has no reason to have this word.
+    static func canHaveFeatures(_ text: String) -> Bool {
+        text.withCString { strstr($0, "\"Feature") != nil }
+    }
+
     static func position(_ coordinate: Coordinate, precision: Int) -> String {
         text { $0.append(coordinate, precision: precision) }
     }

@@ -37,7 +37,11 @@ struct GeoJSONTests {
         #expect(try parse(GeoJSONSample.mixed.text).geoJSON == GeoJSONSample.mixed.text)
     }
 
-    @Test(arguments: [GeoJSONSample.feature.text, "", "Plaça de Catalunya"])
+    @Test func aFeatureHasTheGeometryThatIsInside() throws {
+        #expect(try parse(GeoJSONSample.feature.text) == parse(GeoJSONSample.place.text))
+    }
+
+    @Test(arguments: ["", "Plaça de Catalunya", #"{"type":"Feature","properties":{},"geometry":null}"#])
     func whatIsNotAGeometryIsNil(text: String) throws {
         #expect(try parse(text) == ParsedGeoJSON())
     }

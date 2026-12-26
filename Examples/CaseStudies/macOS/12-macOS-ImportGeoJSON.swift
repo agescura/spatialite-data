@@ -17,7 +17,7 @@
         of that file is imported.
 
         To accomplish this, the file is divided into features in Swift, because `fromGeoJSON(_:)` \
-        reads a geometry and not a feature. The column stores a `GeometryCollection`, where any shape \
+        reads their shapes but not their names. The column stores a `GeometryCollection`, where any shape \
         fits. `length()` and `area()` are only for lines and for areas, so here they are written with \
         `#sql`. The area is measured in a projection that keeps the areas all over the world, the \
         6933. The database does the sorting, and not the table.
