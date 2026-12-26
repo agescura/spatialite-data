@@ -610,13 +610,42 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression(calculatingOnce("\(self)", "\(point)") { geodesicClosestPoint(of: $0, to: $1) })
+        SQLQueryExpression(
+            calculatingOnce("\(self)", "\(point)") { geometry, point in
+                func distance(to point: QueryFragment) -> QueryFragment {
+                    "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+                }
+                let acrossTheMeridian = acrossTheMeridian(point)
+                return """
+                    CASE CASE WHEN \(isOnlyAtOneSide(geometry, of: point)) THEN 0 \
+                    ELSE \(distance(to: acrossTheMeridian)) < \(distance(to: point)) END \
+                    WHEN 1 THEN \(geodesicClosestPoint(of: geometry, to: acrossTheMeridian)) \
+                    ELSE \(geodesicClosestPoint(of: geometry, to: point)) END
+                    """
+            }
+        )
     }
 
     private func geodesicDistance(to point: QueryFragment) -> QueryFragment {
         calculatingOnce("\(self)", point) { geometry, point in
-            "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+            func distance(to point: QueryFragment) -> QueryFragment {
+                "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+            }
+            return """
+                min(\(distance(to: point)), CASE WHEN \(isOnlyAtOneSide(geometry, of: point)) THEN 1e999 \
+                ELSE \(distance(to: acrossTheMeridian(point))) END)
+                """
         }
+    }
+
+    // In degrees, what is more than half the world away from the point is closer across the 180° meridian. There, the point
+    // is one turn further, and SpatiaLite measures the same meters.
+    private func isOnlyAtOneSide(_ geometry: QueryFragment, of point: QueryFragment) -> QueryFragment {
+        "ST_X(\(point)) BETWEEN MbrMaxX(\(geometry)) - 180 AND MbrMinX(\(geometry)) + 180"
+    }
+
+    private func acrossTheMeridian(_ point: QueryFragment) -> QueryFragment {
+        "ShiftCoords(\(point), CASE WHEN ST_X(\(point)) < 0 THEN 360 ELSE -360 END, 0)"
     }
 
     // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of latitude.

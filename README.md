@@ -836,8 +836,9 @@ Without a `cost`, the best route is the shortest one, in meters. A table can hav
 ### The 180° meridian
 
 Save the longitudes between -180° and 180°. SpatiaLite measures the ones beyond well, but the searches do not find them.
-The searches find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
-closest point to a line or an area do not cross it: measured from the other side, the distance is too long.
+The searches, the distances and the closest points find what is at the other side of the 180° meridian, and a
+`SearchFrame.box` can cross it. Cut the lines and the areas that go through it in two parts, one at each side, as GeoJSON
+asks. If you do not, a line from 179° to -179° goes around the whole world for the distances and for the relations.
 
 ---
 
