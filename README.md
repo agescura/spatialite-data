@@ -981,10 +981,11 @@ It also converts between a map and the database:
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 51 small examples, one idea each. 35 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 54 small examples, one idea each. 38 of them run on
 every platform:
 
-* **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude
+* **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude,
+  remove what is not needed any more
 * **Measuring**: distances, lengths, areas and coordinate systems
 * **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, a heat
   map, the ones near a route, the area that is closest to each one, the route that a track follows, both sides of the
@@ -992,8 +993,8 @@ every platform:
 * **Relationships**: contain, cover, touch, intersect, cross, overlap, equal, disjoint
 * **Processing**: buffer and union, clipping, simplifying, the squares of a grid that somebody has explored, an area that
   was drawn wrong
-* **Formats**: GeoJSON, KML and GML, elevation, tracks with time, both together, if two people met, the time of arrival at
-  each place
+* **Formats**: GeoJSON, KML and GML, import a GPX file, elevation, roofs and antennas with their elevation, tracks with
+  time, both together, if two people met, the time of arrival at each place
 * **Networks**: a route in a network of streets, the places that are closest on foot, where two people can meet, the
   closest station, a route with stops, a network for cars and another one on foot
 

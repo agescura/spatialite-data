@@ -246,6 +246,12 @@ extension DependencyValues {
         migrator.registerMigration("Add a ride with a wrong clock") { db in
             try Ride.addWrongClock(db)
         }
+        migrator.registerMigration("Create imported tracks") { db in
+            try ImportedTrack.createTable(db)
+        }
+        migrator.registerMigration("Create buildings") { db in
+            try Building.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database

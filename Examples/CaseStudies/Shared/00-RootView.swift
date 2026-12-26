@@ -15,6 +15,9 @@ struct RootView: View {
                     NavigationLink("From latitude and longitude") {
                         ExistingTableView()
                     }
+                    NavigationLink("Remove geometries") {
+                        RemovingView()
+                    }
                 }
                 Section("Measuring") {
                     NavigationLink("Distances and lengths") {
@@ -88,8 +91,14 @@ struct RootView: View {
                     NavigationLink("Read and write KML and GML") {
                         KMLView()
                     }
+                    NavigationLink("Import a GPX file") {
+                        GPXView()
+                    }
                     NavigationLink("Elevation profile") {
                         ElevationView()
+                    }
+                    NavigationLink("Where can a drone fly?") {
+                        DroneFlightView()
                     }
                     NavigationLink("Where and when") {
                         TimedTrackView()
