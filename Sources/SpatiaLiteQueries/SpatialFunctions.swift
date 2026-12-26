@@ -368,6 +368,23 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Area
         SQLQueryExpression(withoutElevation("ST_Difference(\(self), \(other))"))
     }
 
+    /// The two areas as one. What both of them have counts only once. It is `NULL` if one of them is missing.
+    public func union<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression(withoutElevation("ST_Union(\(self), \(other))"))
+    }
+
+    /// What only one of the two areas has, for example what changed between two versions of the same one. It is `NULL` if
+    /// they are the same.
+    public func symmetricDifference<Other: QueryExpression>(
+        _ other: Other
+    ) -> SQLQueryExpression<Spatial<Surface, QueryValue.Reference, Nullable>>
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape: Areal, Other.QueryValue.Reference == QueryValue.Reference {
+        SQLQueryExpression(withoutElevation("ST_SymDifference(\(self), \(other))"))
+    }
+
     /// If another geometry is inside the area. What is only on the edge is not inside: `covers(_:)` also takes it.
     public func contains<Other: QueryExpression>(
         _ other: Other
