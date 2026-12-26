@@ -37,6 +37,7 @@ work, use an iPhone.
 | [Set up a spatial database](Shared/01-GettingStarted-Setup.swift)            | Prepare a database that stores and queries geometries            |
 | [Store geometries](Shared/01-GettingStarted-GeometryColumns.swift)           | Save geometries in a table and read them back                    |
 | [From latitude and longitude](Shared/01-GettingStarted-ExistingTable.swift)  | Add geometries to a table that has two columns of numbers        |
+| [Remove geometries](Shared/01-GettingStarted-Removing.swift)                 | Remove an index, a column, a table or a network in a migration   |
 | [Distances and lengths](Shared/02-Measuring-DistanceAndLength.swift)         | Measure in meters                                                |
 | [Areas and coordinate systems](Shared/02-Measuring-AreaAndProjection.swift)  | Measure areas, and store geometries in another coordinate system |
 | [What is near me?](Shared/03-Searching-Nearby.swift)                         | Find the places inside a radius                                  |
@@ -58,7 +59,9 @@ work, use an iPhone.
 | [Repair a drawn area](Shared/05-Processing-RepairAreas.swift)                | Find what is wrong in an area, and repair it                     |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
 | [Read and write KML and GML](Shared/06-Formats-KML.swift)                    | Read files of Google Earth, and write the places for it          |
+| [Import a GPX file](Shared/06-Formats-GPX.swift)                             | Save each track of a file in a row, with its name                |
 | [Elevation profile](Shared/06-Formats-Elevation.swift)                       | Store routes with elevation, and draw their profile              |
+| [Where can a drone fly?](Shared/06-Formats-DroneFlight.swift)                | Store roofs and antennas with elevation, and how far they are    |
 | [Where and when](Shared/06-Formats-TimedTrack.swift)                         | Store the time of each point, and know where somebody was        |
 | [Where, when and how high](Shared/06-Formats-TimedHike.swift)                | Store the elevation and the time of each point together          |
 | [Did we cross paths?](Shared/06-Formats-CrossedPaths.swift)                  | Know when two people were closest to each other                  |
