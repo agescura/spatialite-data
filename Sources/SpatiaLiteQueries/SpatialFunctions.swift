@@ -12,7 +12,7 @@ extension QueryExpression where QueryValue: SpatialValue {
 
     /// If the geometry is inside another one. What is only on the edge of an area is not inside: `isCovered(by:)` also
     /// takes it.
-    public func within<Other: QueryExpression>(
+    public func isWithin<Other: QueryExpression>(
         _ other: Other
     ) -> SQLQueryExpression<Bool>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == QueryValue.Reference {
@@ -465,7 +465,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
     }
 
     /// All the points of the line.
-    public func dissolvePoints() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
+    public func points() -> SQLQueryExpression<Spatial<MultiPoint, QueryValue.Reference, Nullable>> {
         SQLQueryExpression(withoutElevation("ST_DissolvePoints(\(self))"))
     }
 

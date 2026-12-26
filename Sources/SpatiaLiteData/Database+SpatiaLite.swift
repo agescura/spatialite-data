@@ -6,18 +6,18 @@ extension Database {
     /// Adds the functions of SpatiaLite to this connection. Every connection of a database needs them, so it is better
     /// to call the one of `Configuration`.
     ///
-    /// It throws `SpatialiteError.projDatabaseNotOpened` if there is no `proj.db` at the path, or if the file is another
+    /// It throws `SpatiaLiteError.projDatabaseNotOpened` if there is no `proj.db` at the path, or if the file is another
     /// thing.
     public func installSpatiaLite(projDatabasePath: String? = nil) throws {
         guard let sqlite = sqliteConnection else {
-            throw SpatialiteError.invalidConnection
+            throw SpatiaLiteError.invalidConnection
         }
 
-        let cache = try SpatialiteCache()
+        let cache = try SpatiaLiteCache()
         // Before the functions are there, because they use the cache, and an error frees it.
         if let path = projDatabasePath ?? SpatiaLiteResources.projDatabasePath {
             guard gaiaSetProjDatabasePath(cache.pointer, path) != nil else {
-                throw SpatialiteError.projDatabaseNotOpened(path)
+                throw SpatiaLiteError.projDatabaseNotOpened(path)
             }
         }
         spatialite_init_ex(sqlite, cache.pointer, 0)
@@ -35,7 +35,7 @@ extension Database {
 
     /// Creates the tables that SpatiaLite needs, if the database does not have them.
     ///
-    /// It throws `SpatialiteError.metadataNotCreated` if they cannot be created, for example because another program made
+    /// It throws `SpatiaLiteError.metadataNotCreated` if they cannot be created, for example because another program made
     /// tables with the same names.
     ///
     /// - Parameters:
@@ -46,14 +46,14 @@ extension Database {
         let status = try Int.fetchOne(self, sql: "SELECT CheckSpatialMetaData()")
         if status != 1, status != 3 {
             let isCreated = try Bool.fetchOne(self, sql: "SELECT InitSpatialMetaData(\(systems == .all ? "" : "'WGS84'"))")
-            guard isCreated == true else { throw SpatialiteError.metadataNotCreated }
+            guard isCreated == true else { throw SpatiaLiteError.metadataNotCreated }
         }
         for srid in srids {
             let sql = """
                 SELECT EXISTS (SELECT 1 FROM spatial_ref_sys WHERE srid = :srid) OR InsertEpsgSrid(:srid)
                 """
             guard try Bool.fetchOne(self, sql: sql, arguments: ["srid": srid]) == true else {
-                throw SpatialiteError.unknownReferenceSystem(srid)
+                throw SpatiaLiteError.unknownReferenceSystem(srid)
             }
         }
     }

@@ -179,7 +179,7 @@ migrator.registerMigration("spatialMetadata") { db in
 }
 ```
 
-`initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatialiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
+`initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatiaLiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
 
 The metadata has 6,500 coordinate reference systems, which take 7 MB in every database. WGS 84 and its UTM zones are enough for most apps, and take 0.3 MB. If you need any other, give its EPSG code:
 
@@ -735,7 +735,7 @@ each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 `isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a table,
 which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 
-The relations are `intersects(_:)`, `isDisjoint(from:)`, `contains(_:)`, `within(_:)`, `covers(_:)`, `isCovered(by:)`,
+The relations are `intersects(_:)`, `isDisjoint(from:)`, `contains(_:)`, `isWithin(_:)`, `covers(_:)`, `isCovered(by:)`,
 `touches(_:)`, `crosses(_:)`, `overlaps(_:)` and `isEqual(to:)`. They do not look in the index. In a join of two tables, look there
 first, or every row of one table is compared with every row of the other:
 

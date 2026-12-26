@@ -1,4 +1,3 @@
-import Dependencies
 import GRDB
 import SQLiteData
 
@@ -32,16 +31,26 @@ public final class SpatialDatabase: @unchecked Sendable {
     ) throws -> T {
         try dbQueue.write(body)
     }
-}
 
-private enum SpatialDatabaseKey: DependencyKey {
-    static let liveValue: SpatialDatabase? = nil
-}
+    /// Reads from the database, without stopping the thread while it waits.
+    public func read<T: Sendable>(
+        _ body: @escaping @Sendable (Database) throws -> T
+    ) async throws -> T {
+        try await dbQueue.read(body)
+    }
 
-extension DependencyValues {
-    @available(*, deprecated, message: "Use 'defaultDatabase', the one that '@FetchAll' and '@FetchOne' read.")
-    public var spatialDatabase: SpatialDatabase? {
-        get { self[SpatialDatabaseKey.self] }
-        set { self[SpatialDatabaseKey.self] = newValue }
+    /// Changes the database in a transaction, without stopping the thread while it waits. If the closure throws, nothing
+    /// changes.
+    public func write<T: Sendable>(
+        _ body: @escaping @Sendable (Database) throws -> T
+    ) async throws -> T {
+        try await dbQueue.write(body)
+    }
+
+    /// Closes the file, for example to move it or to replace it with a copy. After that, it can no longer be used.
+    ///
+    /// Without it, the file closes when nobody has the database.
+    public func close() throws {
+        try dbQueue.close()
     }
 }

@@ -265,7 +265,7 @@ import Testing
         #expect(try text(path.withoutMeasures()) == "LINESTRING Z(0 0 1, 5 0.1 2, 10 0 3)")
         let results: [any QueryExpression] = [
             path.offset(meters: 1), path.points(every: 3), path.buffer(meters: 1), path.convexHull(),
-            path.closestPoint(to: area), path.crossings(with: path.reverse()), path.dissolvePoints(),
+            path.closestPoint(to: area), path.crossings(with: path.reverse()), path.points(),
         ]
         for result in results {
             let text = try text(result)
@@ -284,7 +284,7 @@ import Testing
                         $0.path.transform(to: utm).portion(to: 0.5).transformToWGS84().asGeometry(),
                         $0.path.startPoint().asGeometry(),
                         $0.path.closestPoint(to: middle).asGeometry(),
-                        $0.path.dissolvePoints().asGeometry()
+                        $0.path.points().asGeometry()
                     )
                 }
                 .fetchOne(db)

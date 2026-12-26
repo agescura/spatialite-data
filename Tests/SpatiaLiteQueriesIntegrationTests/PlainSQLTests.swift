@@ -70,7 +70,7 @@ struct PlainSQLTests {
             """
         )
         try expectSameRows(
-            Street.order(by: \.id).select { ($0.geometry.within(square), $0.geometry.isCovered(by: square)) },
+            Street.order(by: \.id).select { ($0.geometry.isWithin(square), $0.geometry.isCovered(by: square)) },
             """
             SELECT ST_Within(geometry, \(plainSquare)), ST_CoveredBy(geometry, \(plainSquare))
             FROM streets ORDER BY id
@@ -199,7 +199,7 @@ struct PlainSQLTests {
                     $0.geometry.startPoint().wkt(),
                     $0.geometry.endPoint().wkt(),
                     $0.geometry.reverse().wkt(),
-                    $0.geometry.dissolvePoints().wkt(),
+                    $0.geometry.points().wkt(),
                     $0.geometry.intersection(square).wkt(),
                     $0.geometry.difference(square).wkt(),
                     $0.geometry.simplify(degrees: 0.002).wkt()

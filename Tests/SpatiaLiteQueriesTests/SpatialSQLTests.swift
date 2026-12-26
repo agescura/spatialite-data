@@ -401,7 +401,7 @@ struct SpatialSQLTests {
 
         assertInlineSnapshot(
             of: Track
-                .where { $0.geometry.within(area) }
+                .where { $0.geometry.isWithin(area) }
                 .select { ($0.geometry.length(within: area), $0.geometry.difference(area).asGeometry()) },
             as: .sql
         ) {

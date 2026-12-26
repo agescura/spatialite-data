@@ -49,7 +49,7 @@ struct PredicatesTests {
                 .select { places, districts in
                     (
                         districts.boundary.contains(places.location),
-                        places.location.within(districts.boundary),
+                        places.location.isWithin(districts.boundary),
                         districts.boundary.covers(places.location),
                         places.location.isCovered(by: districts.boundary)
                     )

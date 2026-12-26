@@ -32,4 +32,4 @@ use `dropSpatialTable(_:)`.
 
 ### Errors
 
-- ``SpatialiteError``
+- ``SpatiaLiteError``

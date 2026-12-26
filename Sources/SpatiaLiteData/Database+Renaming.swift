@@ -77,7 +77,7 @@ extension Database {
             self, sql: "SELECT DiscardGeometryColumn(?, ?)", arguments: [geometry.table, geometry.name]
         )
         guard isDiscarded == true else {
-            throw SpatialiteError.geometryColumnNotChanged(
+            throw SpatiaLiteError.geometryColumnNotChanged(
                 function: "DiscardGeometryColumn", table: geometry.table, column: geometry.name
             )
         }
@@ -90,7 +90,7 @@ extension Database {
             arguments: [table, column, geometry.srid, geometry.shape, geometry.dimensions]
         )
         guard isRecovered == true else {
-            throw SpatialiteError.geometryColumnNotChanged(function: "RecoverGeometryColumn", table: table, column: column)
+            throw SpatiaLiteError.geometryColumnNotChanged(function: "RecoverGeometryColumn", table: table, column: column)
         }
         guard geometry.isIndexed else { return }
         try createSpatialIndex(of: column, in: table)

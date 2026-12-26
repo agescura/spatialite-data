@@ -341,7 +341,7 @@ import Testing
         #expect(try text(path.startPoint()) == "POINT M(0 0 7)")
         #expect(try text(path.endPoint()) == "POINT M(10 0 9)")
         #expect(try text(path.reverse()) == "LINESTRING M(10 0 9, 5 0.1 8, 0 0 7)")
-        #expect(try text(path.dissolvePoints()) == "MULTIPOINT(0 0, 5 0.1, 10 0)")
+        #expect(try text(path.points()) == "MULTIPOINT(0 0, 5 0.1, 10 0)")
         let results: [any QueryExpression] = [
             path.offset(meters: 1), path.points(every: 3), path.buffer(meters: 1), path.convexHull(),
             path.closestPoint(to: area), path.crossings(with: path.reverse()),

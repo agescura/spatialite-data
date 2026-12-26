@@ -26,7 +26,7 @@ extension Database {
     func createSpatialIndex(of column: String, in table: String) throws {
         let isCreated = try Bool.fetchOne(self, sql: "SELECT CreateSpatialIndex(?, ?)", arguments: [table, column])
         guard isCreated == true else {
-            throw SpatialiteError.geometryColumnNotChanged(function: "CreateSpatialIndex", table: table, column: column)
+            throw SpatiaLiteError.geometryColumnNotChanged(function: "CreateSpatialIndex", table: table, column: column)
         }
     }
 
