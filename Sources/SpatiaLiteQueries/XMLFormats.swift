@@ -29,6 +29,7 @@ extension QueryExpression where QueryValue: SpatialValue {
 /// What a KML or a GPX file can be read as: everything, or only its lines, with the time of each position or without it.
 public protocol FileShape: GeometryShape {
     static func _geometry(of members: [_FileMember]) -> Geometry<Self>?
+    static func _members(of geometry: Geometry<Self>) -> [_FileMember]
 }
 
 /// A point, a line or an area of a file, with the seconds when somebody was in each position, if the file has them.
@@ -75,6 +76,10 @@ extension GeometryCollection: FileShape {
     public static func _geometry(of members: [_FileMember]) -> Geometry<Self>? {
         members.isEmpty ? nil : Geometry(members.map(\.member))
     }
+
+    public static func _members(of geometry: Geometry<Self>) -> [_FileMember] {
+        geometry.coordinates.map { _FileMember(member: $0, times: []) }
+    }
 }
 
 extension MultiLineString: FileShape {
@@ -87,6 +92,10 @@ extension MultiLineString: FileShape {
         }
         return lines.isEmpty ? nil : Geometry(lines)
     }
+
+    public static func _members(of geometry: Geometry<Self>) -> [_FileMember] {
+        geometry.coordinates.map { _FileMember(member: .lineString($0), times: []) }
+    }
 }
 
 extension MultiLineStringM: FileShape {
@@ -95,6 +104,10 @@ extension MultiLineStringM: FileShape {
             file.allTimes.map { zip(file.member.positions, $0).map { MeasuredCoordinate($0, measure: $1) } }
         }
         return lines.isEmpty ? nil : Geometry(lines)
+    }
+
+    public static func _members(of geometry: Geometry<Self>) -> [_FileMember] {
+        geometry.coordinates.map { _FileMember(member: .lineString($0.map(\.coordinate)), times: $0.map(\.measure)) }
     }
 }
 
@@ -107,6 +120,15 @@ extension MultiLineStringZM: FileShape {
             }
         }
         return lines.isEmpty ? nil : Geometry(lines)
+    }
+
+    public static func _members(of geometry: Geometry<Self>) -> [_FileMember] {
+        geometry.coordinates.map { line in
+            _FileMember(
+                member: .lineStringZ(line.map { ElevatedCoordinate($0.coordinate, elevation: $0.elevation) }),
+                times: line.map(\.measure)
+            )
+        }
     }
 }
 

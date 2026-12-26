@@ -59,7 +59,7 @@ extension [UInt8] {
         append(UInt8(ascii: "]"))
     }
 
-    fileprivate mutating func append(_ value: Double, precision: Int) {
+    mutating func append(_ value: Double, precision: Int) {
         guard var digits = value.digits(precision: precision) else {
             self += printed(value, precision: precision).utf8
             return
