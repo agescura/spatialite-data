@@ -94,6 +94,9 @@ struct RootView: View {
                     NavigationLink("Elevation profile") {
                         ElevationView()
                     }
+                    NavigationLink("Where can a drone fly?") {
+                        DroneFlightView()
+                    }
                     NavigationLink("Where and when") {
                         TimedTrackView()
                     }

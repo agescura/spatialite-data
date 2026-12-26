@@ -249,6 +249,9 @@ extension DependencyValues {
         migrator.registerMigration("Create imported tracks") { db in
             try ImportedTrack.createTable(db)
         }
+        migrator.registerMigration("Create buildings") { db in
+            try Building.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database
