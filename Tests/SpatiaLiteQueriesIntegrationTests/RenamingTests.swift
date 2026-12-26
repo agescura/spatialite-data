@@ -128,21 +128,21 @@ import Testing
         let expected = try database.write { db in
             var expected: [String] = []
             try db.inSavepoint {
-                try db.renameSpatialTable("photos", to: "pictures")
-                try db.renameGeometryColumn("location", to: "place", in: "pictures")
+                try db.renameSpatialTable("photos", to: "Pictures")
+                try db.renameGeometryColumn("location", to: "Place", in: "Pictures")
                 expected = try schema(db)
                 return .rollback
             }
             return expected
         }
         try database.write { db in
-            try db.execute(sql: "ALTER TABLE photos RENAME TO pictures")
+            try db.execute(sql: "ALTER TABLE photos RENAME TO Pictures")
             #expect(throws: DatabaseError.self) {
                 try Picture.where { $0.place.isWithin(meters: 10, of: center) }.fetchAll(db)
             }
-            #expect(try db.renameSpatialTable("photos", to: "pictures") == true)
-            try db.execute(sql: "ALTER TABLE pictures RENAME COLUMN location TO place")
-            #expect(try db.renameGeometryColumn("location", to: "place", in: "pictures") == true)
+            #expect(try db.renameSpatialTable("Photos", to: "Pictures") == true)
+            try db.execute(sql: "ALTER TABLE Pictures RENAME COLUMN location TO Place")
+            #expect(try db.renameGeometryColumn("Location", to: "Place", in: "Pictures") == true)
             #expect(try schema(db).difference(from: expected).isEmpty)
             #expect(try Picture.where { $0.place.isWithin(meters: 10, of: center) }.select(\.id).fetchAll(db) == [1])
         }
@@ -199,9 +199,36 @@ import Testing
         try database.write { db in
             let before = try schema(db)
             #expect(throws: DatabaseError.self) { try db.renameSpatialTable("photos", to: "likes") }
-            #expect(throws: DatabaseError.self) { try db.renameGeometryColumn("location", to: "id", in: "photos") }
+            let error = #expect(throws: DatabaseError.self) { try db.renameGeometryColumn("Location", to: "id", in: "photos") }
+            #expect(error?.message?.contains("duplicate column name: id") == true)
             #expect(try schema(db) == before)
             #expect(try Int.fetchAll(db, sql: "SELECT pkid FROM idx_photos_location") == [1])
+        }
+    }
+
+    @Test func anErrorSaysWhatSpatiaLiteCannotDo() throws {
+        try database.write { db in
+            // The column has a third name, that nobody has said.
+            try db.execute(sql: "ALTER TABLE photos RENAME COLUMN location TO position")
+            let notDiscarded = SpatiaLiteError.geometryColumnNotChanged(
+                function: "DiscardGeometryColumn", table: "photos", column: "location"
+            )
+            #expect(throws: notDiscarded) { try db.renameGeometryColumn("location", to: "place", in: "photos") }
+            try db.execute(sql: "ALTER TABLE photos RENAME COLUMN position TO location")
+
+            // Without the trigger, a row can have another shape.
+            try db.execute(
+                sql: """
+                    DROP TRIGGER ggi_photos_location;
+                    INSERT INTO photos VALUES (3, MakeLine(MakePoint(0, 0, 4326), MakePoint(1, 1, 4326)));
+                    """
+            )
+            let before = try schema(db)
+            let notRecovered = SpatiaLiteError.geometryColumnNotChanged(
+                function: "RecoverGeometryColumn", table: "pictures", column: "location"
+            )
+            #expect(throws: notRecovered) { try db.renameSpatialTable("photos", to: "pictures") }
+            #expect(try schema(db) == before)
         }
     }
 

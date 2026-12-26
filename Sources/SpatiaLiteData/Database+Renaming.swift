@@ -63,7 +63,6 @@ extension Database {
         try execute(sql: "PRAGMA legacy_alter_table = \(onlyTheTable)")
         defer { try? execute(sql: "PRAGMA legacy_alter_table = \(isLegacy)") }
         try execute(sql: "ALTER TABLE \(table.quotedDatabaseIdentifier) RENAME TO \(newName.quotedDatabaseIdentifier)")
-        clearSchemaCache()
     }
 
     private func rename(_ column: String, to newName: String, in table: String) throws {
@@ -73,7 +72,6 @@ extension Database {
                 RENAME COLUMN \(column.quotedDatabaseIdentifier) TO \(newName.quotedDatabaseIdentifier)
                 """
         )
-        clearSchemaCache()
     }
 
     // RenameTable and RenameColumn of SpatiaLite do all of this, but they fail in a transaction that has foreign keys, and
