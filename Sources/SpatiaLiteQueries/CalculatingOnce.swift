@@ -42,7 +42,7 @@ extension QueryFragment {
 
     // An aggregate without a column, like count(*), and a window function, like lag(…) OVER (…), are about the rows of
     // the query where they are, and the subquery has only one row.
-    fileprivate var needsTheRowsOfTheQuery: Bool {
+    var needsTheRowsOfTheQuery: Bool {
         let letters = UInt8(ascii: "a")...UInt8(ascii: "z")
         return prepare { _ in "?" }.sql.utf8.split { !letters.contains($0 | 0x20) }.contains {
             ["count", "sum", "total", "avg", "over"].contains(Substring($0).lowercased())
