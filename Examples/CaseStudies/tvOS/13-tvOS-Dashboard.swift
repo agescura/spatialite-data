@@ -46,8 +46,8 @@
         // JOIN "districts" ON (("places"."rowid" IN (
         //   SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame")
         //   CROSS JOIN "idx_places_location"
-        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-        //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+        //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
         // ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1)
         // WHERE (("districts"."id") = (1))
         // ORDER BY "places"."id"
@@ -74,8 +74,8 @@
         // JOIN "districts" ON (("routes"."rowid" IN (
         //   SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame")
         //   CROSS JOIN "idx_routes_path"
-        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-        //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+        //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
         // ) AND "routes"."rowid" IS NOT NULL)) AND (ST_Intersects("districts"."boundary", "routes"."path") = 1)
         // WHERE (("districts"."id") = (1))
         static func totalLength(in districtID: District.ID) -> Select<Double, Route, District> {

@@ -100,8 +100,8 @@
                     WHERE ((("busStops"."rowid" IN (\
                     SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.06027032455902142, 4326) AS "frame") \
                     CROSS JOIN "idx_busStops_location" \
-                    WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
-                    AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                    WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7 \
+                    AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7\
                     ) AND "busStops"."rowid" IS NOT NULL)) AND (\
                     PtDistWithin("busStops"."location", MakePoint(2.17, 41.387, 4326), 5000.0, 1)\
                     ))

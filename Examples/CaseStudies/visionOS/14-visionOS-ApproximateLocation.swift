@@ -40,8 +40,8 @@
         // WHERE ((("places"."rowid" IN (
         //   SELECT "pkid" FROM (SELECT BuildCircleMbr(2.17, 41.387, 0.007232438372456724, 4326) AS "frame")
         //   CROSS JOIN "idx_places_location"
-        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-        //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+        //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+        //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
         // ) AND "places"."rowid" IS NOT NULL)) AND (
         //   PtDistWithin("places"."location", MakePoint(2.17, 41.387, 4326), 600.0, 1)
         // ))

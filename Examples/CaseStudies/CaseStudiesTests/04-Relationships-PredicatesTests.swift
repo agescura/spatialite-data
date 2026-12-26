@@ -106,8 +106,8 @@ struct PredicatesTests {
                 JOIN "districts" ON ("districts"."rowid" IN (\
                 SELECT "pkid" FROM (SELECT "places"."location" AS "frame") \
                 CROSS JOIN "idx_districts_boundary" \
-                WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
-                AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7 \
+                AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7\
                 ) AND "districts"."rowid" IS NOT NULL)
                 WHERE (("places"."id") = (1))
                 ORDER BY "districts"."id"
@@ -120,8 +120,8 @@ struct PredicatesTests {
                 JOIN "districts" ON (("places"."rowid" IN (\
                 SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame") \
                 CROSS JOIN "idx_places_location" \
-                WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
-                AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7 \
+                AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7\
                 ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1)
                 WHERE (("districts"."id") = (1))
                 ORDER BY "places"."id"

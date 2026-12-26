@@ -50,8 +50,8 @@ struct PlaceSections: FetchKeyRequest {
     // FROM "places"
     // LEFT JOIN "districts" ON (("districts"."rowid" IN (
     //   SELECT "pkid" FROM (SELECT "places"."location" AS "frame") CROSS JOIN "idx_districts_boundary"
-    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
     // ) AND "districts"."rowid" IS NOT NULL)) AND (ST_Intersects("districts"."boundary", "places"."location") = 1)
     // ORDER BY "districts"."name" ASC NULLS LAST, distance
     func fetch(_ db: Database) throws -> [PlaceSection] {

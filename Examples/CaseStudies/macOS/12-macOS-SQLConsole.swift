@@ -124,7 +124,10 @@
             do {
                 let console = try console ?? openConsole()
                 self.console = console
-                result = try await Self.run(sql, in: console)
+                // A query can take long. With `await`, it does not stop the window.
+                result = try await console.read { [sql] db in
+                    try SQLResult(sql: sql, in: db)
+                }
                 errorMessage = nil
             } catch {
                 result = SQLResult()
@@ -136,17 +139,6 @@
             var configuration = Configuration()
             configuration.readonly = true
             return try SpatialDatabase(path: database.path, configuration: configuration)
-        }
-
-        /// A query can take long, so it does not run in the main actor.
-        @concurrent
-        nonisolated private static func run(
-            _ sql: String,
-            in console: SpatialDatabase
-        ) async throws -> SQLResult {
-            try console.read { db in
-                try SQLResult(sql: sql, in: db)
-            }
         }
     }
 
