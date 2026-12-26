@@ -88,6 +88,9 @@ struct RootView: View {
                     NavigationLink("Read and write KML and GML") {
                         KMLView()
                     }
+                    NavigationLink("Import a GPX file") {
+                        GPXView()
+                    }
                     NavigationLink("Elevation profile") {
                         ElevationView()
                     }
