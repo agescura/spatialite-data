@@ -7,6 +7,9 @@ extension Database {
     /// Do not rename it only with `ALTER TABLE`: SpatiaLite would still know the old name, and the searches would not find
     /// the index. If that has already happened, this function repairs the table.
     ///
+    /// The foreign keys of the other tables, the views and the triggers follow the new name, also in a migration, where GRDB
+    /// has no foreign keys.
+    ///
     /// A network of its lines has the name of the table in its own, so create it again.
     ///
     /// It gives `false` if there is no table with the old name.
@@ -17,12 +20,13 @@ extension Database {
         try inSavepoint {
             clearSchemaCache()
             if !geometries.isEmpty, try !tableExists(table), try tableExists(newName) {
-                // SpatiaLite needs the table to remove its triggers.
-                try rename(newName, to: table)
+                // SpatiaLite needs the table to remove its triggers. The views can still have the old name, and then only this
+                // way works.
+                try rename(newName, to: table, onlyTheTable: true)
             }
             guard try tableExists(table) else { return .commit }
             for geometry in geometries { try discard(geometry) }
-            try rename(table, to: newName)
+            try rename(table, to: newName, onlyTheTable: false)
             for geometry in geometries { try recover(geometry, table: newName, column: geometry.name) }
             isRenamed = true
             return .commit
@@ -53,7 +57,11 @@ extension Database {
         return true
     }
 
-    private func rename(_ table: String, to newName: String) throws {
+    // The SQLite of Apple only changes the name of the table, unless this pragma says another thing.
+    private func rename(_ table: String, to newName: String, onlyTheTable: Bool) throws {
+        let isLegacy = try Bool.fetchOne(self, sql: "PRAGMA legacy_alter_table") ?? false
+        try execute(sql: "PRAGMA legacy_alter_table = \(onlyTheTable)")
+        defer { try? execute(sql: "PRAGMA legacy_alter_table = \(isLegacy)") }
         try execute(sql: "ALTER TABLE \(table.quotedDatabaseIdentifier) RENAME TO \(newName.quotedDatabaseIdentifier)")
         clearSchemaCache()
     }

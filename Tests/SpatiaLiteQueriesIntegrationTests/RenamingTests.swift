@@ -148,6 +148,53 @@ import Testing
         }
     }
 
+    // GRDB has no foreign keys in a migration, and the SQLite of Apple does not change the names in the views.
+    @Test(arguments: [true, false], [true, false])
+    func whatLooksAtTheTableFollowsTheNewName(foreignKeys: Bool, isHalfChanged: Bool) throws {
+        let database = try Self.makeDatabase(foreignKeys: foreignKeys)
+        try database.write { db in
+            try addPhotos(db)
+            try db.execute(
+                sql: """
+                    CREATE VIEW places AS SELECT id, location FROM photos;
+                    CREATE TABLE log (text TEXT);
+                    CREATE TRIGGER write_log AFTER INSERT ON photos BEGIN INSERT INTO log VALUES (AsText(new.location)); END;
+                    """
+            )
+            let pragma = try Bool.fetchOne(db, sql: "PRAGMA legacy_alter_table")
+            if isHalfChanged { try db.execute(sql: "ALTER TABLE photos RENAME TO pictures") }
+            #expect(try db.renameSpatialTable("photos", to: "pictures") == true)
+            if isHalfChanged { try db.execute(sql: "ALTER TABLE pictures RENAME COLUMN location TO place") }
+            #expect(try db.renameGeometryColumn("location", to: "place", in: "pictures") == true)
+            #expect(try Bool.fetchOne(db, sql: "PRAGMA legacy_alter_table") == pragma)
+
+            #expect(try db.foreignKeys(on: "likes").map(\.destinationTable) == ["pictures"])
+            try Picture.insert { Picture(id: 3, place: Geometry(center)) }.execute(db)
+            #expect(try Int.fetchAll(db, sql: "SELECT id FROM places WHERE place IS NOT NULL ORDER BY id") == [1, 3])
+            #expect(try String.fetchAll(db, sql: "SELECT text FROM log") == ["POINT(2.17 41.387)"])
+        }
+    }
+
+    @Test func aMigrationCanChangeTheNames() throws {
+        let database = try Self.makeDatabase()
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("Create the tables", migrate: addPhotos)
+        migrator.registerMigration("Change the names") { db in
+            try db.renameSpatialTable("photos", to: "pictures")
+            try db.renameGeometryColumn("location", to: "place", in: "pictures")
+        }
+        // At its end, it checks the foreign keys.
+        try migrator.migrate(database)
+        let (found, table) = try database.read { db in
+            try (
+                Picture.where { $0.place.isWithin(meters: 10, of: center) }.select(\.id).fetchAll(db),
+                db.foreignKeys(on: "likes").map(\.destinationTable)
+            )
+        }
+        #expect(found == [1])
+        #expect(table == ["pictures"])
+    }
+
     @Test func aNameThatIsTakenChangesNothing() throws {
         try database.write { db in
             let before = try schema(db)
