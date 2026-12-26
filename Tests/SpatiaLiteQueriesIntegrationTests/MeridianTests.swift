@@ -111,6 +111,27 @@ struct MeridianTests {
         }
         #expect(ferries == [3, 1, 2])
     }
+
+    // The longitudes of an area that SpatiaLite brings back from meters jump from 180° to -180°.
+    @Test(arguments: [-0.2, -0.01, 0, 0.01, 0.2])
+    func measuresAnAreaOnTheMeridianWithoutAQuery(longitude: Double) throws {
+        let (area, squareMeters) = try #require(
+            try database.read { db in
+                let lagoon = Geometry<Point>(place(-17, longitude))
+                    .transform(to: SRID.utm(around: place(-17, longitude))).buffer(meters: 5_000)
+                return try Select(lagoon.transformToWGS84().asGeometry(), lagoon.area()).fetchOne(db)
+            }
+        )
+        #expect(abs(try #require(area).squareMeters / #require(squareMeters) - 1) < 0.01)
+    }
+
+    @Test func theAreaOfTheWholeWorldDoesNotCrossTheMeridian() {
+        let tropics = [-180.0, 180, 180, -180, -180]
+        let area = Geometry<Surface>([[zip([-23.0, -23, 23, 23, -23], tropics).map {
+            Coordinate(latitude: $0, longitude: $1)
+        }]])
+        #expect(abs(area.squareMeters / 2.05e14 - 1) < 0.01)
+    }
 }
 
 /// A place near the 180° meridian. The longitude is how far to the east of it.
