@@ -15,6 +15,9 @@ struct RootView: View {
                     NavigationLink("From latitude and longitude") {
                         ExistingTableView()
                     }
+                    NavigationLink("Remove geometries") {
+                        RemovingView()
+                    }
                 }
                 Section("Measuring") {
                     NavigationLink("Distances and lengths") {
