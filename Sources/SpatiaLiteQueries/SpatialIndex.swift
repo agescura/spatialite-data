@@ -129,7 +129,8 @@ private func wrapped(_ longitude: Double) -> Double {
 // The rowid is NULL if a left join finds no row, and then IN gives NULL. The second condition makes it false.
 extension TableColumn where Value: SpatialValue {
     // The virtual table "SpatialIndex" of SpatiaLite leaves a statement open for each row of a join, so this reads the
-    // R*Tree. SpatiaLite rounds the coordinates to 12 decimals to save them there, and the margin makes up for it.
+    // R*Tree. SpatiaLite rounds the coordinates to 12 decimals, or to 16 digits, to save them there, and the margin makes up
+    // for it.
     // The subquery of the frame has no FROM, so SQLite evaluates it only once.
     /// If the rectangle around the geometry touches the frame. It is fast because it only looks in the index, but the
     /// geometry can still be outside of the frame. In a join of two tables, put it before `contains(_:)` or any other
@@ -149,8 +150,8 @@ extension TableColumn where Value: SpatialValue {
             (\(Root.self)."rowid" IN (\
             SELECT "pkid" FROM (\(frames)) \
             CROSS JOIN \(quote: "idx_\(Root.tableName)_\(name)") \
-            WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
-            AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12) \
+            WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7 \
+            AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7) \
             AND \(Root.self)."rowid" IS NOT NULL)
             """
         )

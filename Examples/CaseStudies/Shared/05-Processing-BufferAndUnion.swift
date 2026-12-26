@@ -18,7 +18,7 @@ private let readMe = """
     To accomplish this, `transform(to:)` projects each route to a flat map in meters, \
     `buffer(meters:)` widens it, and `union()` merges all the rows into one area. The dashed line \
     is a `concaveHull(factor:)` around the points of the routes, which `collect()` and \
-    `dissolvePoints()` put together.
+    `points()` put together.
     """
 
 @Selection
@@ -49,7 +49,7 @@ extension Route {
                 return WalkedArea.Columns(
                     covered: covered.transformToWGS84().asGeometry(),
                     squareMeters: covered.area(),
-                    outline: $0.path.collect().dissolvePoints().concaveHull(factor: 10).asGeometry()
+                    outline: $0.path.collect().points().concaveHull(factor: 10).asGeometry()
                 )
             }
     }

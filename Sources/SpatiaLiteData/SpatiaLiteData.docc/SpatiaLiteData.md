@@ -22,14 +22,25 @@ After that, a query can use any function of SpatiaLite. To write the queries in 
 `SpatiaLiteQueries` product.
 
 To remove a geometry column in a migration, use `dropGeometryColumn(_:from:)`, and not only `ALTER TABLE`. For a whole table,
-use `dropSpatialTable(_:)`.
+use `dropSpatialTable(_:)`. To give them another name, use `renameGeometryColumn(_:to:in:)` and `renameSpatialTable(_:to:)`.
+
+If a search leaves out a row that is there, `repairSpatialIndexes()` creates again the indexes that do not have the same as their
+tables.
 
 ## Topics
+
+### Opening a database
+
+- ``SpatialDatabase``
 
 ### Creating the tables
 
 - ``ReferenceSystems``
 
+### Repairing the indexes
+
+- ``SpatialIndex``
+
 ### Errors
 
-- ``SpatialiteError``
+- ``SpatiaLiteError``

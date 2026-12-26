@@ -71,46 +71,4 @@ extension Database {
         }
         return isDropped
     }
-
-    // With a 1, it is not an error that the table does not exist.
-    @discardableResult
-    private func drop(_ table: String) throws -> Bool {
-        defer { clearSchemaCache() }
-        return try Bool.fetchOne(self, sql: "SELECT DropTable(NULL, ?, 1)", arguments: [table]) == true
-    }
-
-    // The foreign keys do this, but a migration does not have them, and then it fails because of these rows.
-    private func forget(_ geometry: GeometryColumn) throws {
-        for name in ["statistics", "field_infos", "time", "auth"] where try tableExists("geometry_columns_\(name)") {
-            try execute(
-                sql: "DELETE FROM geometry_columns_\(name) WHERE f_table_name = ? AND f_geometry_column = ?",
-                arguments: [geometry.table, geometry.name]
-            )
-        }
-    }
-
-    private func geometryColumn(_ column: String, of table: String) throws -> GeometryColumn? {
-        try geometryColumns(of: table).first { $0.name.lowercased() == column.lowercased() }
-    }
-
-    private func geometryColumns(of table: String) throws -> [GeometryColumn] {
-        try Row.fetchAll(
-            self,
-            sql: """
-                SELECT f_table_name, f_geometry_column, spatial_index_enabled FROM geometry_columns
-                WHERE lower(f_table_name) = lower(?)
-                """,
-            arguments: [table]
-        )
-        .map { GeometryColumn(table: $0[0], name: $0[1], isIndexed: $0[2] == 1) }
-    }
-}
-
-/// A column that SpatiaLite knows. It writes the names in lowercase.
-private struct GeometryColumn {
-    let table: String
-    let name: String
-    let isIndexed: Bool
-
-    var index: String { "idx_\(table)_\(name)" }
 }

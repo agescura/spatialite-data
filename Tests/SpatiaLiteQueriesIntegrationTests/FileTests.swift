@@ -192,6 +192,96 @@ struct FileTests {
         }
     }
 
+    @Test func writesAGPXFile() throws {
+        let all = try #require(NamedGeometry<GeometryCollection>.fromGPX(gpx))
+        let text = NamedGeometry.gpx(all, creator: "Me & \"you\"")
+        #expect(
+            text == """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <gpx version="1.1" creator="Me &amp; &quot;you&quot;" xmlns="http://www.topografix.com/GPX/1/1">
+                <wpt lat="41.4137" lon="2.153"><ele>152.5</ele><name>Font</name></wpt>
+                <trk><name>Plan</name><desc>&lt;b&gt;Easy&lt;/b&gt; &amp; short</desc><trkseg>
+                <trkpt lat="41.38" lon="2.16"></trkpt>
+                <trkpt lat="41.39" lon="2.17"></trkpt>
+                </trkseg></trk>
+                <trk><name>Walk</name><trkseg>
+                <trkpt lat="41.387" lon="2.17"><ele>12</ele></trkpt>
+                <trkpt lat="41.39" lon="2.18"><ele>14.5</ele></trkpt>
+                </trkseg><trkseg>
+                <trkpt lat="41.391" lon="2.18"></trkpt>
+                <trkpt lat="41.392" lon="2.181"></trkpt>
+                </trkseg></trk>
+                <trk><trkseg>
+                <trkpt lat="1" lon="2"></trkpt>
+                <trkpt lat="1" lon="3"></trkpt>
+                </trkseg></trk>
+                </gpx>
+
+                """
+        )
+        #expect(NamedGeometry.fromGPX(text) == all)
+    }
+
+    @Test func aGPXFileKeepsTheTimeAndTheElevation() throws {
+        let hikes = try #require(NamedGeometry<MultiLineStringZM>.fromGPX(gpx))
+        let text = NamedGeometry.gpx(hikes)
+        #expect(text.contains("<trkpt lat=\"41.387\" lon=\"2.17\"><ele>12</ele><time>2026-12-26T10:00:00Z</time></trkpt>"))
+        #expect(text.contains("<time>2026-12-26T10:01:00.5Z</time>"))
+        #expect(NamedGeometry.fromGPX(text) == hikes)
+
+        let timed = try #require(NamedGeometry<MultiLineStringM>.fromGPX(gpx))
+        #expect(NamedGeometry.fromGPX(NamedGeometry.gpx(timed)) == timed)
+        let lines = try #require(NamedGeometry<MultiLineString>.fromGPX(gpx))
+        #expect(NamedGeometry.fromGPX(NamedGeometry.gpx(lines)) == lines)
+    }
+
+    @Test func aGPXFileCanHaveADescriptionWithoutAName() throws {
+        let place = NamedGeometry<GeometryCollection>(
+            description: "Cold water", geometry: Geometry([.point(Coordinate(latitude: 1, longitude: 2))])
+        )
+        #expect(NamedGeometry.fromGPX(NamedGeometry.gpx([place])) == [place])
+    }
+
+    // The places go before the tracks, and there is no area in GPX.
+    @Test func aGPXFileHasItsPlacesFirst() throws {
+        let (a, b, c) = (
+            Coordinate(latitude: 1, longitude: 2), Coordinate(latitude: 1.1234567, longitude: 2), Coordinate(latitude: 1, longitude: 3)
+        )
+        let walk = NamedGeometry<GeometryCollection>(
+            name: "Line\nand\u{1} emoji 🥾", geometry: Geometry([.lineString([a, b]), .polygon([[a, b, c]]), .point(b), .point(c)])
+        )
+        let area = NamedGeometry<GeometryCollection>(name: "Area", geometry: Geometry([.polygon([[a, b, c]])]))
+        let text = NamedGeometry.gpx([area, walk], precision: 5)
+
+        let read = try #require(NamedGeometry<GeometryCollection>.fromGPX(text))
+        let rounded = Coordinate(latitude: 1.12346, longitude: 2)
+        #expect(read.map(\.geometry.coordinates) == [[.point(rounded)], [.point(c)], [.lineString([a, rounded])]])
+        #expect(read.map(\.name) == Array(repeating: "Line\nand emoji 🥾", count: 3))
+        #expect(NamedGeometry<GeometryCollection>.fromGPX(NamedGeometry<GeometryCollection>.gpx([])) == [])
+    }
+
+    @Test func theTimesOfAGPXFileAreTheOnesOfFoundation() throws {
+        let formatter = ISO8601DateFormatter()
+        func written(_ seconds: Double) -> String? {
+            let position = MeasuredCoordinate(Coordinate(latitude: 41, longitude: 2), measure: seconds)
+            let text = NamedGeometry<MultiLineStringM>.gpx([NamedGeometry(geometry: Geometry([[position, position]]))])
+            return text.split(separator: "<time>").dropFirst().first?.split(separator: "</time>").first.map(String.init)
+        }
+        for index in 0..<2_000 {
+            // Some 220 days and a bit, from 1583 to 2788, with the leap years and the years without a leap day.
+            let seconds = Double(index * 19_008_000 + index * 7_919 - 12_212_553_600)
+            #expect(written(seconds) == formatter.string(from: Date(timeIntervalSince1970: seconds)))
+        }
+        for (seconds, text) in [
+            (0.25, "1970-01-01T00:00:00.25Z"), (-0.001, "1969-12-31T23:59:59.999Z"), (0.0004, "1970-01-01T00:00:00Z"),
+            (951_782_400, "2000-02-29T00:00:00Z"), (-62_167_219_200, "0000-01-01T00:00:00Z"),
+        ] {
+            #expect(written(seconds) == text)
+        }
+        // The measure is another thing, and not a time.
+        for seconds in [1e300, -1e300, .infinity, .nan, 253_402_300_799] { #expect(written(seconds) == nil) }
+    }
+
     private func seconds(of time: String) -> Double? {
         let point = "lat=\"41\" lon=\"2\"><time>\(time)</time></trkpt>"
         let text = "<gpx><trk><trkseg><trkpt \(point)<trkpt \(point)</trkseg></trk></gpx>"

@@ -91,7 +91,7 @@ final class SpatiaLiteDataTests {
     @Test func throwsIfAReferenceSystemDoesNotExist() throws {
         let database = try DatabaseQueue(configuration: spatialConfiguration)
 
-        #expect(throws: SpatialiteError.unknownReferenceSystem(99_999_999)) {
+        #expect(throws: SpatiaLiteError.unknownReferenceSystem(99_999_999)) {
             try database.write { try $0.initializeSpatialMetadata(.wgs84, and: [99_999_999]) }
         }
     }
@@ -122,7 +122,7 @@ final class SpatiaLiteDataTests {
 
         try database.write { db in
             try db.execute(sql: sql)
-            #expect(throws: SpatialiteError.metadataNotCreated) { try db.initializeSpatialMetadata() }
+            #expect(throws: SpatiaLiteError.metadataNotCreated) { try db.initializeSpatialMetadata() }
         }
     }
 
@@ -258,7 +258,7 @@ final class SpatiaLiteDataTests {
 
         var configuration = Configuration()
         configuration.installSpatiaLite(projDatabasePath: path)
-        #expect(throws: SpatialiteError.projDatabaseNotOpened(path)) {
+        #expect(throws: SpatiaLiteError.projDatabaseNotOpened(path)) {
             try DatabaseQueue(configuration: configuration)
         }
     }
@@ -298,6 +298,38 @@ final class SpatiaLiteDataTests {
         }
 
         #expect(Set(modules) == ["VirtualNetwork", "VirtualKNN2", "VirtualSpatialIndex"])
+    }
+
+    @Test func readsAndWritesWithoutWaiting() async throws {
+        let database = try makeDatabase()
+        try await database.write { db in
+            try db.execute(sql: "CREATE TABLE places (id INTEGER PRIMARY KEY); INSERT INTO places VALUES (1)")
+        }
+        // If it throws, nothing changes.
+        await #expect(throws: DatabaseError.self) {
+            try await database.write { db in try db.execute(sql: "INSERT INTO places VALUES (2); INSERT INTO places VALUES (1)") }
+        }
+        let count = try await database.read { db in try Int.fetchOne(db, sql: "SELECT count(*) FROM places") }
+        #expect(count == 1)
+    }
+
+    @Test func aClosedDatabaseCanBeOpenedAgain() throws {
+        let database = try makeDatabase()
+        try database.write { try $0.execute(sql: "CREATE TABLE places (id INTEGER PRIMARY KEY)") }
+        try database.close()
+        #expect(throws: DatabaseError.self) { try database.read { try Int.fetchOne($0, sql: "SELECT 1") } }
+
+        let again = try SpatialDatabase(path: path)
+        #expect(try again.read { try $0.tableExists("places") })
+        #expect(try string(again, "SELECT spatialite_version()") != nil)
+    }
+
+    @Test(arguments: [
+        SpatiaLiteError.invalidConnection, .initializationFailed, .metadataNotCreated, .projDatabaseNotOpened("/a"),
+        .geometryColumnNotChanged(function: "A", table: "b", column: "c"), .unknownReferenceSystem(1),
+    ])
+    func anErrorSaysWhatIsWrong(error: SpatiaLiteError) {
+        #expect(error.localizedDescription == error.errorDescription)
     }
 
     @Test func installsSpatiaLiteOnEveryConnectionOfAPool() throws {

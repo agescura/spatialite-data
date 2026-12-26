@@ -45,8 +45,8 @@ struct PlacesOnTheWay: FetchKeyRequest {
     //   SELECT "pkid" FROM (SELECT ShiftCoords("frame", "turn", 0) AS "frame" FROM (SELECT frame AS "frame")
     //     CROSS JOIN (SELECT 0 AS "turn" UNION ALL SELECT 360 UNION ALL SELECT -360))
     //   CROSS JOIN "idx_places_location"
-    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
     // ) AND "places"."rowid" IS NOT NULL)) AND ((SELECT CASE WHEN MbrMaxX("g1") + MbrMaxX("g2") < 1e999
     //   THEN ST_Distance("g1", "g2") <= 750.0 ELSE 0 END FROM (SELECT place AS "g1", line AS "g2")))
     // WHERE (("routes"."id") IN ((3)))

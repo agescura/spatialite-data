@@ -30,7 +30,7 @@ extension SavedPlace {
     //   WHERE "f_table_name" = lower('savedPlaces') AND "f_geometry_column" = lower('location')
     //   AND "srid" = 4326 AND "geometry_type" = 1
     // ) THEN 0
-    // WHEN AddGeometryColumn('savedPlaces', 'location', 4326, 'POINT', 'XY') THEN 1
+    // WHEN AddGeometryColumn('savedPlaces', 'location', 4326, 'POINT', 'XY') = 1 THEN 1
     // END, 'AddGeometryColumn', 'savedPlaces', 'location'
     //
     // SELECT CASE WHEN EXISTS (
@@ -38,7 +38,7 @@ extension SavedPlace {
     //   WHERE "f_table_name" = lower('savedPlaces') AND "f_geometry_column" = lower('location')
     //   AND "spatial_index_enabled" = 1
     // ) THEN 0
-    // WHEN CreateSpatialIndex('savedPlaces', 'location') THEN 1
+    // WHEN CreateSpatialIndex('savedPlaces', 'location') = 1 THEN 1
     // END, 'CreateSpatialIndex', 'savedPlaces', 'location'
     static func createTable(_ db: Database) throws {
         try #sql(

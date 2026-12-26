@@ -1,11 +1,11 @@
 import SpatiaGIS
 
-final class SpatialiteCache: @unchecked Sendable {
+final class SpatiaLiteCache: @unchecked Sendable {
     let pointer: UnsafeMutableRawPointer
 
     init() throws {
         guard let pointer = spatialite_alloc_connection() else {
-            throw SpatialiteError.initializationFailed
+            throw SpatiaLiteError.initializationFailed
         }
         self.pointer = pointer
     }

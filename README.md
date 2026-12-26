@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.7.2"
+        from: "0.8.0"
     )
 ]
 ```
@@ -179,7 +179,7 @@ migrator.registerMigration("spatialMetadata") { db in
 }
 ```
 
-`initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatialiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
+`initializeSpatialMetadata()` does nothing when the metadata already exists, and throws `SpatiaLiteError.metadataNotCreated` if it cannot create it. Inside a transaction, which includes every GRDB write and migration, call `InitSpatialMetaData()` without arguments if you use SQL directly: `InitSpatialMetaData(1)` starts its own transaction and fails.
 
 The metadata has 6,500 coordinate reference systems, which take 7 MB in every database. WGS 84 and its UTM zones are enough for most apps, and take 0.3 MB. If you need any other, give its EPSG code:
 
@@ -192,6 +192,8 @@ If you do not need to control the database, `SpatialDatabase` opens a `DatabaseQ
 ```swift
 let database = try SpatialDatabase(path: path)
 ```
+
+Its `read` and `write` also work with `await`, and `close()` closes the file, for example to replace it with a copy.
 
 `@FetchAll` and `@FetchOne` read the `defaultDatabase` of SQLiteData, so give them its `writer`:
 
@@ -416,6 +418,22 @@ try db.dropGeometryColumn("geometry", from: "tracks") // also its index and its 
 try db.dropSpatialTable("tracks")                     // also its rows and its indexes
 ```
 
+The same happens with another name: after an `ALTER TABLE … RENAME` alone, the searches do not find the index. These functions
+keep everything, and repair a table where somebody has already used the `ALTER TABLE`:
+
+```swift
+try db.renameSpatialTable("tracks", to: "walks")
+try db.renameGeometryColumn("geometry", to: "path", in: "walks")
+```
+
+SpatiaLite keeps an index up to date with triggers, but some changes go around them. For example, SQLite does not call them for
+the row that an `INSERT OR REPLACE` removes. `damagedSpatialIndexes()` finds the indexes that do not have the same as their
+tables, and `repairSpatialIndexes()` creates them again:
+
+```swift
+let repaired = try database.write { try $0.repairSpatialIndexes() } // [SpatialIndex(table: "walks", column: "path")]
+```
+
 The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
 `PointZ`, `LineStringZ`, `PolygonZ` and their `Multi` versions also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
@@ -533,6 +551,17 @@ let route = Geometry<LineString>([
 let crossings = try Route
     .select { $0.path.crossings(with: route).asGeometry() }
     .fetchAll(db)
+```
+
+Without an argument, `union()` joins the areas of all the rows. With one, `union(_:)` joins two areas, and
+`symmetricDifference(_:)` gives what only one of them has, for example what changed between two versions of a parcel. It is
+`nil` if they are the same:
+
+```swift
+let changes = try Parcel
+    .find(1)
+    .select { $0.geometry.symmetricDifference(newBoundary).asGeometry() }
+    .fetchOne(db) ?? nil
 ```
 
 `point(at:)` gives the point at a fraction of a line, `offset(meters:)` the line at its left or its right, and `merged()`
@@ -670,6 +699,13 @@ let sections = try Fountain
     .fetchAll(db, sectionBy: { here.compassPoint(to: $0.location) })
 ```
 
+`destination(meters:bearing:)` does the opposite, without a query: the place at a distance in a direction, for example the end of
+an arrow on a map:
+
+```swift
+let end = Coordinate(latitude: 41.387, longitude: 2.17).destination(meters: 500, bearing: 90)
+```
+
 The name of a section can also come from another table. Here it is a text, so `@FetchAll` can read it:
 
 ```swift
@@ -735,7 +771,7 @@ each geometry as a file of its own, a `CKAsset`, even if it is only a point.
 `isWithin(meters:of:)`, `nearest(_:to:within:by:)` and `spatialIndexIntersects(_:)` need the spatial index of a table,
 which `createSpatialIndex(_:)` makes. Without it, or on a view, the database throws an error.
 
-The relations are `intersects(_:)`, `isDisjoint(from:)`, `contains(_:)`, `within(_:)`, `covers(_:)`, `isCovered(by:)`,
+The relations are `intersects(_:)`, `isDisjoint(from:)`, `contains(_:)`, `isWithin(_:)`, `covers(_:)`, `isCovered(by:)`,
 `touches(_:)`, `crosses(_:)`, `overlaps(_:)` and `isEqual(to:)`. They do not look in the index. In a join of two tables, look there
 first, or every row of one table is compared with every row of the other:
 
@@ -785,7 +821,8 @@ let (place, halfHour, time) = try Ride
   that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
 * The functions that cut a line where it crosses something, as `intersection(_:)`, `difference(_:)` or `union()`, give a line
   without measures: where a track crosses itself, somebody was there at two times.
-* `geoJSON()`, `kml()` and `gml()` do not write the measures. `fromGPX(_:)` and `fromKML(_:)` read the time of the tracks.
+* `geoJSON()`, `kml()` and `gml()` do not write the measures. `NamedGeometry.gpx(_:)` writes them as the time of the track, and
+  `fromGPX(_:)` and `fromKML(_:)` read it.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
 
@@ -837,8 +874,26 @@ let hikes = NamedGeometry<MultiLineStringZM>.fromGPX(try String(contentsOf: url,
 try Hike.insert { hikes.map { Hike.Draft(name: $0.name ?? "", path: $0.geometry) } }.execute(db)
 ```
 
-They do not read the curves of GML that are not made of straight lines. Do not call the `GeomFromKml` and `GeomFromGml` of
+`NamedGeometry.gpx(_:)` writes a GPX file, for example to share a hike or to send it to a watch. It has the names, the elevation
+and the time, and `fromGPX(_:)` reads the same back:
+
+```swift
+let hikes = try Hike.fetchAll(db)
+let file = NamedGeometry.gpx(hikes.map { NamedGeometry(name: $0.name, geometry: $0.path) }, creator: "My app")
+```
+
+`fromGML(_:)` does not read the curves that are not made of straight lines. Do not call the `GeomFromKml` and `GeomFromGml` of
 SpatiaLite with a text that comes from outside: they can crash.
+
+### Encoded lines
+
+The services of routes, as Google, OSRM or Valhalla, give each line as a short text. It has 5 decimals, or 6 in Valhalla and in
+the `polyline6` of OSRM:
+
+```swift
+let path = Geometry<LineString>(encodedPolyline: "_p~iF~ps|U_ulLnnqC_mqNvxq`@") // nil if the text is not right
+let text = path?.encodedPolyline()
+```
 
 ### Routes
 
@@ -1075,7 +1130,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.7.2**
+**0.8.0**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 
@@ -1085,15 +1140,20 @@ The project is currently in the `0.x` development phase. APIs and package struct
 
 The project is currently focused on providing a reliable native spatial database foundation for Swift applications.
 
-Potential future improvements include:
+What is done:
 
-* [ ] Expanded Swift spatial API
-* [ ] More spatial convenience APIs
-* [ ] Improved database lifecycle management
-* [ ] More comprehensive test coverage
 * [x] Example application for every platform
-* [ ] Swift Package Index documentation
 * [x] macOS, tvOS, visionOS and watchOS
+* [x] Swift spatial API: relations, measures, shapes, networks, tracks with time, and files in GeoJSON, KML, GPX and GML
+* [x] Database lifecycle: create, rename and remove tables with geometries in a migration, repair their indexes, and close the
+  database
+* [x] Test coverage: every shape is compared with SpatiaLite, and the typed queries with plain SQL
+* [x] A page of documentation for each product
+
+What is left before `1.0.0`:
+
+* [ ] Documentation in the Swift Package Index
+* [ ] Tests on real devices, and with a real iCloud account
 * [ ] Stable `1.0.0` API
 
 The roadmap may evolve as the package matures.

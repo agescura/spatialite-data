@@ -89,7 +89,7 @@ struct SpatialIntegrationTests {
         )
         var area: Geometry<Surface>? = nil
         try await $area.load()
-        @FetchAll(Track.select { $0.geometry.dissolvePoints().asGeometry() })
+        @FetchAll(Track.select { $0.geometry.points().asGeometry() })
         var points: [Geometry<MultiPoint>?]
         try await $points.load()
 
@@ -420,7 +420,7 @@ extension SpatialIntegrationTests {
         let area = Self.box(south: 41.386, west: 2.164, north: 41.394, east: 2.166)
 
         let inside = try database.read { db in
-            try Track.where { $0.geometry.within(area) }.select(\.id).fetchAll(db)
+            try Track.where { $0.geometry.isWithin(area) }.select(\.id).fetchAll(db)
         }
         let framed = try database.read { db in
             try Track.where { $0.geometry.spatialIndexIntersects(.bounds(of: area)) }.select(\.id).fetchAll(db)
@@ -554,7 +554,7 @@ extension SpatialIntegrationTests {
             try Select(
                 area.contains(onTheEdge),
                 area.covers(onTheEdge),
-                alongTheEdge.within(area),
+                alongTheEdge.isWithin(area),
                 alongTheEdge.isCovered(by: area)
             )
             .fetchOne(db) ?? (true, false, true, false)
@@ -572,7 +572,7 @@ extension SpatialIntegrationTests {
         let relations = [
             missing.contains(area), area.contains(missing),
             missing.covers(area), area.covers(missing),
-            missing.within(area), area.within(missing),
+            missing.isWithin(area), area.isWithin(missing),
             missing.isCovered(by: area), area.isCovered(by: missing),
             missing.touches(area), area.touches(missing),
             missing.intersects(area), area.intersects(missing),
@@ -636,7 +636,7 @@ extension SpatialIntegrationTests {
 
         let (inside, length) = try database.read { db in
             (
-                try Track.where { $0.geometry.within(missing) }.select(\.id).fetchAll(db),
+                try Track.where { $0.geometry.isWithin(missing) }.select(\.id).fetchAll(db),
                 try Track.select { $0.geometry.length(within: missing) }.fetchOne(db) ?? nil
             )
         }

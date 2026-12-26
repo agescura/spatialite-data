@@ -124,6 +124,18 @@ import Testing
         #expect(columns == 0)
     }
 
+    // SpatiaLite needs the rowid of SQLite, and answers -1 when a column has its name.
+    @Test func anIndexInATableWithAnotherRowidThrows() throws {
+        try database.write { db in
+            _ = try Photo.addGeometryColumn(\.location).fetchOne(db)
+            try db.execute(sql: "ALTER TABLE photos ADD COLUMN rowid TEXT")
+            #expect(throws: SpatialSchemaError(function: "CreateSpatialIndex", table: "photos", column: "location")) {
+                try Photo.createSpatialIndex(\.location).fetchOne(db)
+            }
+            #expect(try Int.fetchOne(db, sql: "SELECT spatial_index_enabled FROM geometry_columns") == 0)
+        }
+    }
+
     @Test func aDatabaseWithoutMetadataSaysWhatItNeeds() throws {
         var configuration = Configuration()
         configuration.installSpatiaLite()

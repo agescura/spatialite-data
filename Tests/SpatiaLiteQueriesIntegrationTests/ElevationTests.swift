@@ -161,7 +161,7 @@ import Testing
         try expectSameRows(
             Hike.order(by: \.id).select {
                 (
-                    $0.path.dissolvePoints().wkt(),
+                    $0.path.points().wkt(),
                     $0.path.transform(to: utm).points(every: 200).transformToWGS84().wkt()
                 )
             },

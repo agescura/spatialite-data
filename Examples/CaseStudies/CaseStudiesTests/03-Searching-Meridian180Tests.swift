@@ -92,8 +92,8 @@ struct Meridian180Tests {
                 SELECT "pkid" FROM (SELECT BuildMbr(178.0, -18.5, 180.0, -16.0, 4326) AS "frame" \
                 UNION ALL SELECT BuildMbr(-180.0, -18.5, -178.5, -16.0, 4326) AS "frame") \
                 CROSS JOIN "idx_ports_location" \
-                WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12 \
-                AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12\
+                WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7 \
+                AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7\
                 ) AND "ports"."rowid" IS NOT NULL))
                 ORDER BY "ports"."id"
                 """

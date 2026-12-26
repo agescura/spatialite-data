@@ -14,7 +14,7 @@ private let readMe = """
     the other side: choose a place, and see its districts.
 
     To accomplish this, `contains`, `covers`, `touches` and `intersects` compare two geometries in \
-    a join. `within(_:)` and `isCovered(by:)` ask the same as `contains` and `covers`, but from the \
+    a join. `isWithin(_:)` and `isCovered(by:)` ask the same as `contains` and `covers`, but from the \
     other side: a place is within a district if the district contains it. Before that, \
     `spatialIndexIntersects(_:)` leaves only what is in the rectangle around the district. The \
     answer is the same without it, but a big table takes much longer.
@@ -47,8 +47,8 @@ extension Place {
     // JOIN "districts" ON (("places"."rowid" IN (
     //   SELECT "pkid" FROM (SELECT "districts"."boundary" AS "frame")
     //   CROSS JOIN "idx_places_location"
-    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
     // ) AND "places"."rowid" IS NOT NULL)) AND (ST_Contains("districts"."boundary", "places"."location") = 1)
     // WHERE (("districts"."id") = (1))
     // ORDER BY "places"."id"
@@ -94,8 +94,8 @@ extension Place {
     // JOIN "districts" ON ("districts"."rowid" IN (
     //   SELECT "pkid" FROM (SELECT "places"."location" AS "frame")
     //   CROSS JOIN "idx_districts_boundary"
-    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
     // ) AND "districts"."rowid" IS NOT NULL)
     // WHERE (("places"."id") = (1))
     // ORDER BY "districts"."id"
@@ -108,7 +108,7 @@ extension Place {
             .select { places, districts in
                 DistrictOfPlace.Columns(
                     name: districts.name,
-                    isWithin: places.location.within(districts.boundary),
+                    isWithin: places.location.isWithin(districts.boundary),
                     isCovered: places.location.isCovered(by: districts.boundary)
                 )
             }

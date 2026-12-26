@@ -29,8 +29,8 @@ extension Place {
     // WHERE (("places"."rowid" IN (
     //   SELECT "pkid" FROM (SELECT BuildMbr(2.16, 41.38, 2.18, 41.39, 4326) AS "frame")
     //   CROSS JOIN "idx_places_location"
-    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-12 AND "xmax" >= MbrMinX("frame") - 1e-12
-    //   AND "ymin" <= MbrMaxY("frame") + 1e-12 AND "ymax" >= MbrMinY("frame") - 1e-12
+    //   WHERE "xmin" <= MbrMaxX("frame") + 1e-7 AND "xmax" >= MbrMinX("frame") - 1e-7
+    //   AND "ymin" <= MbrMaxY("frame") + 1e-7 AND "ymax" >= MbrMinY("frame") - 1e-7
     // ) AND "places"."rowid" IS NOT NULL))
     // ORDER BY "places"."name"
     static func inside(_ frame: SearchFrame) -> SelectOf<Place> {
