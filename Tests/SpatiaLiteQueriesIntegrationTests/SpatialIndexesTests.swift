@@ -113,6 +113,46 @@ import Testing
         }
     }
 
+    @Test func aColumnThatHasAnotherNameOnlyInTheTableIsNotDamaged() throws {
+        try database.write { (db: Database) throws in
+            try db.execute(sql: "ALTER TABLE walks RENAME COLUMN path TO line")
+            #expect(try db.damagedSpatialIndexes() == [])
+            #expect(try db.repairSpatialIndexes() == [])
+        }
+    }
+
+    // SpatiaLite needs the rowid of SQLite, and here it is another thing.
+    @Test func anIndexThatCannotBeCreatedIsAnError() throws {
+        try database.write { (db: Database) throws in
+            try db.execute(sql: "ALTER TABLE photos ADD COLUMN rowid TEXT")
+            let error = SpatiaLiteError.geometryColumnNotChanged(
+                function: "CreateSpatialIndex", table: "photos", column: "location"
+            )
+            #expect(throws: error) { try db.repairSpatialIndexes() }
+            // It leaves the old one there.
+            #expect(try db.damagedSpatialIndexes() == [photos])
+            #expect(try Int.fetchOne(db, sql: "SELECT count(*) FROM idx_photos_location") == 499)
+        }
+    }
+
+    // SpatiaLite writes the names in lowercase, and SQLite does not care.
+    @Test func theNamesCanHaveUppercaseLetters() throws {
+        try database.write { db in
+            try db.execute(sql: "CREATE TABLE Rides (id INTEGER PRIMARY KEY)")
+            _ = try Row.fetchAll(
+                db, sql: "SELECT AddGeometryColumn('Rides', 'Path', 4326, 'LINESTRING'), CreateSpatialIndex('Rides', 'Path')"
+            )
+            try db.execute(
+                sql: """
+                    INSERT INTO Rides VALUES (1, MakeLine(MakePoint(0, 0, 4326), MakePoint(1, 1, 4326)));
+                    DELETE FROM idx_Rides_Path;
+                    """
+            )
+            #expect(try db.repairSpatialIndexes() == [SpatialIndex(table: "rides", column: "path")])
+            #expect(try db.damagedSpatialIndexes() == [])
+        }
+    }
+
     @Test func aReaderCanLookForTheDamage() throws {
         #expect(try database.read { try $0.damagedSpatialIndexes() } == [])
     }

@@ -37,7 +37,7 @@ extension Table {
         )
     }
 
-    // SpatiaLite answers 0 if it cannot do the change, and also if there is nothing to do.
+    // SpatiaLite answers 0 or -1 if it cannot do the change, and also 0 if there is nothing to do.
     private static func schemaChange(
         _ function: String, _ arguments: QueryFragment, isDone: QueryFragment, column: String
     ) -> SQLQueryExpression<SpatialSchemaChange> {
@@ -49,7 +49,7 @@ extension Table {
             WHERE "f_table_name" = lower(\(bind: tableName)) AND "f_geometry_column" = lower(\(bind: column)) \
             AND \(isDone)\
             ) THEN 0 \
-            WHEN \(raw: function)(\(arguments)) THEN 1 \
+            WHEN \(raw: function)(\(arguments)) = 1 THEN 1 \
             END, \(bind: function), \(bind: tableName), \(bind: column)
             """
         )

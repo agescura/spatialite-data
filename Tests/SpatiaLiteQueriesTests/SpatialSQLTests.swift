@@ -507,12 +507,12 @@ struct SpatialSQLTests {
     @Test func declaresGeometryColumnsFromTheModel() {
         assertInlineSnapshot(of: Track.addGeometryColumn(\.geometry), as: .sql) {
             """
-            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('tracks') AND "f_geometry_column" = lower('geometry') AND "srid" = 4326 AND "geometry_type" = 5) THEN 0 WHEN AddGeometryColumn('tracks', 'geometry', 4326, 'MULTILINESTRING', 'XY') THEN 1 END, 'AddGeometryColumn', 'tracks', 'geometry'
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('tracks') AND "f_geometry_column" = lower('geometry') AND "srid" = 4326 AND "geometry_type" = 5) THEN 0 WHEN AddGeometryColumn('tracks', 'geometry', 4326, 'MULTILINESTRING', 'XY') = 1 THEN 1 END, 'AddGeometryColumn', 'tracks', 'geometry'
             """
         }
         assertInlineSnapshot(of: Street.createSpatialIndex(\.geometry), as: .sql) {
             """
-            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('streets') AND "f_geometry_column" = lower('geometry') AND "spatial_index_enabled" = 1) THEN 0 WHEN CreateSpatialIndex('streets', 'geometry') THEN 1 END, 'CreateSpatialIndex', 'streets', 'geometry'
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('streets') AND "f_geometry_column" = lower('geometry') AND "spatial_index_enabled" = 1) THEN 0 WHEN CreateSpatialIndex('streets', 'geometry') = 1 THEN 1 END, 'CreateSpatialIndex', 'streets', 'geometry'
             """
         }
     }
@@ -520,7 +520,7 @@ struct SpatialSQLTests {
     @Test func declaresGeometryColumnsInTheirOwnReferenceSystem() {
         assertInlineSnapshot(of: Parcel.addGeometryColumn(\.geometry), as: .sql) {
             """
-            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('parcels') AND "f_geometry_column" = lower('geometry') AND "srid" = 25831 AND "geometry_type" = 3) THEN 0 WHEN AddGeometryColumn('parcels', 'geometry', 25831, 'POLYGON', 'XY') THEN 1 END, 'AddGeometryColumn', 'parcels', 'geometry'
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM "geometry_columns" WHERE "f_table_name" = lower('parcels') AND "f_geometry_column" = lower('geometry') AND "srid" = 25831 AND "geometry_type" = 3) THEN 0 WHEN AddGeometryColumn('parcels', 'geometry', 25831, 'POLYGON', 'XY') = 1 THEN 1 END, 'AddGeometryColumn', 'parcels', 'geometry'
             """
         }
         let gate = SpatialGeometry<Point, ETRS89UTM31N>(Coordinate(latitude: 4_581_050, longitude: 430_050))
