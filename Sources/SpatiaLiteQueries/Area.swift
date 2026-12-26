@@ -2,7 +2,7 @@ import Foundation
 
 extension Geometry where Shape == Surface {
     /// The area in square meters, without a query. It is measured on a sphere, so it can be 1% wrong. To be more exact,
-    /// project the geometry in a query and use `area()`. An area can cross the 180° meridian.
+    /// use `area()` in a query. An area can cross the 180° meridian.
     public var squareMeters: Double {
         coordinates.reduce(0) { total, rings in
             guard let outer = rings.first else { return total }

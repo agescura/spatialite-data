@@ -481,8 +481,8 @@ let repaired = try Parcel
 one line. A `GeometryCollection`, which is what `fromGeoJSON(_:)` gives for polygons, can be checked but not repaired as a
 whole: SpatiaLite would lose some of its areas. Repair each `Polygon` on its own.
 
-`distance(to:)` returns meters on the WGS 84 ellipsoid, and `closestPoint(to:)` returns the point of a line or
-an area that is closest to another point:
+`distance(to:)` returns the meters between any two geometries on the WGS 84 ellipsoid, and `area()` the square meters of an
+area, also on it. `closestPoint(to:)` returns the point of a line or an area that is closest to another point:
 
 ```swift
 let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
@@ -544,8 +544,9 @@ let whole = try Route
     .fetchOne(db) ?? nil
 ```
 
-Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
-measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
+Up to 60° of latitude, the distance from a point to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. Between
+two lines or areas, it can be too long if they run side by side from north to south: 0.3% if they do it for 10 km, and 3% for
+100 km. To be more exact, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
 `nearest(_:to:within:by:)` gives the closest rows inside a radius, the closest first. An `order` by distance also gives
 them, but it measures every row of the table:
