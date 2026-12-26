@@ -48,14 +48,15 @@
 
     extension Route {
         // The SQL, where `point` is MakePoint(2.155375, 41.375, 4326), `line` and `position` are the
-        // route and the point in UTM, and `closest` is all that it takes to find the closest point in
-        // meters, because SpatiaLite looks for it in degrees:
+        // route and the point in UTM, and `closest` and `distance` are all that it takes to find the
+        // closest point in meters, because SpatiaLite looks for it in degrees, and does not look at
+        // the other side of the 180° meridian:
         //
         // SELECT "routes"."path" AS "path",
         //   ST_Transform(Line_Substring((SELECT CASE WHEN ST_Length("g1") < 1e999 THEN "g1" END
         //     FROM (SELECT line AS "g1")), fraction, 1.0), 4326) AS "left",
         //   ST_StartPoint("routes"."path") AS "start", ST_EndPoint("routes"."path") AS "end",
-        //   closest AS "closest", ST_Distance(closest, point, 1) AS "distance",
+        //   closest AS "closest", distance AS "distance",
         //   (SELECT CASE WHEN ST_Intersects("g1", position) BETWEEN 0 AND 1
         //     THEN Line_Locate_Point("g1", position) END FROM (SELECT line AS "g1")) AS "fraction",
         //   ST_Length("routes"."path", 1) AS "length"

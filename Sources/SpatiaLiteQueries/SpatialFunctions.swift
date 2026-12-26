@@ -538,22 +538,46 @@ extension Geometry where Shape == Point {
 }
 
 extension Geometry where Shape == MultiLineString {
-    /// The lines of a GeoJSON geometry, without their elevation. It is `NULL` if the text is another thing: an area, or
-    /// a whole `Feature`.
+    /// The lines of a GeoJSON text, without their elevation. The text is a geometry, a `Feature` or a `FeatureCollection`. It
+    /// is `NULL` if there are no lines, or if the text is not right.
     public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<MultiLineString>?> {
-        SQLQueryExpression(
-            "CastToMultiLineString(CastToXY(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue))))"
-        )
+        var geometry = geometry(fromGeoJSON: text)
+        if GeoJSONText.canHaveFeatures(text) {
+            // The other features can have points and areas.
+            geometry = "ST_CollectionExtract(\(geometry), \(raw: LineString._wkbType))"
+        }
+        return SQLQueryExpression("CastToMultiLineString(CastToXY(\(geometry)))")
     }
 }
 
 extension Geometry where Shape == GeometryCollection {
-    /// A GeoJSON geometry of any shape. It is `NULL` if the text is another thing, for example a whole `Feature`.
+    /// All the points, lines and areas of a GeoJSON text, which is a geometry, a `Feature` or a `FeatureCollection`. It is
+    /// `NULL` if there are none, or if the text or one of its features is not right.
+    ///
+    /// It does not have the `properties` of the features. If only some of the features have elevation, the result has none.
     public static func fromGeoJSON(_ text: String) -> SQLQueryExpression<Geometry<GeometryCollection>?> {
-        SQLQueryExpression(
-            "CastToGeometryCollection(SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue)))"
-        )
+        SQLQueryExpression("CastToGeometryCollection(\(geometry(fromGeoJSON: text)))")
     }
+}
+
+// GeomFromGeoJSON only reads a geometry.
+private func geometry(fromGeoJSON text: String) -> QueryFragment {
+    guard GeoJSONText.canHaveFeatures(text) else {
+        return "SetSRID(GeomFromGeoJSON(\(bind: text)), \(raw: SRID.wgs84.rawValue))"
+    }
+    // A feature can have no geometry, which is a null. ST_Collect gives an elevation of 0 to what has none, if the first
+    // geometry has one.
+    return """
+        (SELECT CASE WHEN count("text") = count("shape") THEN SetSRID(\
+        CASE count(DISTINCT CoordDimension("shape")) WHEN 1 THEN ST_Collect("shape") ELSE ST_Collect(CastToXY("shape")) END, \
+        \(raw: SRID.wgs84.rawValue)) END \
+        FROM (SELECT "text", GeomFromGeoJSON("text") AS "shape" \
+        FROM (SELECT json_extract("value", '$.geometry') AS "text" \
+        FROM (SELECT \(bind: text) AS "file"), json_each(CASE WHEN json_valid("file") THEN \
+        CASE json_extract("file", '$.type') WHEN 'Feature' THEN json_array(json("file")) \
+        WHEN 'FeatureCollection' THEN json_extract("file", '$.features') ELSE json_array(json_object('geometry', json("file"))) \
+        END END))))
+        """
 }
 
 extension QueryExpression where QueryValue: SpatialValue {
@@ -578,30 +602,42 @@ extension QueryExpression where QueryValue: SpatialValue {
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84 {
-    // A type cannot combine the nullability of two geometries, so every distance is declared twice.
+    // A type cannot combine the nullability of two geometries, so every distance is declared twice. The shapes are not in the
+    // declarations: with one for each case, the compiler can need too much time for a query with several distances.
 
-    /// The meters to a point from the closest place of the geometry, on the WGS 84 ellipsoid. They are 0 if the point
-    /// is inside an area.
+    /// The meters between the closest places of the two geometries, on the WGS 84 ellipsoid. They are 0 if the geometries have
+    /// something in common, for example a point inside an area.
+    ///
+    /// If none of them is a point, the distance can be too long when the two run side by side from north to south. Up to 60° of
+    /// latitude, it is 0.3% if they do it for 10 km, and 3% for 100 km. To be more exact, project both with `transform(to:)`.
     public func distance<Other: QueryExpression>(
-        to point: Other
+        to other: Other
     ) -> SQLQueryExpression<QueryValue.Nullability.Number>
-    where
-        Other.QueryValue: SpatialValue,
-        Other.QueryValue.Shape == Point,
-        Other.QueryValue.Reference == WGS84,
-        Other.QueryValue.Nullability == NotNull
-    {
-        SQLQueryExpression(geodesicDistance(to: "\(point)"))
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84, Other.QueryValue.Nullability == NotNull {
+        SQLQueryExpression(anyGeodesicDistance(to: other))
     }
 
-    /// The meters to a point from the closest place of the geometry, on the WGS 84 ellipsoid. They are 0 if the point
-    /// is inside an area.
+    /// The meters between the closest places of the two geometries, on the WGS 84 ellipsoid. They are 0 if the geometries have
+    /// something in common, for example a point inside an area.
+    ///
+    /// If none of them is a point, the distance can be too long when the two run side by side from north to south. Up to 60° of
+    /// latitude, it is 0.3% if they do it for 10 km, and 3% for 100 km. To be more exact, project both with `transform(to:)`.
     @_disfavoredOverload
     public func distance<Other: QueryExpression>(
-        to point: Other
+        to other: Other
     ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression(geodesicDistance(to: "\(point)"))
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
+        SQLQueryExpression(anyGeodesicDistance(to: other))
+    }
+
+    private func anyGeodesicDistance<Other: QueryExpression>(to other: Other) -> QueryFragment
+    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
+        switch (QueryValue.Shape.self == Point.self, Other.QueryValue.Shape.self == Point.self) {
+        case (true, true): "ST_Distance(\(self), \(other), 1)"
+        case (false, true): geodesicDistance(to: "\(other)")
+        case (true, false): other.geodesicDistance(to: "\(self)")
+        case (false, false): geodesicDistance(toAny: "\(other)")
+        }
     }
 
     /// The point of the geometry that is closest to another point. If the other point is on a line or inside an area,
@@ -610,20 +646,53 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         to point: Other
     ) -> SQLQueryExpression<Spatial<Point, WGS84, Nullable>>
     where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression(calculatingOnce("\(self)", "\(point)") { geodesicClosestPoint(of: $0, to: $1) })
+        SQLQueryExpression(
+            calculatingOnce("\(self)", "\(point)") { geometry, point in
+                func distance(to point: QueryFragment) -> QueryFragment {
+                    "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+                }
+                let acrossTheMeridian = acrossTheMeridian(point)
+                return """
+                    CASE CASE WHEN \(isOnlyAtOneSide(geometry, of: point)) THEN 0 \
+                    ELSE \(distance(to: acrossTheMeridian)) < \(distance(to: point)) END \
+                    WHEN 1 THEN \(geodesicClosestPoint(of: geometry, to: acrossTheMeridian)) \
+                    ELSE \(geodesicClosestPoint(of: geometry, to: point)) END
+                    """
+            }
+        )
     }
 
     private func geodesicDistance(to point: QueryFragment) -> QueryFragment {
         calculatingOnce("\(self)", point) { geometry, point in
-            "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+            func distance(to point: QueryFragment) -> QueryFragment {
+                "ST_Distance(\(geodesicClosestPoint(of: geometry, to: point)), \(point), 1)"
+            }
+            return """
+                min(\(distance(to: point)), CASE WHEN \(isOnlyAtOneSide(geometry, of: point)) THEN 1e999 \
+                ELSE \(distance(to: acrossTheMeridian(point))) END)
+                """
         }
     }
 
+    // In degrees, what is more than half the world away from the point is closer across the 180° meridian. There, the point
+    // is one turn further, and SpatiaLite measures the same meters.
+    private func isOnlyAtOneSide(_ geometry: QueryFragment, of point: QueryFragment) -> QueryFragment {
+        "ST_X(\(point)) BETWEEN MbrMaxX(\(geometry)) - 180 AND MbrMinX(\(geometry)) + 180"
+    }
+
+    private func acrossTheMeridian(_ point: QueryFragment) -> QueryFragment {
+        "ShiftCoords(\(point), CASE WHEN ST_X(\(point)) < 0 THEN 360 ELSE -360 END, 0)"
+    }
+
     // SpatiaLite looks for the closest point in degrees, but a degree of longitude is shorter than a degree of latitude.
-    // The scale is how much shorter, on the WGS 84 ellipsoid, at the latitude of the point.
+    // The scale is how much shorter, on the WGS 84 ellipsoid.
+    private func scaleOfLongitudes(at latitude: QueryFragment) -> QueryFragment {
+        let cosine: QueryFragment = "cos(radians(\(latitude)))"
+        return "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+    }
+
     private func geodesicClosestPoint(of geometry: QueryFragment, to point: QueryFragment) -> QueryFragment {
-        let cosine: QueryFragment = "cos(radians(ST_Y(\(point))))"
-        let scale: QueryFragment = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+        let scale = scaleOfLongitudes(at: "ST_Y(\(point))")
         let scaledGeometry: QueryFragment = "ScaleCoords(\(geometry), \(scale), 1)"
         let scaledPoint: QueryFragment = "ScaleCoords(\(point), \(scale), 1)"
         var closest: QueryFragment = "ST_ClosestPoint(\(scaledGeometry), \(scaledPoint))"
@@ -643,20 +712,27 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         )
     }
 
-    @available(*, unavailable, message: "One of the two has to be a point. Project both with 'transform(to:)' first.")
-    public func distance<Other: QueryExpression>(
-        to other: Other
-    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84, Other.QueryValue.Nullability == NotNull {
-        fatalError()
-    }
-
-    @available(*, unavailable, message: "One of the two has to be a point. Project both with 'transform(to:)' first.")
-    public func distance<Other: QueryExpression>(
-        to other: Other
-    ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
-        fatalError()
+    private func geodesicDistance(toAny other: QueryFragment) -> QueryFragment {
+        calculatingOnce("\(self)", other) { geometry, other in
+            func distance(to other: QueryFragment) -> QueryFragment {
+                // The latitude in the middle of what is between the two, or of what both have.
+                let latitude: QueryFragment = """
+                    ((max(MbrMinY(\(geometry)), MbrMinY(\(other))) + min(MbrMaxY(\(geometry)), MbrMaxY(\(other)))) / 2)
+                    """
+                let scale = scaleOfLongitudes(at: latitude)
+                // ST_ShortestLine gives a line between two other places if the geometries cross.
+                return """
+                    CASE ST_Intersects(\(geometry), \(other)) WHEN 1 THEN 0.0 WHEN 0 THEN ST_Length(ScaleCoords(\
+                    ST_ShortestLine(ScaleCoords(\(geometry), \(scale), 1), ScaleCoords(\(other), \(scale), 1)), \
+                    1 / \(scale), 1), 1) END
+                    """
+            }
+            return """
+                min(\(distance(to: other)), CASE WHEN MbrMaxX(\(geometry)) - MbrMinX(\(other)) <= 180 \
+                AND MbrMaxX(\(other)) - MbrMinX(\(geometry)) <= 180 THEN 1e999 \
+                ELSE min(\(distance(to: "ShiftCoords(\(other), 360, 0)")), \(distance(to: "ShiftCoords(\(other), -360, 0)"))) END)
+                """
+        }
     }
 
     @available(*, unavailable, message: "The other one has to be a point. Project both with 'transform(to:)' first.")
@@ -675,49 +751,6 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     /// The geometry as a text that is easy to read, as `POINT(2.17 41.387)`. It has 6 decimals.
     public func wkt() -> SQLQueryExpression<QueryValue.Nullability.Text> {
         SQLQueryExpression("AsText(\(self))")
-    }
-}
-
-extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape == Point {
-    /// The meters between the two points, on the WGS 84 ellipsoid.
-    public func distance<Other: QueryExpression>(
-        to point: Other
-    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
-    where
-        Other.QueryValue: SpatialValue,
-        Other.QueryValue.Shape == Point,
-        Other.QueryValue.Reference == WGS84,
-        Other.QueryValue.Nullability == NotNull
-    {
-        SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
-    }
-
-    /// The meters between the two points, on the WGS 84 ellipsoid.
-    @_disfavoredOverload
-    public func distance<Other: QueryExpression>(
-        to point: Other
-    ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Shape == Point, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression("ST_Distance(\(self), \(point), 1)")
-    }
-
-    /// The meters to the closest place of another geometry, on the WGS 84 ellipsoid. They are 0 if the point is inside
-    /// an area.
-    public func distance<Other: QueryExpression>(
-        to other: Other
-    ) -> SQLQueryExpression<QueryValue.Nullability.Number>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84, Other.QueryValue.Nullability == NotNull {
-        SQLQueryExpression(other.distance(to: self).queryFragment)
-    }
-
-    /// The meters to the closest place of another geometry, on the WGS 84 ellipsoid. They are 0 if the point is inside
-    /// an area.
-    @_disfavoredOverload
-    public func distance<Other: QueryExpression>(
-        to other: Other
-    ) -> SQLQueryExpression<Double?>
-    where Other.QueryValue: SpatialValue, Other.QueryValue.Reference == WGS84 {
-        SQLQueryExpression(other.distance(to: self).queryFragment)
     }
 }
 
@@ -784,6 +817,21 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     /// the geometry to use meters.
     public func buffer(degrees: Double) -> SQLQueryExpression<Spatial<Surface, WGS84, Nullable>> {
         SQLQueryExpression(buffered(by: degrees))
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape: Areal {
+    /// The area in square meters, without the holes, on the WGS 84 ellipsoid. It does not need a projection, and it is more
+    /// exact than in a UTM zone, where it can be 0.3% wrong.
+    public func area() -> SQLQueryExpression<Double?> {
+        // A projection that keeps the areas in the whole world. Its text, unlike its EPSG code, also works in a database that
+        // only has the systems of WGS 84. The result is in meters, although it says 4326.
+        SQLQueryExpression(
+            """
+            ST_Area(ST_Transform(\(self), \(raw: SRID.wgs84.rawValue), NULL, 'EPSG:4326', \
+            '+proj=cea +ellps=WGS84 +units=m'))
+            """
+        )
     }
 }
 

@@ -24,6 +24,12 @@ import Testing
     var outline: Geometry<PolygonZ>
 }
 
+@Table private struct Building: Identifiable, Equatable {
+    let id: Int
+    var roofs: Geometry<MultiPolygonZ>
+    var antennas: Geometry<MultiPointZ>
+}
+
 @Table private struct Import: Identifiable {
     let id: Int
     var shape: Geometry<GeometryCollection>
@@ -242,6 +248,42 @@ import Testing
         }
         #expect(decoded?.0?.coordinates.count == 1)
         #expect(decoded?.1 != nil)
+    }
+
+    @Test func aColumnCanHaveSeveralAreasOrPointsWithElevation() throws {
+        let roofs = Geometry<MultiPolygonZ>([
+            [[high(41.385, 2.16, 1), high(41.385, 2.17, 2), high(41.39, 2.17, 3), high(41.385, 2.16, 1)]],
+            [[high(41.381, 2.18, 4), high(41.381, 2.181, 4), high(41.382, 2.181, 5), high(41.381, 2.18, 4)]],
+        ])
+        let antennas = Geometry<MultiPointZ>([high(41.386, 2.168, 20), high(41.3815, 2.1808, 25.5)])
+        let saved = try database.write { db in
+            try db.execute(sql: "CREATE TABLE buildings (id INTEGER PRIMARY KEY NOT NULL)")
+            #expect(try Building.addGeometryColumn(\.roofs).fetchOne(db) == true)
+            #expect(try Building.addGeometryColumn(\.antennas).fetchOne(db) == true)
+            #expect(try Building.addGeometryColumn(\.roofs).fetchOne(db) == false)
+            #expect(try Building.createSpatialIndex(\.roofs).fetchOne(db) == true)
+            try Building.insert { Building(id: 1, roofs: roofs, antennas: antennas) }.execute(db)
+            return try Building.where { $0.roofs.intersects(park) }.fetchOne(db)
+        }
+
+        #expect(saved == Building(id: 1, roofs: roofs, antennas: antennas))
+        #expect(saved?.roofs.parts.map(\.coordinates) == roofs.coordinates)
+        #expect(saved?.antennas.parts.map(\.coordinates) == antennas.coordinates)
+        try expectSameRows(
+            Building.select {
+                (
+                    $0.roofs.wkt(), $0.antennas.wkt(), $0.roofs.geoJSON(), $0.roofs.transform(to: utm).area(),
+                    $0.roofs.intersection(park).wkt()
+                )
+            },
+            """
+            SELECT 'MULTIPOLYGON Z(((2.16 41.385 1, 2.17 41.385 2, 2.17 41.39 3, 2.16 41.385 1)), \
+            ((2.18 41.381 4, 2.181 41.381 4, 2.181 41.382 5, 2.18 41.381 4)))',
+            'MULTIPOINT Z(2.168 41.386 20, 2.1808 41.3815 25.5)', '\(roofs.geoJSONString())',
+            ST_Area(ST_Transform(roofs, 32631)), AsText(ST_Intersection(CastToXY(roofs), \(plainPark))) FROM buildings
+            """,
+            in: database
+        )
     }
 
     @Test func aColumnOfCollectionsHasAnyShape() throws {

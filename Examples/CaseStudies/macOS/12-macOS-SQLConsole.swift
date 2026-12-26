@@ -90,9 +90,9 @@
                 try? Geometry<Shape>(spatiaLiteBlob: bytes).geoJSONString()
             }
             let shapes: [any GeometryShape.Type] = [
-                SpatiaLiteQueries.Point.self, PointZ.self, MultiPoint.self,
+                SpatiaLiteQueries.Point.self, PointZ.self, MultiPoint.self, MultiPointZ.self,
                 LineString.self, LineStringZ.self, MultiLineString.self, MultiLineStringZ.self,
-                SpatiaLiteQueries.Polygon.self, PolygonZ.self, MultiPolygon.self,
+                SpatiaLiteQueries.Polygon.self, PolygonZ.self, MultiPolygon.self, MultiPolygonZ.self,
                 GeometryCollection.self,
             ]
             return shapes.lazy.compactMap { read($0) }.first

@@ -86,6 +86,16 @@ extension RoutingNetwork {
             """
         )
     }
+
+    /// Removes the network, and not the lines. It gives `false` if there was none.
+    public func drop() -> SQLQueryExpression<Bool> {
+        // With a 1, it is not an error that the table does not exist.
+        SQLQueryExpression(
+            """
+            SELECT DropTable(NULL, \(bind: tableName), 1) + DropTable(NULL, \(bind: "\(tableName)_data"), 1) > 0
+            """
+        )
+    }
 }
 
 /// That a network was created. It is always `true`, because it throws if it cannot be.

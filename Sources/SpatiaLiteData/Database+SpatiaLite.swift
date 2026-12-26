@@ -5,17 +5,22 @@ import SpatiaGIS
 extension Database {
     /// Adds the functions of SpatiaLite to this connection. Every connection of a database needs them, so it is better
     /// to call the one of `Configuration`.
+    ///
+    /// It throws `SpatialiteError.projDatabaseNotOpened` if there is no `proj.db` at the path, or if the file is another
+    /// thing.
     public func installSpatiaLite(projDatabasePath: String? = nil) throws {
         guard let sqlite = sqliteConnection else {
             throw SpatialiteError.invalidConnection
         }
 
         let cache = try SpatialiteCache()
-        spatialite_init_ex(sqlite, cache.pointer, 0)
-
+        // Before the functions are there, because they use the cache, and an error frees it.
         if let path = projDatabasePath ?? SpatiaLiteResources.projDatabasePath {
-            _ = gaiaSetProjDatabasePath(cache.pointer, path)
+            guard gaiaSetProjDatabasePath(cache.pointer, path) != nil else {
+                throw SpatialiteError.projDatabaseNotOpened(path)
+            }
         }
+        spatialite_init_ex(sqlite, cache.pointer, 0)
 
         add(
             function: DatabaseFunction(

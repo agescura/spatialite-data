@@ -326,6 +326,76 @@ extension SpatialIntegrationTests {
             nil,
         ])
     }
+
+    @Test func readsEveryFeatureOfAGeoJSONFile() throws {
+        let point = #"{"type":"Point","coordinates":[2.17,41.387]}"#
+        let line = #"{"type":"LineString","coordinates":[[2.17,41.387],[2.18,41.39]]}"#
+        let lines = #"{"type":"MultiLineString","coordinates":[[[2.1,41.3],[2.2,41.4]],[[2.3,41.3],[2.4,41.4]]]}"#
+        let area = #"{"type":"Polygon","coordinates":[[[2.17,41.38],[2.18,41.38],[2.18,41.39],[2.17,41.38]]]}"#
+        let text = features(point, "null", line, lines, #"{"type":"GeometryCollection","geometries":[\#(area),\#(point)]}"#)
+        let shapes = "2.17 41.387, 2.18 41.39), (2.1 41.3, 2.2 41.4), (2.3 41.3, 2.4 41.4"
+
+        try expectSameRows(
+            Select(
+                Geometry<GeometryCollection>.fromGeoJSON(text).wkt(), Geometry<MultiLineString>.fromGeoJSON(text).wkt(),
+                Geometry<GeometryCollection>.fromGeoJSON(feature(area)).wkt(),
+                Geometry<MultiLineString>.fromGeoJSON(feature(line)).wkt()
+            ),
+            """
+            SELECT
+                AsText(ST_Collect(ST_Collect(ST_Collect(
+                    GeomFromText('MULTIPOINT(2.17 41.387, 2.17 41.387)', 4326),
+                    GeomFromText('LINESTRING(2.17 41.387, 2.18 41.39)', 4326)),
+                    GeomFromText('MULTILINESTRING((2.1 41.3, 2.2 41.4), (2.3 41.3, 2.4 41.4))', 4326)),
+                    GeomFromText('POLYGON((2.17 41.38, 2.18 41.38, 2.18 41.39, 2.17 41.38))', 4326))),
+                AsText(GeomFromText('MULTILINESTRING((\(shapes)))', 4326)),
+                AsText(CastToGeometryCollection(SetSRID(GeomFromGeoJSON('\(area)'), 4326))),
+                AsText(CastToMultiLineString(SetSRID(GeomFromGeoJSON('\(line)'), 4326)))
+            """,
+            in: database
+        )
+    }
+
+    @Test func aFeatureWithoutElevationDoesNotGetOne() throws {
+        let point = #"{"type":"Point","coordinates":[2.17,41.387]}"#
+        let top = #"{"type":"Point","coordinates":[2.153,41.4137,152.5]}"#
+        let (mixed, elevated) = try #require(
+            try database.read { db in
+                try Select(
+                    Geometry<GeometryCollection>.fromGeoJSON(features(top, point)),
+                    Geometry<GeometryCollection>.fromGeoJSON(features(top, top))
+                )
+                .fetchOne(db)
+            }
+        )
+        let place = Coordinate(latitude: 41.4137, longitude: 2.153)
+        #expect(mixed?.coordinates == [.point(place), .point(Coordinate(latitude: 41.387, longitude: 2.17))])
+        #expect(elevated?.coordinates == Array(repeating: .pointZ(ElevatedCoordinate(place, elevation: 152.5)), count: 2))
+    }
+
+    @Test(arguments: [
+        features(), feature("null"), feature(#"{"type":"Point"}"#), feature(#""Point""#),
+        features(#"{"type":"Point","coordinates":[2.17,41.387]}"#, #"{"type":"Point","coordinates":["a"]}"#),
+        #"{"type":"Feature""#, #"{"type":"FeatureCollection"}"#, #""Feature""#, #"["Feature"]"#, "",
+    ])
+    func aGeoJSONFileThatIsNotRightHasNoGeometry(text: String) throws {
+        let (geometry, lines) = try #require(
+            try database.read { db in
+                try Select(Geometry<GeometryCollection>.fromGeoJSON(text), Geometry<MultiLineString>.fromGeoJSON(text))
+                    .fetchOne(db)
+            }
+        )
+        #expect(geometry == nil)
+        #expect(lines == nil)
+    }
+}
+
+private func feature(_ geometry: String) -> String {
+    #"{"type":"Feature","properties":{"name":"A \"Feature\"","geometry":1},"geometry":\#(geometry)}"#
+}
+
+private func features(_ geometries: String...) -> String {
+    #"{"type":"FeatureCollection","features":[\#(geometries.map(feature).joined(separator: ","))]}"#
 }
 
 extension SpatialIntegrationTests {

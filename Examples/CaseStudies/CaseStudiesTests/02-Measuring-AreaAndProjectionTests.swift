@@ -21,6 +21,24 @@ struct AreaAndProjectionTests {
         }
     }
 
+    // 6933 is the EPSG code of a projection that keeps the areas.
+    @Test func measuresOnTheEllipsoidAsThePlainSQL() throws {
+        try withDatabase { db in
+            let areas = try District.areas.fetchAll(db)
+            let plain = try #sql(
+                "SELECT ST_Area(ST_Transform(boundary, 6933)) FROM districts ORDER BY id", as: Double.self
+            )
+            .fetchAll(db)
+            #expect(areas.count == 3 && plain.count == 3)
+            for (district, area) in zip(areas, plain) {
+                let ellipsoid = try #require(district.ellipsoid)
+                #expect(abs(ellipsoid - area) < 0.01)
+                // UTM is a flat map, so it is a little wrong.
+                #expect(0.000_1..<0.003 ~= abs(try #require(district.projected) / ellipsoid - 1))
+            }
+        }
+    }
+
     @Test func storesTheBoundaryInMeters() throws {
         try withDatabase { db in
             let district = try #require(try ProjectedDistrict.find(1).fetchOne(db))
@@ -53,6 +71,8 @@ struct AreaAndProjectionTests {
             District.areas.query.debugDescription == """
                 SELECT "districts"."id" AS "id", "districts"."name" AS "name", \
                 "districts"."boundary" AS "boundary", \
+                ST_Area(ST_Transform("districts"."boundary", 4326, NULL, 'EPSG:4326', \
+                '+proj=cea +ellps=WGS84 +units=m')) AS "ellipsoid", \
                 ST_Area(ST_Transform("districts"."boundary", 32631)) AS "projected", \
                 ST_Area("projectedDistricts"."boundary") AS "stored", \
                 ST_Area("districts"."boundary") AS "degrees"

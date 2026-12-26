@@ -85,16 +85,30 @@
 
         @Test func generatesTheSQLInTheComment() {
             let point = "MakePoint(2.155375, 41.375, 4326)"
-            let cosine = "cos(radians(ST_Y(\(point))))"
-            let scale = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
-            let scaledRoute = #"ScaleCoords("routes"."path", \#(scale), 1)"#
-            let scaledPoint = "ScaleCoords(\(point), \(scale), 1)"
-            let closest = """
-                CASE ST_Intersects("routes"."path", \(point)) WHEN 1 THEN \(point) \
-                WHEN 0 THEN ifnull(ScaleCoords(ifnull(ST_Line_Interpolate_Point(\(scaledRoute), \
-                CASE WHEN ST_Length("routes"."path") < 1e999 THEN Line_Locate_Point(\(scaledRoute), \(scaledPoint)) END), \
-                ST_ClosestPoint(\(scaledRoute), \(scaledPoint))), 1 / \(scale), 1), \(point)) END
+            func closest(to point: String) -> String {
+                let cosine = "cos(radians(ST_Y(\(point))))"
+                let scale = "(\(cosine) * (1 + 0.00673949674 * pow(\(cosine), 2)))"
+                let scaledRoute = #"ScaleCoords("routes"."path", \#(scale), 1)"#
+                let scaledPoint = "ScaleCoords(\(point), \(scale), 1)"
+                return """
+                    CASE ST_Intersects("routes"."path", \(point)) WHEN 1 THEN \(point) \
+                    WHEN 0 THEN ifnull(ScaleCoords(ifnull(ST_Line_Interpolate_Point(\(scaledRoute), \
+                    CASE WHEN ST_Length("routes"."path") < 1e999 THEN Line_Locate_Point(\(scaledRoute), \(scaledPoint)) END), \
+                    ST_ClosestPoint(\(scaledRoute), \(scaledPoint))), 1 / \(scale), 1), \(point)) END
+                    """
+            }
+            // The route can be closer through the 180° meridian.
+            let across = "ShiftCoords(\(point), CASE WHEN ST_X(\(point)) < 0 THEN 360 ELSE -360 END, 0)"
+            let isAtOneSide = """
+                ST_X(\(point)) BETWEEN MbrMaxX("routes"."path") - 180 AND MbrMinX("routes"."path") + 180
                 """
+            let direct = "ST_Distance(\(closest(to: point)), \(point), 1)"
+            let around = "ST_Distance(\(closest(to: across)), \(across), 1)"
+            let place = """
+                CASE CASE WHEN \(isAtOneSide) THEN 0 ELSE \(around) < \(direct) END \
+                WHEN 1 THEN \(closest(to: across)) ELSE \(closest(to: point)) END
+                """
+            let distance = "min(\(direct), CASE WHEN \(isAtOneSide) THEN 1e999 ELSE \(around) END)"
             let line = #"ST_Transform("routes"."path", 32631)"#
             let position = "ST_Transform(\(point), 32631)"
             let fraction = """
@@ -107,7 +121,7 @@
                     ST_Transform(Line_Substring((SELECT CASE WHEN ST_Length("g1") < 1e999 THEN "g1" END \
                     FROM (SELECT \(line) AS "g1")), \(fraction), 1.0), 4326) AS "left", \
                     ST_StartPoint("routes"."path") AS "start", ST_EndPoint("routes"."path") AS "end", \
-                    \(closest) AS "closest", ST_Distance(\(closest), \(point), 1) AS "distance", \
+                    \(place) AS "closest", \(distance) AS "distance", \
                     \(fraction) AS "fraction", \
                     ST_Length("routes"."path", 1) AS "length"
                     FROM "routes"

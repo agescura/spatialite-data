@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.7.1"
+        from: "0.7.2"
     )
 ]
 ```
@@ -233,7 +233,7 @@ SELECT ST_Buffer(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831), 25);
 * SQLite is the one provided by the operating system.
 * The virtual tables `VirtualRouting` (routes), `VirtualKNN2` (nearest neighbours) and `VirtualSpatialIndex`.
 
-SpatiaLite was built without libxml2 and FreeXL, so `VirtualGPX` and `VirtualXL` are not available. Read GPX files in Swift and insert the geometries instead.
+SpatiaLite was built without libxml2 and FreeXL, so `VirtualGPX` and `VirtualXL` are not available. `fromGPX(_:)` reads [GPX files](#kml-gpx-and-gml).
 
 ---
 
@@ -407,8 +407,17 @@ The rows that were in the table before `addGeometryColumn(_:)` have no geometry,
 can be some, declare the property optional: `var geometry: Geometry<MultiLineString>?`. The distances and the searches work
 the same way, and leave those rows out.
 
+To remove them in a migration, use these functions. An `ALTER TABLE` or a `DROP TABLE` alone leaves the triggers and the tables
+of SpatiaLite there, and then the inserts fail or the column cannot be added again:
+
+```swift
+try db.dropSpatialIndex(of: "geometry", in: "tracks")
+try db.dropGeometryColumn("geometry", from: "tracks") // also its index and its data
+try db.dropSpatialTable("tracks")                     // also its rows and its indexes
+```
+
 The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
-`PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
+`PointZ`, `LineStringZ`, `PolygonZ` and their `Multi` versions also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
 the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
 `PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time), and
@@ -481,8 +490,8 @@ let repaired = try Parcel
 one line. A `GeometryCollection`, which is what `fromGeoJSON(_:)` gives for polygons, can be checked but not repaired as a
 whole: SpatiaLite would lose some of its areas. Repair each `Polygon` on its own.
 
-`distance(to:)` returns meters on the WGS 84 ellipsoid, and `closestPoint(to:)` returns the point of a line or
-an area that is closest to another point:
+`distance(to:)` returns the meters between any two geometries on the WGS 84 ellipsoid, and `area()` the square meters of an
+area, also on it. `closestPoint(to:)` returns the point of a line or an area that is closest to another point:
 
 ```swift
 let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
@@ -544,8 +553,9 @@ let whole = try Route
     .fetchOne(db) ?? nil
 ```
 
-Up to 60° of latitude, the distance to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. To
-measure between two lines or areas, project both first with `transform(to: SRID.utm(around: coordinate))`.
+Up to 60° of latitude, the distance from a point to a line or an area can be 0.1% too long at 10 km, and 1% at 100 km. Between
+two lines or areas, it can be too long if they run side by side from north to south: 0.3% if they do it for 10 km, and 3% for
+100 km. To be more exact, project both first with `transform(to: SRID.utm(around: coordinate))`.
 
 `nearest(_:to:within:by:)` gives the closest rows inside a radius, the closest first. An `order` by distance also gives
 them, but it measures every row of the table:
@@ -775,14 +785,26 @@ let (place, halfHour, time) = try Ride
   that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
 * The functions that cut a line where it crosses something, as `intersection(_:)`, `difference(_:)` or `union()`, give a line
   without measures: where a track crosses itself, somebody was there at two times.
-* GeoJSON, KML and GML do not have the measures.
+* `geoJSON()`, `kml()` and `gml()` do not write the measures. `fromGPX(_:)` and `fromKML(_:)` read the time of the tracks.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
 
-### KML and GML
+### GeoJSON
 
-`kml()` and `gml()` write a geometry, and `kmlPlacemark(name:description:)` also gives it a name. `fromKML(_:)` and
-`fromGML(_:)` read all the points, lines and areas of a file, wherever they are in it:
+`geoJSON()` writes a geometry, and `fromGeoJSON(_:)` reads all the points, lines and areas of a text, which can be a geometry,
+a `Feature` or a whole `FeatureCollection`:
+
+```swift
+let track = Geometry<MultiLineString>.fromGeoJSON(try String(contentsOf: url, encoding: .utf8))
+try Track.insert { Track.Columns(id: 1, geometry: #sql("\(track)")) }.execute(db)
+```
+
+It does not read the `properties`. To save each feature in its own row with its name, divide the file in Swift, as
+[this example](Examples/CaseStudies/macOS/12-macOS-ImportGeoJSON.swift) does.
+
+### KML, GPX and GML
+
+`kml()` and `gml()` write a geometry, and `kmlPlacemark(name:description:)` also gives it a name:
 
 ```swift
 let placemarks = try Fountain
@@ -791,13 +813,32 @@ let placemarks = try Fountain
 let file = """
     <kml xmlns="http://www.opengis.net/kml/2.2"><Document>\(placemarks.joined())</Document></kml>
     """
+```
 
-let track = Geometry<MultiLineString>.fromKML(try String(contentsOf: url, encoding: .utf8))
+`fromKML(_:)`, `fromGPX(_:)` and `fromGML(_:)` read all the points, lines and areas of a file, wherever they are in it:
+
+```swift
+let track = Geometry<MultiLineString>.fromGPX(try String(contentsOf: url, encoding: .utf8))
 try Track.insert { Track.Columns(id: 1, geometry: #sql("\(track)")) }.execute(db)
 ```
 
-They do not read the names of the places, nor the curves of GML that are not made of straight lines. Do not call the
-`GeomFromKml` and `GeomFromGml` of SpatiaLite with a text that comes from outside: they can crash.
+In KML and GPX, a `MultiLineStringM` is the lines [with the time](#tracks-with-time) of each position, and a
+`MultiLineStringZM` also has their elevation. `NamedGeometry` reads each place, route or track with its name and its
+description, for example to save it in a row of its own:
+
+```swift
+@Table struct Hike {
+    let id: Int
+    var name = ""
+    var path: Geometry<MultiLineStringZM>
+}
+
+let hikes = NamedGeometry<MultiLineStringZM>.fromGPX(try String(contentsOf: url, encoding: .utf8)) ?? []
+try Hike.insert { hikes.map { Hike.Draft(name: $0.name ?? "", path: $0.geometry) } }.execute(db)
+```
+
+They do not read the curves of GML that are not made of straight lines. Do not call the `GeomFromKml` and `GeomFromGml` of
+SpatiaLite with a text that comes from outside: they can crash.
 
 ### Routes
 
@@ -831,13 +872,14 @@ Without a `cost`, the best route is the shortest one, in meters. A table can hav
 * The network is a copy of the lines. If they change, call `create()` again, in a transaction: if it fails, the earlier
   network comes back.
 * The cost of every line has to be more than 0, and its ends have to be where the other lines of the same place have theirs.
-* It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces.
+* It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces and `drop()` removes.
 
 ### The 180° meridian
 
 Save the longitudes between -180° and 180°. SpatiaLite measures the ones beyond well, but the searches do not find them.
-The searches find the places on both sides of the 180° meridian, and a `SearchFrame.box` can cross it. But the distance and the
-closest point to a line or an area do not cross it: measured from the other side, the distance is too long.
+The searches, the distances and the closest points find what is at the other side of the 180° meridian, and a
+`SearchFrame.box` can cross it. Cut the lines and the areas that go through it in two parts, one at each side, as GeoJSON
+asks. If you do not, a line from 179° to -179° goes around the whole world for the distances and for the relations.
 
 ---
 
@@ -884,10 +926,11 @@ It also converts between a map and the database:
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 51 small examples, one idea each. 35 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 54 small examples, one idea each. 38 of them run on
 every platform:
 
-* **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude
+* **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude,
+  remove what is not needed any more
 * **Measuring**: distances, lengths, areas and coordinate systems
 * **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, a heat
   map, the ones near a route, the area that is closest to each one, the route that a track follows, both sides of the
@@ -895,8 +938,8 @@ every platform:
 * **Relationships**: contain, cover, touch, intersect, cross, overlap, equal, disjoint
 * **Processing**: buffer and union, clipping, simplifying, the squares of a grid that somebody has explored, an area that
   was drawn wrong
-* **Formats**: GeoJSON, KML and GML, elevation, tracks with time, both together, if two people met, the time of arrival at
-  each place
+* **Formats**: GeoJSON, KML and GML, import a GPX file, elevation, roofs and antennas with their elevation, tracks with
+  time, both together, if two people met, the time of arrival at each place
 * **Networks**: a route in a network of streets, the places that are closest on foot, where two people can meet, the
   closest station, a route with stops, a network for cars and another one on foot
 
@@ -1032,7 +1075,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.7.1**
+**0.7.2**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 
