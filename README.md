@@ -233,7 +233,7 @@ SELECT ST_Buffer(ST_Transform(MakePoint(2.17, 41.387, 4326), 25831), 25);
 * SQLite is the one provided by the operating system.
 * The virtual tables `VirtualRouting` (routes), `VirtualKNN2` (nearest neighbours) and `VirtualSpatialIndex`.
 
-SpatiaLite was built without libxml2 and FreeXL, so `VirtualGPX` and `VirtualXL` are not available. Read GPX files in Swift and insert the geometries instead.
+SpatiaLite was built without libxml2 and FreeXL, so `VirtualGPX` and `VirtualXL` are not available. `fromGPX(_:)` reads [GPX files](#kml-gpx-and-gml).
 
 ---
 
@@ -775,7 +775,7 @@ let (place, halfHour, time) = try Ride
   that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
 * The functions that cut a line where it crosses something, as `intersection(_:)`, `difference(_:)` or `union()`, give a line
   without measures: where a track crosses itself, somebody was there at two times.
-* GeoJSON, KML and GML do not have the measures.
+* `geoJSON()`, `kml()` and `gml()` do not write the measures. `fromGPX(_:)` and `fromKML(_:)` read the time of the tracks.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
   `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
 
@@ -792,10 +792,9 @@ try Track.insert { Track.Columns(id: 1, geometry: #sql("\(track)")) }.execute(db
 It does not read the `properties`. To save each feature in its own row with its name, divide the file in Swift, as
 [this example](Examples/CaseStudies/macOS/12-macOS-ImportGeoJSON.swift) does.
 
-### KML and GML
+### KML, GPX and GML
 
-`kml()` and `gml()` write a geometry, and `kmlPlacemark(name:description:)` also gives it a name. `fromKML(_:)` and
-`fromGML(_:)` read all the points, lines and areas of a file, wherever they are in it:
+`kml()` and `gml()` write a geometry, and `kmlPlacemark(name:description:)` also gives it a name:
 
 ```swift
 let placemarks = try Fountain
@@ -804,13 +803,32 @@ let placemarks = try Fountain
 let file = """
     <kml xmlns="http://www.opengis.net/kml/2.2"><Document>\(placemarks.joined())</Document></kml>
     """
+```
 
-let track = Geometry<MultiLineString>.fromKML(try String(contentsOf: url, encoding: .utf8))
+`fromKML(_:)`, `fromGPX(_:)` and `fromGML(_:)` read all the points, lines and areas of a file, wherever they are in it:
+
+```swift
+let track = Geometry<MultiLineString>.fromGPX(try String(contentsOf: url, encoding: .utf8))
 try Track.insert { Track.Columns(id: 1, geometry: #sql("\(track)")) }.execute(db)
 ```
 
-They do not read the names of the places, nor the curves of GML that are not made of straight lines. Do not call the
-`GeomFromKml` and `GeomFromGml` of SpatiaLite with a text that comes from outside: they can crash.
+In KML and GPX, a `MultiLineStringM` is the lines [with the time](#tracks-with-time) of each position, and a
+`MultiLineStringZM` also has their elevation. `NamedGeometry` reads each place, route or track with its name and its
+description, for example to save it in a row of its own:
+
+```swift
+@Table struct Hike {
+    let id: Int
+    var name = ""
+    var path: Geometry<MultiLineStringZM>
+}
+
+let hikes = NamedGeometry<MultiLineStringZM>.fromGPX(try String(contentsOf: url, encoding: .utf8)) ?? []
+try Hike.insert { hikes.map { Hike.Draft(name: $0.name ?? "", path: $0.geometry) } }.execute(db)
+```
+
+They do not read the curves of GML that are not made of straight lines. Do not call the `GeomFromKml` and `GeomFromGml` of
+SpatiaLite with a text that comes from outside: they can crash.
 
 ### Routes
 
