@@ -37,11 +37,19 @@ struct EncodedPolylineTests {
 
     @Test(arguments: [
         "_p~iF", "_p~iF~ps|", "_p~iF ~ps|U", "é", "\u{7F}", "\n", String(repeating: "~", count: 20) + "?", "~~~~~~~~~~~??",
+        // Two zeros, but the first one is too long.
+        String(repeating: "_", count: 12) + "??",
         // It has 6 decimals, so with 5 it goes out of the world.
         "o}~ahA_pmcC",
     ])
     func anotherTextIsNothing(text: String) {
         #expect(Geometry(encodedPolyline: text) == nil)
+    }
+
+    @Test func theEdgesOfTheWorldAreInside() {
+        // A line that crosses the 180° meridian goes on until 360.
+        let line = Geometry<LineString>([Coordinate(latitude: 90, longitude: 360), Coordinate(latitude: -90, longitude: -360)])
+        #expect(Geometry(encodedPolyline: line.encodedPolyline()) == line)
     }
 
     @Test func aTextFromOutsideNeverStopsTheApp() {
