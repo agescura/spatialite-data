@@ -798,7 +798,8 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
         SQLQueryExpression("ST_Length(\(self), 1)")
     }
 
-    /// The meters of the line that are inside an area or on its edge. They are `NULL` if there are none.
+    /// The meters of the line that are inside an area or on its edge. They are `NULL` if there are none. Where the line goes
+    /// several times through the same place, for example there and back, each time counts, as in `length()`.
     public func length<Area: QueryExpression>(
         within area: Area
     ) -> SQLQueryExpression<Double?>
@@ -808,6 +809,7 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
             calculatingOnce("\(self)", "\(area)") { line, area in
                 """
                 CASE WHEN ST_Within(\(line), \(area)) = 1 THEN ST_Length(\(line), 1) \
+                \(lengthOfARepeatedLine(line, within: area)) \
                 ELSE ST_Length(ST_Intersection(\(line), \(area)), 1) END
                 """
             }
@@ -819,6 +821,39 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference =
     public func simplify(degrees: Double) -> SQLQueryExpression<Spatial<QueryValue.Shape.PartsShape, WGS84, Nullable>> {
         SQLQueryExpression(withoutMeasures("ST_SimplifyPreserveTopology(\(self), \(degrees))"))
     }
+}
+
+// ST_Intersection has only once what a line repeats. Such a line is cut in halves until no piece repeats itself, and then
+// each piece is measured. It is cut at one of its points, because a new point on a line that follows the edge of the area
+// could be out of the area by the last digit. If half of its points are the same place, it is cut in the middle.
+//
+// ST_Intersects comes first because it is fast for a line that is far from the area. A geometry that depends on the number
+// of rows cannot go in the subquery, and what it repeats counts once.
+private func lengthOfARepeatedLine(_ line: QueryFragment, within area: QueryFragment) -> QueryFragment {
+    guard !line.needsTheRowsOfTheQuery, !area.needsTheRowsOfTheQuery else { return "" }
+    let cut: QueryFragment = """
+        ifnull(nullif(nullif(\
+        ST_M(ST_PointN(ST_AddMeasure("piece", 0, 1), ST_NumPoints("piece") / 2 + 1)), 0), 1), 0.5)
+        """
+    return """
+        WHEN ST_Intersects(\(line), \(area)) = 1 AND \(repeatsItself(line)) THEN \
+        (WITH RECURSIVE "parts"("part", "n") AS (\
+        SELECT ST_GeometryN(\(line), 1), 1 \
+        UNION ALL SELECT ST_GeometryN(\(line), "n" + 1), "n" + 1 FROM "parts" WHERE "n" < ST_NumGeometries(\(line))), \
+        "pieces"("piece", "cuts") AS (\
+        SELECT "part", 0 FROM "parts" \
+        UNION ALL SELECT CASE "half" WHEN 1 THEN ST_Line_Substring("piece", 0, \(cut)) \
+        ELSE ST_Line_Substring("piece", \(cut), 1) END, "cuts" + 1 \
+        FROM "pieces" CROSS JOIN (SELECT 1 AS "half" UNION ALL SELECT 2) \
+        WHERE "cuts" < 40 AND \(repeatsItself("\"piece\""))) \
+        SELECT sum(ST_Length(ST_Intersection("piece", \(area)), 1)) FROM "pieces" \
+        WHERE "cuts" = 40 OR NOT \(repeatsItself("\"piece\"")))
+        """
+}
+
+// Without what it repeats, the line is shorter. The last digits change where it crosses itself, and that is no repetition.
+private func repeatsItself(_ line: QueryFragment) -> QueryFragment {
+    "ST_Length(ST_UnaryUnion(\(line))) < ST_Length(\(line)) * (1 - 1e-9)"
 }
 
 extension QueryExpression where QueryValue: SpatialValue {

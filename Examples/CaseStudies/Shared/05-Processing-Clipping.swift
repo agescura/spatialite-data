@@ -38,6 +38,23 @@ extension Route {
     //   ST_Length("routes"."path", 1) AS "total",
     //   CASE WHEN ST_Within("routes"."path", "districts"."boundary") = 1
     //     THEN ST_Length("routes"."path", 1)
+    //   WHEN ST_Intersects("routes"."path", "districts"."boundary") = 1
+    //     AND ST_Length(ST_UnaryUnion("routes"."path")) < ST_Length("routes"."path") * (1 - 1e-9)
+    //     THEN (WITH RECURSIVE "parts"("part", "n") AS (
+    //       SELECT ST_GeometryN("routes"."path", 1), 1
+    //       UNION ALL SELECT ST_GeometryN("routes"."path", "n" + 1), "n" + 1 FROM "parts"
+    //         WHERE "n" < ST_NumGeometries("routes"."path")),
+    //     "pieces"("piece", "cuts") AS (
+    //       SELECT "part", 0 FROM "parts"
+    //       UNION ALL SELECT CASE "half"
+    //         WHEN 1 THEN ST_Line_Substring("piece", 0, ifnull(nullif(nullif(ST_M(ST_PointN(
+    //           ST_AddMeasure("piece", 0, 1), ST_NumPoints("piece") / 2 + 1)), 0), 1), 0.5))
+    //         ELSE ST_Line_Substring("piece", ifnull(nullif(nullif(ST_M(ST_PointN(
+    //           ST_AddMeasure("piece", 0, 1), ST_NumPoints("piece") / 2 + 1)), 0), 1), 0.5), 1) END, "cuts" + 1
+    //         FROM "pieces" CROSS JOIN (SELECT 1 AS "half" UNION ALL SELECT 2)
+    //         WHERE "cuts" < 40 AND ST_Length(ST_UnaryUnion("piece")) < ST_Length("piece") * (1 - 1e-9))
+    //       SELECT sum(ST_Length(ST_Intersection("piece", "districts"."boundary"), 1)) FROM "pieces"
+    //       WHERE "cuts" = 40 OR NOT ST_Length(ST_UnaryUnion("piece")) < ST_Length("piece") * (1 - 1e-9))
     //     ELSE ST_Length(ST_Intersection("routes"."path", "districts"."boundary"), 1)
     //     END AS "metersInside",
     //   ST_Length(ST_Difference("routes"."path", "districts"."boundary"), 1) AS "metersOutside"
