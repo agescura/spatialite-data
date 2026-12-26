@@ -407,6 +407,15 @@ The rows that were in the table before `addGeometryColumn(_:)` have no geometry,
 can be some, declare the property optional: `var geometry: Geometry<MultiLineString>?`. The distances and the searches work
 the same way, and leave those rows out.
 
+To remove them in a migration, use these functions. An `ALTER TABLE` or a `DROP TABLE` alone leaves the triggers and the tables
+of SpatiaLite there, and then the inserts fail or the column cannot be added again:
+
+```swift
+try db.dropSpatialIndex(of: "geometry", in: "tracks")
+try db.dropGeometryColumn("geometry", from: "tracks") // also its index and its data
+try db.dropSpatialTable("tracks")                     // also its rows and its indexes
+```
+
 The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
 `PointZ`, `LineStringZ`, `PolygonZ` and their `Multi` versions also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
@@ -863,7 +872,7 @@ Without a `cost`, the best route is the shortest one, in meters. A table can hav
 * The network is a copy of the lines. If they change, call `create()` again, in a transaction: if it fails, the earlier
   network comes back.
 * The cost of every line has to be more than 0, and its ends have to be where the other lines of the same place have theirs.
-* It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces.
+* It is in a table with a name of its own, as `routing_streets_network`, which `create()` replaces and `drop()` removes.
 
 ### The 180° meridian
 

@@ -64,6 +64,25 @@ private func addStreets(_ db: Database) throws {
 
     private let cost = "SELECT Cost FROM routing_streets_network WHERE NodeFrom = 1 AND NodeTo = 4"
 
+    @Test func aNetworkCanBeRemoved() throws {
+        func names(_ db: Database) throws -> [String] {
+            try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE name LIKE 'routing_%' ORDER BY name")
+        }
+        try database.write { db in
+            #expect(try Street.network.drop().fetchOne(db) == false)
+            _ = try Street.meters.create().fetchOne(db)
+            let others = try names(db)
+            for _ in 1...2 {
+                _ = try Street.network.create().fetchOne(db)
+                #expect(try names(db).count == others.count + 2)
+                #expect(try Street.network.route(from: 1, to: 4).fetchOne(db) != nil)
+                #expect(try Street.network.drop().fetchOne(db) == true)
+                #expect(try names(db) == others)
+            }
+            #expect(try Street.fetchCount(db) == 5)
+        }
+    }
+
     @Test func createsTheSameNetworkAsThePlainSQL() throws {
         let isCreated = try database.write { db in
             try [
