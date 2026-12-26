@@ -188,6 +188,19 @@ private enum ETRS89UTM31N: StoredReference, MetricReference {
         )
     }
 
+    // The index rounds these numbers to 200 000.5 and to 1 000 000.5.
+    @Test(arguments: [200_000.5, 200_000.5.nextDown, 200_000.5.nextUp], [1_000_000.5, 1_000_000.5.nextDown, 1_000_000.5.nextUp])
+    func findsAPointInItsOwnRectangle(easting: Double, northing: Double) throws {
+        let point = SpatialGeometry<Point, ETRS89UTM31N>(meters(easting, northing))
+        try database.write { db in
+            try Gate.insert { Gate(id: 2_000, geometry: point) }.execute(db)
+            #expect(
+                try Gate.where { $0.geometry.spatialIndexIntersects(.bounds(of: point)) }.select(\.id).fetchAll(db) == [2_000]
+            )
+            #expect(try db.damagedSpatialIndexes() == [])
+        }
+    }
+
     @Test func looksInTheIndexForWhatIsInTheRectangleOfAGeometry() throws {
         let area = Geometry<Polygon>([[
             Coordinate(latitude: 41.385, longitude: 2.168), Coordinate(latitude: 41.385, longitude: 2.172),

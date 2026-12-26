@@ -64,6 +64,17 @@ import Testing
         }
     }
 
+    // The triggers round the coordinates to 12 decimals, and here that is a number that a 32-bit float can store.
+    @Test(arguments: [42 - 4e-13, 42 + 4e-13, 2.25.nextDown, 2.25.nextUp, -2.25.nextDown, -2.25.nextUp])
+    func anIndexWithRoundedNumbersIsNotDamaged(degrees: Double) throws {
+        try database.write { db in
+            let place = Coordinate(latitude: degrees, longitude: degrees)
+            try Photo.insert { Photo(id: 1_000, code: "z", location: Geometry(place)) }.execute(db)
+            #expect(try db.damagedSpatialIndexes() == [])
+            #expect(try nearby(db) == [1])
+        }
+    }
+
     // CheckSpatialIndex of SpatiaLite does not find the rectangles that are in another place, nor an index without its table.
     @Test(arguments: [
         "INSERT OR REPLACE INTO photos VALUES (1000, 'a', MakePoint(2.17, 41.387, 4326))",

@@ -49,7 +49,8 @@ extension Database {
     }
 
     // CheckSpatialIndex of SpatiaLite only looks if the rows are there, and not if they are in the right place, and it does
-    // not answer if there is no index. The numbers of the index have less precision, so its rectangles are a bit bigger.
+    // not answer if there is no index. The numbers of the index have less precision, so its rectangles are a bit bigger. But
+    // the triggers round the coordinates first, so here is the same margin as in the searches.
     private func isDamaged(_ geometry: GeometryColumn) throws -> Bool {
         guard try tableExists(geometry.index) else { return true }
         let (table, index) = (geometry.table.quotedDatabaseIdentifier, geometry.index.quotedDatabaseIdentifier)
@@ -61,8 +62,8 @@ extension Database {
                 OR EXISTS (
                     SELECT 1 FROM \(table) AS t LEFT JOIN \(index) AS i ON i.pkid = t.rowid
                     WHERE \(column) IS NOT NULL AND NOT ifnull(
-                        i.xmin <= MbrMinX(\(column)) AND i.xmax >= MbrMaxX(\(column))
-                        AND i.ymin <= MbrMinY(\(column)) AND i.ymax >= MbrMaxY(\(column)),
+                        i.xmin <= MbrMinX(\(column)) + 1e-7 AND i.xmax >= MbrMaxX(\(column)) - 1e-7
+                        AND i.ymin <= MbrMinY(\(column)) + 1e-7 AND i.ymax >= MbrMaxY(\(column)) - 1e-7,
                         0
                     )
                 )
