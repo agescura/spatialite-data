@@ -61,6 +61,8 @@ struct GeodesicTests {
         let beyond = place(89, 10).destination(meters: 200_000, bearing: 0)
         #expect(beyond.latitude < 90 && beyond.longitude.isApproximately(-170))
         #expect(place(90, 0).destination(meters: 1_000, bearing: 180).latitude < 90)
+        // The 180° meridian keeps its side.
+        for side in [180.0, -180] { #expect(place(0, side).destination(meters: 1_000, bearing: 0).longitude == side) }
         // A distance that has no sense gives a number that has none, and does not stop the app.
         for meters in [Double.nan, .infinity, 1e300] { _ = start.destination(meters: meters, bearing: 0) }
         #expect(place(.nan, 2).destination(meters: 1, bearing: 0).latitude.isNaN)
