@@ -52,6 +52,8 @@ struct GeometryBindingTests {
         try expectNativeBlob(Geometry<LineStringZ>(highRing))
         try expectNativeBlob(Geometry<MultiLineStringZ>([highRing, highRing]))
         try expectNativeBlob(Geometry<PolygonZ>([highRing]))
+        try expectNativeBlob(Geometry<MultiPointZ>(highRing))
+        try expectNativeBlob(Geometry<MultiPolygonZ>([[highRing], [highRing]]))
         try expectNativeBlob(Geometry<GeometryCollection>([.point(ring[0]), .lineString(south), .polygon([ring, hole])]))
         try expectNativeBlob(Geometry<GeometryCollection>([.pointZ(highRing[0]), .lineStringZ(highRing), .polygonZ([highRing])]))
         try expectNativeBlob(

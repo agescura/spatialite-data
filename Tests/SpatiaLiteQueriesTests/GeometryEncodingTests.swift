@@ -19,6 +19,8 @@ import Testing
             Geometry<Polygon>([]).queryBinding,
             Geometry<Polygon>([[]]).queryBinding,
             Geometry<PolygonZ>([]).queryBinding,
+            Geometry<MultiPointZ>([]).queryBinding,
+            Geometry<MultiPolygonZ>([]).queryBinding,
             Geometry<MultiPolygon>([]).queryBinding,
             Geometry<MultiPolygon>([[]]).queryBinding,
             Geometry<Curves>([]).queryBinding,

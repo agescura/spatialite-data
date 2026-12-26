@@ -47,6 +47,8 @@ extension MultiLineStringZ: MultiPart { public typealias Part = LineStringZ }
 extension Curves: MultiPart { public typealias Part = LineString }
 extension CurvesZ: MultiPart { public typealias Part = LineStringZ }
 extension MultiPolygon: MultiPart { public typealias Part = Polygon }
+extension MultiPointZ: MultiPart { public typealias Part = PointZ }
+extension MultiPolygonZ: MultiPart { public typealias Part = PolygonZ }
 extension Surface: MultiPart { public typealias Part = Polygon }
 
 // Every coordinate of a geometry, without its elevation.
@@ -76,6 +78,10 @@ extension _GeometryCoding where Coordinates == [ElevatedCoordinate] {
 
 extension _GeometryCoding where Coordinates == [[ElevatedCoordinate]] {
     public static func _positions(_ lines: [[ElevatedCoordinate]]) -> [Coordinate] { lines.joined().map(\.coordinate) }
+}
+
+extension _GeometryCoding where Coordinates == [[[ElevatedCoordinate]]] {
+    public static func _positions(_ areas: [[[ElevatedCoordinate]]]) -> [Coordinate] { areas.joined().joined().map(\.coordinate) }
 }
 
 extension _GeometryCoding {
@@ -511,6 +517,60 @@ public enum PolygonZ: Areal, Elevated {
     }
 }
 
+/// Several points with elevation in one geometry, for example the peaks of a hike.
+public enum MultiPointZ: Elevated {
+    public static let _wkbType: UInt32 = 1004
+    public static let _geoJSONType = "MultiPoint"
+
+    public static func _write(_ points: [ElevatedCoordinate], into writer: inout _WKBWriter) {
+        writer.write(UInt32(points.count))
+        for point in points {
+            writer.writeHeader(PointZ.self)
+            PointZ._write(point, into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [ElevatedCoordinate] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readGeometry(PointZ.self) }
+    }
+
+    public static func _geoJSONCoordinates(_ points: [ElevatedCoordinate], precision: Int) -> String {
+        GeoJSONText.positions(points, precision: precision)
+    }
+
+    public static func _validate(_ points: [ElevatedCoordinate], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(points) { try PointZ._validate($0, srid: srid) }
+    }
+}
+
+/// Several areas with the elevation of their edges in one geometry, for example the roofs of a building.
+public enum MultiPolygonZ: Areal, Elevated {
+    public static let _wkbType: UInt32 = 1006
+    public static let _geoJSONType = "MultiPolygon"
+
+    public static func _write(_ polygons: [[[ElevatedCoordinate]]], into writer: inout _WKBWriter) {
+        writer.write(UInt32(polygons.count))
+        for polygon in polygons {
+            writer.writeHeader(PolygonZ.self)
+            PolygonZ._write(polygon, into: &writer)
+        }
+    }
+
+    public static func _read(from reader: inout _WKBReader) throws -> [[[ElevatedCoordinate]]] {
+        let count = try reader.readCount()
+        return try (0..<count).map { _ in try reader.readGeometry(PolygonZ.self) }
+    }
+
+    public static func _geoJSONCoordinates(_ polygons: [[[ElevatedCoordinate]]], precision: Int) -> String {
+        GeoJSONText.list(polygons) { PolygonZ._geoJSONCoordinates($0, precision: precision) }
+    }
+
+    public static func _validate(_ polygons: [[[ElevatedCoordinate]]], srid: SRID) throws {
+        try GeometryEncodingError.checkParts(polygons) { try PolygonZ._validate($0, srid: srid) }
+    }
+}
+
 /// One of the geometries of a `GeometryCollection`.
 public enum GeometryMember: Hashable, Sendable {
     case point(Coordinate)
@@ -711,5 +771,15 @@ extension LineStringZ: ColumnShape {
 
 extension MultiLineStringZ: ColumnShape {
     public static let _columnType = "MULTILINESTRING"
+    public static let _dimension = "XYZ"
+}
+
+extension MultiPointZ: ColumnShape {
+    public static let _columnType = "MULTIPOINT"
+    public static let _dimension = "XYZ"
+}
+
+extension MultiPolygonZ: ColumnShape {
+    public static let _columnType = "MULTIPOLYGON"
     public static let _dimension = "XYZ"
 }

@@ -408,7 +408,7 @@ can be some, declare the property optional: `var geometry: Geometry<MultiLineStr
 the same way, and leave those rows out.
 
 The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
-`PointZ`, `LineStringZ`, `MultiLineStringZ` and `PolygonZ` also store the elevation of each position. A line that is cut,
+`PointZ`, `LineStringZ`, `PolygonZ` and their `Multi` versions also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
 the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
 `PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time), and
