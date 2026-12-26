@@ -6,6 +6,8 @@ public enum SpatialiteError: Error, Hashable {
     case initializationFailed
     /// SpatiaLite could not create its tables. It writes the reason in the console.
     case metadataNotCreated
+    /// The file at the path is not a `proj.db`, or there is none.
+    case projDatabaseNotOpened(String)
     /// SpatiaLite does not know the EPSG code.
     case unknownReferenceSystem(Int)
 }

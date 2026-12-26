@@ -229,6 +229,40 @@ final class SpatiaLiteDataTests {
         #expect((4_581_000...4_583_000).contains(northing))
     }
 
+    @Test func opensAnotherProjDatabase() throws {
+        let bundled = try #require(try string(makeDatabase(), "SELECT PROJ_GetDatabasePath()"))
+        let copy = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).db").path()
+        try FileManager.default.copyItem(atPath: bundled, toPath: copy)
+        defer { try? FileManager.default.removeItem(atPath: copy) }
+
+        var configuration = Configuration()
+        configuration.installSpatiaLite(projDatabasePath: copy)
+        let database = try DatabaseQueue(configuration: configuration)
+        try database.write { try $0.initializeSpatialMetadata(.wgs84) }
+
+        let (path, easting) = try database.read { db in
+            (
+                try String.fetchOne(db, sql: "SELECT PROJ_GetDatabasePath()"),
+                try Double.fetchOne(db, sql: "SELECT ST_X(ST_Transform(MakePoint(3, 41.387, 4326), 32631))")
+            )
+        }
+        #expect(path == copy)
+        #expect(abs(try #require(easting) - 500_000) < 0.001)
+    }
+
+    @Test(arguments: [nil, "", "This is not a database, although it has some text."])
+    func throwsIfItCannotOpenTheProjDatabase(content: String?) throws {
+        let path = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).db").path()
+        try content?.write(toFile: path, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+
+        var configuration = Configuration()
+        configuration.installSpatiaLite(projDatabasePath: path)
+        #expect(throws: SpatialiteError.projDatabaseNotOpened(path)) {
+            try DatabaseQueue(configuration: configuration)
+        }
+    }
+
     @Test func buffersInMeters() throws {
         let database = try makeDatabase()
 
