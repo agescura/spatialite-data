@@ -122,7 +122,7 @@ private func timeText(_ secondsSince1970: Double) -> String? {
     let rest = milliseconds - days * 86_400_000
     // The years start in March, so the day of a leap year is the last one. 719,468 days before 1970 is the March of the year 0.
     let day = days + 719_468
-    let era = (day >= 0 ? day : day - 146_096) / 146_097
+    let era = Int((Double(day) / 146_097).rounded(.down))
     let dayOfEra = day - era * 146_097
     let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
     let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)

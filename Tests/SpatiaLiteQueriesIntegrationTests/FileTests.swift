@@ -235,6 +235,13 @@ struct FileTests {
         #expect(NamedGeometry.fromGPX(NamedGeometry.gpx(lines)) == lines)
     }
 
+    @Test func aGPXFileCanHaveADescriptionWithoutAName() throws {
+        let place = NamedGeometry<GeometryCollection>(
+            description: "Cold water", geometry: Geometry([.point(Coordinate(latitude: 1, longitude: 2))])
+        )
+        #expect(NamedGeometry.fromGPX(NamedGeometry.gpx([place])) == [place])
+    }
+
     // The places go before the tracks, and there is no area in GPX.
     @Test func aGPXFileHasItsPlacesFirst() throws {
         let (a, b, c) = (
