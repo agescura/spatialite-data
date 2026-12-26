@@ -8,6 +8,8 @@ public enum SpatialiteError: Error, Hashable {
     case metadataNotCreated
     /// The file at the path is not a `proj.db`, or there is none.
     case projDatabaseNotOpened(String)
+    /// A function of SpatiaLite could not change a geometry column or its spatial index. It writes the reason in the console.
+    case geometryColumnNotChanged(function: String, table: String, column: String)
     /// SpatiaLite does not know the EPSG code.
     case unknownReferenceSystem(Int)
 }
