@@ -12,6 +12,10 @@ private func box(south: Double, west: Double, north: Double, east: Double) -> [C
     [place(south, west), place(south, east), place(north, east), place(north, west), place(south, west)]
 }
 
+extension Double {
+    fileprivate func isApproximately(_ other: Double) -> Bool { (self - other).magnitude < 1e-9 }
+}
+
 struct GeodesicTests {
     private func database(_ systems: ReferenceSystems = .wgs84) throws -> DatabaseQueue {
         var configuration = Configuration()
@@ -19,6 +23,47 @@ struct GeodesicTests {
         let database = try DatabaseQueue(configuration: configuration)
         try database.write { try $0.initializeSpatialMetadata(systems) }
         return database
+    }
+
+    // The distance back is the one of SpatiaLite, and the direction is on a sphere, so it can be some tenths of a degree
+    // different.
+    @Test(arguments: [place(41.387, 2.17), place(-33.86, 151.2), place(0, 179.99), place(69.6, -179.9)])
+    func aDestinationIsAtItsDistance(start: Coordinate) throws {
+        try database().read { db in
+            for (index, meters) in [0.5, 100, 12_345, 1_000_000, 9_000_000].enumerated() {
+                for bearing in stride(from: 0.0, to: 360, by: 22.5) {
+                    let end = start.destination(meters: meters, bearing: bearing)
+                    #expect(abs(end.latitude) <= 90 && abs(end.longitude) <= 180)
+                    let (distance, direction) = try #require(
+                        try Select(
+                            Geometry<Point>(start).distance(to: Geometry<Point>(end)),
+                            Geometry<Point>(start).bearing(to: Geometry<Point>(end))
+                        )
+                        .fetchOne(db)
+                    )
+                    #expect(abs(distance - meters) < 0.001, "\(meters) m to \(bearing)")
+                    // The far ones go around the ellipsoid.
+                    guard index < 4, let direction else { continue }
+                    let turn = abs(direction - bearing)
+                    #expect(min(turn, 360 - turn) < 0.25, "\(meters) m to \(bearing)")
+                }
+            }
+        }
+    }
+
+    @Test func aDestinationCanBeAnywhere() {
+        let start = place(41.387, 2.17)
+        #expect(start.destination(meters: 0, bearing: 45).latitude.isApproximately(41.387))
+        #expect(start.destination(meters: -100, bearing: 90).longitude < 2.17)
+        let (forward, turned) = (start.destination(meters: 500, bearing: -90), start.destination(meters: 500, bearing: 270))
+        #expect(forward.longitude.isApproximately(turned.longitude))
+        // Beyond the pole, and from it.
+        let beyond = place(89, 10).destination(meters: 200_000, bearing: 0)
+        #expect(beyond.latitude < 90 && beyond.longitude.isApproximately(-170))
+        #expect(place(90, 0).destination(meters: 1_000, bearing: 180).latitude < 90)
+        // A distance that has no sense gives a number that has none, and does not stop the app.
+        for meters in [Double.nan, .infinity, 1e300] { _ = start.destination(meters: meters, bearing: 0) }
+        #expect(place(.nan, 2).destination(meters: 1, bearing: 0).latitude.isNaN)
     }
 
     // Between two parallels and two meridians, the area on the ellipsoid has a formula.
