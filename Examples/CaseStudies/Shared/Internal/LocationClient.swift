@@ -127,7 +127,7 @@ extension [Coordinate] {
 extension Position {
     nonisolated fileprivate init(_ location: CLLocation) {
         self.init(
-            coordinate: Coordinate(location.coordinate),
+            coordinate: Coordinate(location),
             accuracy: location.horizontalAccuracy,
             altitude: location.altitude
         )

@@ -1,20 +1,7 @@
-import CoreLocation
 import MapKit
+// Who draws a geometry on a map also needs its coordinates.
+@_exported import SpatiaLiteCoreLocation
 import SpatiaLiteQueries
-
-extension CLLocationCoordinate2D {
-    /// The coordinate of a geometry, for MapKit and Core Location.
-    public init(_ coordinate: Coordinate) {
-        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
-    }
-}
-
-extension Coordinate {
-    /// The coordinate of a map or a location, for a geometry.
-    public init(_ coordinate: CLLocationCoordinate2D) {
-        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
-    }
-}
 
 extension MKCoordinateRegion {
     /// The region that shows a whole geometry, for example a route, or the `extent()` of all the rows of a table.

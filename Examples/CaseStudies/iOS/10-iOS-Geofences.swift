@@ -104,7 +104,7 @@
                 watch: { stop in
                     await monitor.value.add(
                         CLMonitor.CircularGeographicCondition(
-                            center: CLLocationCoordinate2D(stop.location.coordinates),
+                            center: CLLocationCoordinate2D(stop.location),
                             radius: BusStop.radius
                         ),
                         identifier: "\(stop.id)",
@@ -267,7 +267,7 @@
                         Map {
                             ForEach(model.stops) { stop in
                                 MapCircle(
-                                    center: CLLocationCoordinate2D(stop.location.coordinates),
+                                    center: CLLocationCoordinate2D(stop.location),
                                     radius: BusStop.radius
                                 )
                                 .foregroundStyle(.orange.opacity(0.3))

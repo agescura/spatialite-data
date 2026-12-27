@@ -1,4 +1,4 @@
 version: 1
 builder:
   configs:
-    - documentation_targets: [SpatiaLiteData, SpatiaLiteQueries, SpatiaLiteMapKit]
+    - documentation_targets: [SpatiaLiteData, SpatiaLiteQueries, SpatiaLiteCoreLocation, SpatiaLiteMapKit]

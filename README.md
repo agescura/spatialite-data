@@ -796,10 +796,8 @@ A line can have a measure in each position. If it is the time, the database know
     var path: Geometry<LineStringM>
 }
 
-// SpatiaLiteMapKit converts the coordinates of CoreLocation.
-let path = Geometry<LineStringM>(
-    locations.map { MeasuredCoordinate(Coordinate($0.coordinate), measure: $0.timestamp.timeIntervalSince1970) }
-)
+// SpatiaLiteCoreLocation reads the positions of the device: [CLLocation].
+let path = Geometry<LineStringM>(locations: locations)
 
 let (place, halfHour, time) = try Ride
     .find(1)
@@ -938,6 +936,38 @@ asks. If you do not, a line from 179° to -179° goes around the whole world for
 
 ---
 
+## Locations of the Device
+
+The `SpatiaLiteCoreLocation` product converts between Core Location and the geometries. It only needs Core Location, so it is
+the same in an app of UIKit, AppKit or SwiftUI:
+
+```swift
+import CoreLocation
+import SpatiaLiteCoreLocation
+import SpatiaLiteQueries
+
+final class RecorderViewController: UIViewController, @MainActor CLLocationManagerDelegate {
+    private var parts: [[CLLocation]] = [[]] // one array for each part, and a pause starts another one
+
+    var path: Geometry<MultiLineStringZM> {
+        Geometry(locations: parts)
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        parts[parts.count - 1] += locations
+    }
+}
+```
+
+* `Geometry(locations:)` makes a `LineString` or, from an array for each part, a `MultiLineString`. The shapes with `Z` also
+  have the elevation, and the ones with `M` the seconds since 1970
+* It leaves out the locations that Core Location says are not valid, and the parts that end up with less than two. With `Z`, it
+  also leaves out the ones without elevation, because their altitude means nothing
+* `locations` is the way back from a line with time, for example for the route of a workout in HealthKit
+* `Geometry<Point>(_:)`, `Coordinate(_:)`, `CLLocation(_:)` and `CLLocationCoordinate2D(_:)` convert one position
+
+---
+
 ## Geometries on a Map
 
 The `SpatiaLiteMapKit` product draws the geometries on a map of SwiftUI, from iOS 17, macOS 14, tvOS 17, visionOS 1 and
@@ -975,7 +1005,7 @@ It also converts between a map and the database:
 
 * `MKCoordinateRegion(containing:)` is what shows a whole geometry, like a route or the `extent()` of a table
 * `SearchFrame.region(_:)` searches what a map shows
-* `CLLocationCoordinate2D(_:)` and `Coordinate(_:)` convert the coordinates
+* It also has all of `SpatiaLiteCoreLocation`, so there is no need to import both
 
 ---
 
@@ -1024,6 +1054,9 @@ spatialite-data
 │
 ├── SpatiaLiteQueries
 │   └── Typed spatial queries for StructuredQueries
+│
+├── SpatiaLiteCoreLocation
+│   └── Geometries from the locations of the device
 │
 ├── SpatiaLiteMapKit
 │   └── Geometries on a map
@@ -1102,12 +1135,14 @@ spatialite-data/
 │   ├── build-native.sh
 │   └── spatialite-*.patch
 ├── Sources/
+│   ├── SpatiaLiteCoreLocation/
 │   ├── SpatiaLiteData/
 │   │   └── Resources/proj.db
 │   ├── SpatiaLiteMapKit/
 │   └── SpatiaLiteQueries/
 │
 ├── Tests/
+│   ├── SpatiaLiteCoreLocationTests/
 │   ├── SpatiaLiteDataTests/
 │   ├── SpatiaLiteMainActorTests/
 │   ├── SpatiaLiteMapKitTests/

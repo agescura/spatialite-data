@@ -20,3 +20,5 @@ Map {
 
 A geometry with several lines or areas has to be drawn part by part, with its `parts`. For an `MKMapView`, there is an
 `MKPolyline` and an `MKPolygon`.
+
+It has all of `SpatiaLiteCoreLocation`, so the coordinates and the locations of the device are also geometries.

@@ -21,6 +21,10 @@ let package = Package(
             targets: ["SpatiaLiteQueries"]
         ),
         .library(
+            name: "SpatiaLiteCoreLocation",
+            targets: ["SpatiaLiteCoreLocation"]
+        ),
+        .library(
             name: "SpatiaLiteMapKit",
             targets: ["SpatiaLiteMapKit"]
         ),
@@ -121,8 +125,16 @@ let package = Package(
             ]
         ),
         .target(
-            name: "SpatiaLiteMapKit",
+            name: "SpatiaLiteCoreLocation",
             dependencies: ["SpatiaLiteQueries"]
+        ),
+        .testTarget(
+            name: "SpatiaLiteCoreLocationTests",
+            dependencies: ["SpatiaLiteCoreLocation", "SpatiaLiteQueries"]
+        ),
+        .target(
+            name: "SpatiaLiteMapKit",
+            dependencies: ["SpatiaLiteCoreLocation", "SpatiaLiteQueries"]
         ),
         .testTarget(
             name: "SpatiaLiteMapKitTests",
@@ -149,6 +161,7 @@ let package = Package(
         .testTarget(
             name: "SpatiaLiteQueriesIntegrationTests",
             dependencies: [
+                "SpatiaLiteCoreLocation",
                 "SpatiaLiteData",
                 "SpatiaLiteQueries",
                 .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
