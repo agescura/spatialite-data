@@ -69,6 +69,15 @@ struct MultiOverlayTests {
         #expect(MKMultiPolygon(Geometry<Surface>([])).polygons.isEmpty)
     }
 
+    @Test func allTheRowsAreOneOverlay() {
+        let lines = MKMultiPolyline([square, hole, island].map { Geometry<LineString>($0) })
+        #expect(lines.polylines.map(\.pointCount) == [5, 4, 4])
+        let areas = MKMultiPolygon([Geometry<MultiPolygon>([[square, hole], [island]]), Geometry<MultiPolygon>([[island]])])
+        #expect(areas.polygons.map(\.pointCount) == [5, 4, 4])
+        #expect(areas.polygons.map { $0.interiorPolygons?.count ?? 0 } == [1, 0, 0])
+        #expect(MKMultiPolyline([Geometry<Curves>]()).polylines.isEmpty)
+    }
+
     @Test func eachLineCanCrossThe180Meridian() {
         let ferries = Geometry<MultiLineString>(
             [[179, -179], [-179, 179]].map { $0.map { Coordinate(latitude: 10, longitude: $0) } }

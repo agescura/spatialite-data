@@ -5,7 +5,7 @@ import StructuredQueriesCore
 public typealias SearchFrame = SpatialSearchFrame<WGS84>
 
 /// A rectangle to search in the spatial index of a column. It is in the reference system of the column.
-public struct SpatialSearchFrame<Reference: SpatialReference>: Sendable {
+public struct SpatialSearchFrame<Reference: SpatialReference>: Equatable, Sendable {
     let rectangles: [QueryFragment]
     // The values know if they cross the 180° meridian. For a column, the frame is also what is one turn to each side.
     var isInEveryTurn = false

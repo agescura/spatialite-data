@@ -2,6 +2,7 @@ import MapKit
 // Who draws a geometry on a map also needs its coordinates.
 @_exported import SpatiaLiteCoreLocation
 import SpatiaLiteQueries
+import SwiftUI
 
 extension MKCoordinateRegion {
     /// The region that shows a whole geometry, for example a route, or the `extent()` of all the rows of a table.
@@ -10,16 +11,21 @@ extension MKCoordinateRegion {
     /// 500 meters, to show what is around a point. If the geometry is empty, there is no region.
     public init?<Shape>(containing geometry: Geometry<Shape>, margin: Double = 0.2) {
         let positions = Shape._positions(geometry.coordinates)
-        let latitudes = positions.map(\.latitude)
-        var longitudes = positions.map(\.longitude)
-        // A route from 179° to -179° crosses the 180° meridian. An area with the same longitudes goes around the world.
-        if !(Shape.self is any Areal.Type), !(Shape.self is GeometryCollection.Type) {
-            longitudes = closestTogether(longitudes)
+        guard let first = positions.first else { return nil }
+        var (south, north) = (first.latitude, first.latitude)
+        var (west, east) = (first.longitude, first.longitude)
+        for position in positions {
+            south = min(south, position.latitude)
+            north = max(north, position.latitude)
+            west = min(west, position.longitude)
+            east = max(east, position.longitude)
         }
-        guard
-            let south = latitudes.min(), let north = latitudes.max(),
-            let west = longitudes.min(), let east = longitudes.max()
-        else { return nil }
+        // A route from 179° to -179° crosses the 180° meridian. An area with the same longitudes goes around the world. What
+        // is narrower than half the world does not cross it, and then there is no need to sort the longitudes.
+        let isNarrow = east - west <= 180 && west >= -180 && east <= 180
+        if !isNarrow, !(Shape.self is any Areal.Type), !(Shape.self is GeometryCollection.Type) {
+            (west, east) = closestTogether(positions.map(\.longitude))
+        }
 
         self.init(
             center: CLLocationCoordinate2D(
@@ -56,6 +62,24 @@ extension MKMapRect {
     }
 }
 
+@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
+extension MapCameraPosition {
+    /// The position that shows a whole geometry, for example a route, or the `extent()` of all the rows of a table:
+    ///
+    /// ```swift
+    /// Map(initialPosition: .showing(track.geometry)) {
+    ///     MapGeometry(track.geometry)
+    /// }
+    /// ```
+    ///
+    /// It is the region of `MKCoordinateRegion(containing:)`, with its margin. If the geometry is empty, or there is none,
+    /// the map shows its content.
+    public static func showing<Shape>(_ geometry: Geometry<Shape>?, margin: Double = 0.2) -> Self {
+        guard let geometry, let region = MKCoordinateRegion(containing: geometry, margin: margin) else { return .automatic }
+        return .region(region)
+    }
+}
+
 extension SearchFrame {
     /// What a map shows, to load only the rows that are there.
     public static func region(_ region: MKCoordinateRegion) -> Self {
@@ -77,14 +101,13 @@ private let smallestSpan = 0.005
 
 /// From 179° to -179° there are 2 degrees, and not 358, so the second one is 181°. The widest gap between two longitudes is
 /// what the map does not show.
-private func closestTogether(_ longitudes: [Double]) -> [Double] {
+private func closestTogether(_ longitudes: [Double]) -> (west: Double, east: Double) {
     let sorted = longitudes.map { $0.remainder(dividingBy: 360) }.sorted()
-    guard let first = sorted.first, let last = sorted.last else { return [] }
-    var widest = first + 360 - last
-    var west = first
+    var (west, east) = (sorted.first ?? 0, sorted.last ?? 0)
+    var widest = west + 360 - east
     for (longitude, next) in zip(sorted, sorted.dropFirst()) where next - longitude > widest {
         widest = next - longitude
-        west = next
+        (west, east) = (next, longitude + 360)
     }
-    return sorted.map { $0 < west ? $0 + 360 : $0 }
+    return (west, east)
 }

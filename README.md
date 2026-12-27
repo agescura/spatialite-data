@@ -984,11 +984,9 @@ struct TracksMap: View {
     let districts: [District]
 
     var body: some View {
-        Map {
-            ForEach(districts, id: \.id) { district in
-                MapPolygon(district.boundary)
-                    .foregroundStyle(.orange.opacity(0.2))
-            }
+        Map(initialPosition: .showing(tracks.first?.geometry)) {
+            MapGeometries(districts, geometry: \.boundary) // District is Identifiable
+                .foregroundStyle(.orange.opacity(0.2))
             ForEach(tracks, id: \.id) { track in
                 MapGeometry(track.geometry)
                     .stroke(.blue, lineWidth: 5)
@@ -1000,7 +998,8 @@ struct TracksMap: View {
 ```
 
 `MapGeometry` draws all the lines or the areas of a geometry, with their holes. It takes the optional that a function gives, as
-`union()` does, and without a geometry it draws nothing.
+`union()` does, and without a geometry it draws nothing. `MapGeometries` draws the ones of all the rows with the same style,
+and the rows have to be `Identifiable`.
 
 An `MKMapView` of UIKit or AppKit has the same:
 
@@ -1015,15 +1014,92 @@ if let rect = MKMapRect(containing: track.geometry) {
 }
 ```
 
-| A geometry                         | SwiftUI                                  | `MKMapView`                           |
-| ---------------------------------- | ---------------------------------------- | ------------------------------------- |
-| Lines, one or several              | `MapGeometry`, `MapPolyline` for one     | `MKMultiPolyline`, `MKPolyline`       |
-| Areas, one or several              | `MapGeometry`, `MapPolygon` for one      | `MKMultiPolygon`, `MKPolygon`         |
-| A point, or a coordinate           | `Marker`, `Annotation`                   | `MKPointAnnotation`                   |
-| What is around a point             | `MapCircle`                              | `MKCircle`                            |
-| The part of the map that it needs  | `MKCoordinateRegion(containing:)`        | `MKMapRect(containing:)`, or the same |
+| A geometry                         | SwiftUI                                  | `MKMapView`                                                  |
+| ---------------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| Lines, one or several              | `MapGeometry`, `MapPolyline` for one     | `MKMultiPolyline`, `MKPolyline`                              |
+| Areas, one or several              | `MapGeometry`, `MapPolygon` for one      | `MKMultiPolygon`, `MKPolygon`                                |
+| The ones of all the rows           | `MapGeometries`                          | `MKMultiPolyline(tracks.map(\.geometry))`                    |
+| A point, or a coordinate           | `Marker`, `Annotation`                   | `MKPointAnnotation`                                          |
+| What is around a point             | `MapCircle`                              | `MKCircle`                                                   |
+| The part of the map that it needs  | `MapCameraPosition.showing(_:)`          | `MKMapRect(containing:)`, `MKCoordinateRegion(containing:)`  |
+| When the map changes               | `onMapCameraChange(for:of:action:)`      | `MapViewChange`                                              |
+| What the map shows                 | `onSearchFrameChange(perform:)`          | `MapViewChange` with `SearchFrame.region(mapView.region)`    |
 
-It also converts from a map to the database:
+### When the map changes
+
+A map moves many times each second. If a view keeps its region in a `@State`, it updates with every movement, and it makes the
+content of the map again. `onMapCameraChange(for:of:action:)` only runs its action when the value that you choose is another
+one, as `onScrollGeometryChange` does for a scroll view.
+
+Show the names only when the map is close:
+
+```swift
+Map {
+    ForEach(fountains) { fountain in
+        Marker(fountain.name, coordinate: fountain.location)
+    }
+    .annotationTitles(isClose ? .automatic : .hidden)
+}
+.onMapCameraChange(for: Bool.self) { context in
+    context.region.span.latitudeDelta < 0.05
+} action: { isClose in
+    self.isClose = isClose
+}
+```
+
+Show a button to go back when a route is not on the map any more:
+
+```swift
+.onMapCameraChange(for: Bool.self) { [rect = MKMapRect(containing: route.path) ?? .null] context in
+    context.rect.intersects(rect)
+} action: { isVisible in
+    showsBackButton = !isVisible // and the button does: position = .showing(route.path)
+}
+```
+
+Load only the rows that the map shows. If the map moves again, the task of the earlier frame is cancelled:
+
+```swift
+@FetchAll(Fountain.none) private var fountains
+
+Map { … }
+    .onSearchFrameChange { frame in
+        await withErrorReporting {
+            _ = try await $fountains.load(Fountain.where { $0.location.spatialIndexIntersects(frame) })
+        }
+    }
+```
+
+In UIKit or AppKit, the delegate gives the map to a `MapViewChange`, which does the same:
+
+```swift
+private lazy var frame = MapViewChange { mapView in
+    SearchFrame.region(mapView.region)
+} action: { [weak self] frame in
+    self?.load(frame)
+}
+
+func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+    frame.update(mapView)
+}
+```
+
+With `mapViewDidChangeVisibleRegion(_:)` it also looks at the map while it moves.
+
+### Maps with many geometries
+
+`MapGeometry` and `MapGeometries` only convert a geometry when it is another one. If a view updates for any other reason, or if
+a query gives the same rows again, the map stays as it is. This is what an update of a view costs on a Mac, with 500 lines:
+
+| Content                                         | Nothing changes | The same rows are loaded again | One row changes |
+| ----------------------------------------------- | --------------- | ------------------------------ | --------------- |
+| `ForEach` with a `MapPolyline`                  | 45 ms           | 49 ms                          | 50 ms           |
+| `MapGeometries`                                 | 4 ms            | 5 ms                           | 54 ms           |
+
+A frame lasts 16 ms, or 8 ms with ProMotion. So use a `ForEach` for the rows that have a style of their own, and
+`MapGeometries` for the ones that share it.
+
+### From a map to the database
 
 * `SearchFrame.region(_:)` searches what a map shows: the `region` of `onMapCameraChange` or of an `MKMapView`
 * `Geometry<LineString>(_:)` and `Geometry<Polygon>(_:)` read an `MKPolyline` and an `MKPolygon`, for example the `polyline`
