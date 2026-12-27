@@ -148,20 +148,17 @@ struct Meridian180View: View {
         ports.filter { !found.contains($0) }
     }
 
-    @ViewBuilder
     private var map: some View {
-        // The region of a line that crosses the meridian is around the meridian too.
-        if let region = MKCoordinateRegion(containing: Port.ferry, margin: 0.6) {
-            Map(initialPosition: .region(region), interactionModes: []) {
-                MapPolyline(Port.ferry)
-                    .stroke(.orange, lineWidth: 3)
-                // Each color has its own loop: a map does not draw a place again if only its color changes.
-                places(notFound, color: .gray)
-                places(found, color: .blue)
-            }
-            .frame(height: .mapHeight)
-            .listRowInsets(EdgeInsets())
+        // The position that shows a line that crosses the meridian is around the meridian too.
+        Map(initialPosition: .showing(Port.ferry, margin: 0.6), interactionModes: []) {
+            MapGeometry(Port.ferry)
+                .stroke(.orange, lineWidth: 3)
+            // Each color has its own loop: a map does not draw a place again if only its color changes.
+            places(notFound, color: .gray)
+            places(found, color: .blue)
         }
+        .frame(height: .mapHeight)
+        .listRowInsets(EdgeInsets())
     }
 
     private func places(_ ports: [Port], color: Color) -> some MapContent {

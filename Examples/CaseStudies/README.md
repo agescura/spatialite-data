@@ -44,6 +44,7 @@ work, use an iPhone.
 | [Places in sections](Shared/03-Searching-Sections.swift)                     | Group the places by their distance, direction or district        |
 | [Nearest neighbours](Shared/03-Searching-Nearest.swift)                      | Find the closest places, however far away they are               |
 | [Only what the map shows](Shared/03-Searching-VisibleRegion.swift)           | Load only the places of the visible region                       |
+| [When the map changes](Shared/03-Searching-MapChanges.swift)                 | Know when a route leaves the map, without updating the view      |
 | [Across the 180° meridian](Shared/03-Searching-Meridian180.swift)            | Search where the longitude goes from 180° to -180°               |
 | [Groups on a map](Shared/03-Searching-Clusters.swift)                        | Show how many photos there are in each part of a map             |
 | [Heat map](Shared/03-Searching-HexagonGrid.swift)                            | Group the photos in hexagons of the same size                    |
@@ -81,6 +82,7 @@ work, use an iPhone.
 | iOS      | [Compass to the nearest place](iOS/10-iOS-Compass.swift)               | Point an arrow at the closest place                                |
 | iOS      | [Follow a route](iOS/10-iOS-FollowRoute.swift)                         | See how much is left, and when you leave the route                 |
 | iOS      | [Geofences without the limit of 20](iOS/10-iOS-Geofences.swift)        | Watch the closest places, out of thousands                         |
+| iOS      | [A map of UIKit](iOS/10-iOS-MapView.swift)                             | Show geometries on an `MKMapView`, and load only what it shows     |
 | watchOS  | [Around me](watchOS/11-watchOS-AroundMe.swift)                         | See what is close with a glance at the wrist                       |
 | watchOS  | [Compass to the next place](watchOS/11-watchOS-Compass.swift)          | Visit many places one after another                                |
 | watchOS  | [Record a hike](watchOS/11-watchOS-RecordHike.swift)                   | Record the elevation, and keep only the points that matter         |

@@ -129,7 +129,7 @@ struct SimilarRoutesView: View {
                         MapPolyline(route.path)
                             .stroke(route.isTheSame ? .green : .gray, lineWidth: 6)
                     }
-                    MapPolyline(track.path)
+                    MapGeometry(track.path)
                         .stroke(.blue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 }
                 .frame(height: .mapHeight)

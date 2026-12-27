@@ -21,6 +21,11 @@ struct VisibleRegionTests {
         let extent = try #require(try withDatabase { try Place.extent.fetchOne($0) ?? nil })
         let region = try #require(MKCoordinateRegion(containing: extent))
         #expect(try inside(.region(region)) == Set(1...8))
+        // So the button for all the places hides the names, and the other buttons show them.
+        #expect(!region.isClose)
+        for center in Center.allCases {
+            #expect(center.region.isClose, "\(center.rawValue)")
+        }
     }
 
     @Test func nothingInsideTheRegion() throws {

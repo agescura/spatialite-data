@@ -217,7 +217,7 @@ struct DroneFlightView: View {
                     }
                 }
             }
-            MapPolyline(Building.flight)
+            MapGeometry(Building.flight)
                 .stroke(.blue, lineWidth: 4)
         }
         .frame(height: .mapHeight)

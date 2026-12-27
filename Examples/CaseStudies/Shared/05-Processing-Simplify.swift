@@ -143,7 +143,7 @@ struct SimplifyView: View {
                         LabeledContent("Compressed", value: bytes(recording.simplifiedBytes ?? 0))
                         LabeledContent("Largest deviation", value: meters(recording.deviation ?? 0))
                         Map(initialPosition: .region(.walk), interactionModes: []) {
-                            MapPolyline(recording.recorded)
+                            MapGeometry(recording.recorded)
                                 .stroke(.gray, lineWidth: 6)
                             MapGeometry(simplified)
                                 .stroke(.blue, lineWidth: 2)

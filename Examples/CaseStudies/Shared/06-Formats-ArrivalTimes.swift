@@ -127,10 +127,8 @@ struct ArrivalTimesView: View {
                 }
                 LabeledContent("Length", value: kilometers(value.meters))
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                    if let path = value.path {
-                        MapPolyline(path)
-                            .stroke(.blue, lineWidth: 5)
-                    }
+                    MapGeometry(value.path)
+                        .stroke(.blue, lineWidth: 5)
                     ForEach(Array(value.arrivals.enumerated()), id: \.element.id) { index, arrival in
                         Annotation("", coordinate: arrival.location) {
                             Image(systemName: "\(index + 1).circle.fill")

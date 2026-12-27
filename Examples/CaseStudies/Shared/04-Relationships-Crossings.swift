@@ -241,21 +241,17 @@ struct CrossingsView: View {
 
     private var map: some View {
         Map(initialPosition: .region(.barcelona), interactionModes: []) {
-            ForEach(districts) { district in
-                MapPolygon(district.boundary)
-                    .foregroundStyle(.gray.opacity(0.2))
-                    .stroke(.gray, lineWidth: 1)
-            }
-            ForEach(routes) { route in
-                MapPolyline(route.path)
-                    .stroke(.blue, lineWidth: 3)
-            }
+            MapGeometries(districts, geometry: \.boundary)
+                .foregroundStyle(.gray.opacity(0.2))
+                .stroke(.gray, lineWidth: 1)
+            MapGeometries(routes, geometry: \.path)
+                .stroke(.blue, lineWidth: 3)
             switch request.shape.outline {
             case .line(let line):
-                MapPolyline(line)
+                MapGeometry(line)
                     .stroke(.orange, lineWidth: 5)
             case .area(let area):
-                MapPolygon(area)
+                MapGeometry(area)
                     .foregroundStyle(.orange.opacity(0.3))
                     .stroke(.orange, lineWidth: 2)
             }

@@ -161,11 +161,9 @@ struct ExploredSquaresView: View {
                 )
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     ForEach(exploration.squares, id: \.boundary) { square in
-                        if let boundary = square.boundary {
-                            MapPolygon(boundary)
-                                .foregroundStyle(color(of: square.routeID).opacity(0.4))
-                                .stroke(color(of: square.routeID), lineWidth: 1)
-                        }
+                        MapGeometry(square.boundary)
+                            .foregroundStyle(color(of: square.routeID).opacity(0.4))
+                            .stroke(color(of: square.routeID), lineWidth: 1)
                     }
                     MapGeometry(exploration.around)
                         .foregroundStyle(.clear)

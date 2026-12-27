@@ -221,14 +221,10 @@ struct RoutingView: View {
                         .foregroundStyle(.secondary)
                 }
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
-                    ForEach(streets) { street in
-                        MapPolyline(street.path)
-                            .stroke(.gray, lineWidth: 1)
-                    }
-                    if let route = directions.route {
-                        MapPolyline(route.path)
-                            .stroke(.blue, lineWidth: 5)
-                    }
+                    MapGeometries(streets, geometry: \.path)
+                        .stroke(.gray, lineWidth: 1)
+                    MapGeometry(directions.route?.path)
+                        .stroke(.blue, lineWidth: 5)
                     ForEach(directions.reachable, id: \.node) { corner in
                         Annotation("", coordinate: corner.location) {
                             Circle()

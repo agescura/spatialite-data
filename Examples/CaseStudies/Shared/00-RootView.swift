@@ -40,6 +40,9 @@ struct RootView: View {
                     NavigationLink("Only what the map shows") {
                         VisibleRegionView()
                     }
+                    NavigationLink("When the map changes") {
+                        MapChangesView()
+                    }
                     NavigationLink("Across the 180° meridian") {
                         Meridian180View()
                     }
@@ -146,6 +149,9 @@ struct RootView: View {
                         }
                         NavigationLink("Geofences without the limit of 20") {
                             GeofencesView()
+                        }
+                        NavigationLink("A map of UIKit") {
+                            MapViewView()
                         }
                     }
                 #endif

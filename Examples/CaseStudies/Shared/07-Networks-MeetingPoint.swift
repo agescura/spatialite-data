@@ -123,18 +123,12 @@ struct MeetingPointView: View {
                     places
                 }
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
-                    ForEach(streets) { street in
-                        MapPolyline(street.path)
-                            .stroke(.gray, lineWidth: 1)
-                    }
-                    if let route = meeting.firstRoute {
-                        MapPolyline(route.path)
-                            .stroke(.blue, lineWidth: 5)
-                    }
-                    if let route = meeting.secondRoute {
-                        MapPolyline(route.path)
-                            .stroke(.orange, lineWidth: 5)
-                    }
+                    MapGeometries(streets, geometry: \.path)
+                        .stroke(.gray, lineWidth: 1)
+                    MapGeometry(meeting.firstRoute?.path)
+                        .stroke(.blue, lineWidth: 5)
+                    MapGeometry(meeting.secondRoute?.path)
+                        .stroke(.orange, lineWidth: 5)
                     if let best = meeting.points.first {
                         Annotation("", coordinate: best.location) {
                             Image(systemName: "person.2.circle.fill")

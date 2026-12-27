@@ -1113,15 +1113,15 @@ A frame lasts 16 ms, or 8 ms with ProMotion. So use a `ForEach` for the rows tha
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 54 small examples, one idea each. 38 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 56 small examples, one idea each. 39 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude,
   remove what is not needed any more
 * **Measuring**: distances, lengths, areas and coordinate systems
-* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, groups on a map, a heat
-  map, the ones near a route, the area that is closest to each one, the route that a track follows, both sides of the
-  180° meridian
+* **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, when a route leaves the
+  map, groups on a map, a heat map, the ones near a route, the area that is closest to each one, the route that a track
+  follows, both sides of the 180° meridian
 * **Relationships**: contain, cover, touch, intersect, cross, overlap, equal, disjoint
 * **Processing**: buffer and union, clipping, simplifying, the squares of a grid that somebody has explored, an area that
   was drawn wrong
@@ -1134,7 +1134,7 @@ The others use what each platform does best:
 
 | Platform | Cases                                                                   |
 | -------- | ----------------------------------------------------------------------- |
-| iOS      | Record a track, a compass, follow a route, geofences                    |
+| iOS      | Record a track, a compass, follow a route, geofences, a map of UIKit    |
 | watchOS  | Around me, a compass on the wrist, record a hike with elevation         |
 | macOS    | Import GeoJSON files, an SQL console, coordinate reference systems      |
 | tvOS     | A read-only database inside the app, a city dashboard, a guided tour    |

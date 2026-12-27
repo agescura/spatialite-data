@@ -203,10 +203,8 @@ struct TimedTrackView: View {
                     }
                 }
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                    if let path = ride.ride?.path {
-                        MapPolyline(path)
-                            .stroke(.gray.opacity(0.6), lineWidth: 5)
-                    }
+                    MapGeometry(ride.ride?.path)
+                        .stroke(.gray.opacity(0.6), lineWidth: 5)
                     MapPolyline(coordinates: ride.moment?.line ?? [])
                         .stroke(.blue, lineWidth: 5)
                     if let position = ride.moment?.position {

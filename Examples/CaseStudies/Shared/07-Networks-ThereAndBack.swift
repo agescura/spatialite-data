@@ -206,10 +206,8 @@ struct ThereAndBackView: View {
                     }
                 }
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
-                    ForEach(streets) { street in
-                        MapPolyline(street.path)
-                            .stroke(.gray, lineWidth: 1)
-                    }
+                    MapGeometries(streets, geometry: \.path)
+                        .stroke(.gray, lineWidth: 1)
                     MapGeometry(ways.there?.path)
                         .stroke(.blue, lineWidth: 4)
                     MapGeometry(ways.back?.path)

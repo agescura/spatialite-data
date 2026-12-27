@@ -94,10 +94,8 @@ struct StopsView: View {
                 picker("To", at: 2)
                 LabeledContent("Total", value: text(directions.line.minutes ?? 0))
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
-                    ForEach(streets) { street in
-                        MapPolyline(street.path)
-                            .stroke(.gray, lineWidth: 1)
-                    }
+                    MapGeometries(streets, geometry: \.path)
+                        .stroke(.gray, lineWidth: 1)
                     MapGeometry(directions.line.path)
                         .stroke(.blue, lineWidth: 5)
                     ForEach(Array(trip.stops.enumerated()), id: \.offset) { index, stop in

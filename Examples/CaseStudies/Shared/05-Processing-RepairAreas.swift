@@ -164,10 +164,9 @@ struct RepairAreasView: View {
         Map(initialPosition: .region(.drawings), interactionModes: []) {
             MapGeometry(checked?.repaired)
                 .foregroundStyle(.green.opacity(0.4))
-            ForEach(drawn.area.coordinates, id: \.self) { ring in
-                MapPolyline(Geometry<LineString>(ring + ring.prefix(1)))
-                    .stroke(.orange, lineWidth: 3)
-            }
+            // The line of each ring also goes back to where it starts.
+            MapGeometry(Geometry<MultiLineString>(drawn.area.coordinates.map { $0 + $0.prefix(1) }))
+                .stroke(.orange, lineWidth: 3)
         }
         .frame(height: .mapHeight)
         .listRowInsets(EdgeInsets())

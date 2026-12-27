@@ -162,7 +162,7 @@
                     }
                 }
                 Map(position: $position, interactionModes: []) {
-                    MapPolyline(Geometry<LineString>(model.stops))
+                    MapGeometry(Geometry<LineString>(model.stops))
                         .stroke(.orange, lineWidth: 8)
                 }
                 .mapStyle(.standard(elevation: .realistic))

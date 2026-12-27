@@ -12,13 +12,16 @@ private let readMe = """
 
     Use the buttons to go to a place, or to see all of them. On iPhone, iPad, Mac and Vision Pro \
     you can also move the map. Every time the map stops, the list changes to the places that are \
-    inside it.
+    inside it. The names are only on the map when it is close.
 
-    To accomplish this, `onMapCameraChange` gives the visible region, and \
-    `spatialIndexIntersects(_:)` asks the spatial index for the places in that `.region`. A search \
-    frame is always a rectangle: `.circle(center:meters:)` and `.bounds(of:)` give the one around \
-    a circle or around another geometry. The region with all the places comes from the `extent()` \
-    of the table.
+    To accomplish this, `onSearchFrameChange` gives the rectangle that the map shows, and \
+    `spatialIndexIntersects(_:)` asks the spatial index for the places in it. A search frame is \
+    always a rectangle: `.circle(center:meters:)` and `.bounds(of:)` give the one around a circle \
+    or around another geometry. The map goes to all the places with `.showing(_:)` and the \
+    `extent()` of the table.
+
+    The view does not update when the map moves. It only does when there are other places, or when \
+    `onMapCameraChange(for:of:action:)` finds that the map is close, or that it is not anymore.
     """
 
 extension Place {
@@ -48,7 +51,7 @@ extension Place {
 
 struct VisibleRegionView: View {
     @State private var position = MapCameraPosition.region(Center.catalunya.region)
-    @State private var region = Center.catalunya.region
+    @State private var isClose = true
     @FetchAll(Place.none) private var places: [Place]
     @FetchOne(Place.count()) private var total = 0
     @FetchOne(Place.extent) private var extent
@@ -61,10 +64,6 @@ struct VisibleRegionView: View {
         #endif
     }
 
-    private var query: SelectOf<Place> {
-        Place.inside(.region(region))
-    }
-
     var body: some View {
         Form {
             Section {
@@ -75,8 +74,10 @@ struct VisibleRegionView: View {
                     ForEach(places) { place in
                         Marker(place.name, coordinate: place.location)
                     }
+                    .annotationTitles(isClose ? .automatic : .hidden)
                 }
-                .onMapCameraChange { region = $0.region }
+                .onSearchFrameChange { await load($0) }
+                .onMapCameraChange(for: Bool.self) { $0.region.isClose } action: { isClose = $0 }
                 .frame(height: .mapHeight)
                 .listRowInsets(EdgeInsets())
                 ForEach(Center.allCases, id: \.self) { center in
@@ -84,9 +85,9 @@ struct VisibleRegionView: View {
                         withAnimation { position = .region(center.region) }
                     }
                 }
-                if let extent, let region = MKCoordinateRegion(containing: extent) {
+                if let extent {
                     Button("All the places") {
-                        withAnimation { position = .region(region) }
+                        withAnimation { position = .showing(extent) }
                     }
                 }
             }
@@ -99,14 +100,18 @@ struct VisibleRegionView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Visible region")
-        .task(id: query.query) { await queryChanged() }
     }
 
-    private func queryChanged() async {
+    private func load(_ frame: SearchFrame) async {
         await withErrorReporting {
-            _ = try await $places.load(query, animation: .default)
+            _ = try await $places.load(Place.inside(frame), animation: .default)
         }
     }
+}
+
+extension MKCoordinateRegion {
+    /// Some 3 kilometers, where the names of the places do not cover each other.
+    var isClose: Bool { span.latitudeDelta < 0.03 }
 }
 
 extension Center {

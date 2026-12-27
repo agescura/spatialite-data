@@ -204,10 +204,8 @@ struct TimedHikeView: View {
 
     private var map: some View {
         Map(initialPosition: .region(.montjuic), interactionModes: []) {
-            if let path = value.hike?.path {
-                MapPolyline(path)
-                    .stroke(.gray.opacity(0.6), lineWidth: 5)
-            }
+            MapGeometry(value.hike?.path)
+                .stroke(.gray.opacity(0.6), lineWidth: 5)
             if let moment = value.moment, let position = moment.position?.coordinates {
                 MapPolyline(coordinates: moment.line.map { CLLocationCoordinate2D($0.coordinate) })
                     .stroke(.blue, lineWidth: 5)

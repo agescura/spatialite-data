@@ -150,10 +150,8 @@ struct ClosestOnFootView: View {
                     }
                 }
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
-                    ForEach(streets) { street in
-                        MapPolyline(street.path)
-                            .stroke(.gray, lineWidth: 1)
-                    }
+                    MapGeometries(streets, geometry: \.path)
+                        .stroke(.gray, lineWidth: 1)
                     Annotation("", coordinate: place.coordinate) {
                         Image(systemName: "figure.walk.circle.fill")
                             .font(.title2)

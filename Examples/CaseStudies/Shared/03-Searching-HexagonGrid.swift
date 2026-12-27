@@ -129,11 +129,9 @@ struct HexagonGridView: View {
                 LabeledContent("Most photos in one", value: "\(maximum)")
                 Map(initialPosition: .region(.photos), interactionModes: []) {
                     ForEach(hexagons) { hexagon in
-                        if let boundary = hexagon.boundary {
-                            MapPolygon(boundary)
-                                .foregroundStyle(.red.opacity(opacity(of: hexagon)))
-                                .stroke(.red.opacity(0.5), lineWidth: 1)
-                        }
+                        MapGeometry(hexagon.boundary)
+                            .foregroundStyle(.red.opacity(opacity(of: hexagon)))
+                            .stroke(.red.opacity(0.5), lineWidth: 1)
                     }
                     if side >= .smallestSideWithNumbers {
                         ForEach(hexagons) { hexagon in

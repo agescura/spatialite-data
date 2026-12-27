@@ -110,11 +110,9 @@ struct ServiceAreasView: View {
                                 .stroke(color(of: area), lineWidth: 1)
                         }
                     case .triangles:
-                        ForEach(divided.triangles, id: \.self) { triangle in
-                            MapPolygon(triangle)
-                                .foregroundStyle(.blue.opacity(0.1))
-                                .stroke(.blue, lineWidth: 1)
-                        }
+                        MapGeometry(Geometry<MultiPolygon>(divided.triangles.map(\.coordinates)))
+                            .foregroundStyle(.blue.opacity(0.1))
+                            .stroke(.blue, lineWidth: 1)
                     }
                     ForEach(divided.areas) { area in
                         Annotation("", coordinate: area.place.location) {

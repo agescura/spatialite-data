@@ -186,12 +186,10 @@
 
         private func map(progress: RouteProgress, position: Coordinate) -> some View {
             Map {
-                MapPolyline(progress.path)
+                MapGeometry(progress.path)
                     .stroke(.gray, lineWidth: 5)
-                if let left = progress.left {
-                    MapPolyline(left)
-                        .stroke(.tint, lineWidth: 5)
-                }
+                MapGeometry(progress.left)
+                    .stroke(.tint, lineWidth: 5)
                 Marker("Start", systemImage: "figure.walk", coordinate: progress.start)
                 Marker("End", systemImage: "flag", coordinate: progress.end)
                 if let closest = progress.closest {

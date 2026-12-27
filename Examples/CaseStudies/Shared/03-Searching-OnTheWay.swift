@@ -129,7 +129,7 @@ struct OnTheWayView: View {
 
     private func map(of route: Route) -> some View {
         Map(interactionModes: []) {
-            MapPolyline(route.path)
+            MapGeometry(route.path)
                 .stroke(.tint, lineWidth: 5)
             ForEach(sections.flatMap(Array.init)) { place in
                 Marker(place.name, coordinate: place.location)

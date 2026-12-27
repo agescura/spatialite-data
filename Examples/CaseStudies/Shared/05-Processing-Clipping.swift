@@ -116,7 +116,7 @@ struct ClippingView: View {
                     LabeledContent("Outside", value: meters(clipped.metersOutside))
                     LabeledContent("Total", value: meters(clipped.total))
                     Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                        MapPolygon(clipped.boundary)
+                        MapGeometry(clipped.boundary)
                             .foregroundStyle(.orange.opacity(0.2))
                             .stroke(.orange)
                         MapGeometry(clipped.outside)
