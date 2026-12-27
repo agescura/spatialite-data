@@ -1028,6 +1028,9 @@ It also converts from a map to the database:
 * `SearchFrame.region(_:)` searches what a map shows: the `region` of `onMapCameraChange` or of an `MKMapView`
 * `Geometry<LineString>(_:)` and `Geometry<Polygon>(_:)` read an `MKPolyline` and an `MKPolygon`, for example the `polyline`
   of the route that `MKDirections` gives. The `Multi` shapes read an `MKMultiPolyline` and an `MKMultiPolygon`
+* Before you save them, cut in two parts the ones that cross [the 180° meridian](#the-180-meridian)
+* The maps of MapKit end at 85°, so the latitudes beyond it are read as 85°. To read a GeoJSON without that
+  limit, use `fromGeoJSON(_:)` and not `MKGeoJSONDecoder`
 * It also has all of `SpatiaLiteCoreLocation`, so there is no need to import both
 
 ---

@@ -61,6 +61,12 @@ let visible = Fountain.where { $0.location.spatialIndexIntersects(.region(mapVie
 let route = Geometry<LineString>(directions.routes[0].polyline)
 ```
 
+A map can draw what crosses the 180° meridian, but for a database it goes around the world. Cut it in two parts before you
+save it, one at each side.
+
+The maps of MapKit end at 85°, so the latitudes beyond it are read as 85°. To read a GeoJSON without that limit, use
+`fromGeoJSON(_:)` and not `MKGeoJSONDecoder`.
+
 ## Topics
 
 ### On a map of SwiftUI

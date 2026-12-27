@@ -33,6 +33,31 @@ struct ReadingTests {
         #expect(isClose(Geometry<LineString>(MKPolyline(Geometry<LineString>(ferry))).coordinates, ferry))
     }
 
+    // For a database, this area goes around the world. The documentation says that it has to be cut.
+    @Test func anAreaAcrossThe180MeridianHasItsTwoSides() {
+        let world = MKMapSize.world.width
+        func area(from west: Double, to east: Double) -> MKPolygon {
+            let corners = [(west, 0.5), (east, 0.5), (east, 0.51), (west, 0.51)]
+            return MKPolygon(points: corners.map { MKMapPoint(x: $0.0 * world, y: $0.1 * world) }, count: 4)
+        }
+        let drawn = Geometry<SpatiaLiteQueries.Polygon>(area(from: 0.99, to: 1.01))
+        #expect(isClose(drawn.coordinates[0].map(\.longitude), [176.4, -176.4, -176.4, 176.4]))
+        let cut = Geometry<MultiPolygon>(MKMultiPolygon([area(from: 0.99, to: 1), area(from: 0, to: 0.01)]))
+        #expect(isClose(cut.coordinates[0][0].map(\.longitude), [176.4, 180, 180, 176.4]))
+        #expect(isClose(cut.coordinates[1][0].map(\.longitude), [-180, -176.4, -176.4, -180]))
+    }
+
+    // MapKit has no latitudes beyond 85°. The documentation says to read a GeoJSON with fromGeoJSON.
+    @Test func theLatitudesBeyond85AreAt85() throws {
+        let trip = [84.9, 85, 86, 90, -90].map { Coordinate(latitude: $0, longitude: 10) }
+        let read = Geometry<LineString>(MKPolyline(Geometry<LineString>(trip)))
+        #expect(isClose(read.coordinates.map(\.latitude), [84.9, 85, 85, 85, -85]))
+        let text = #"{"type": "Polygon", "coordinates": [[[0, -70], [90, -70], [90, -90], [0, -90], [0, -70]]]}"#
+        let shape = try #require(try MKGeoJSONDecoder().decode(Data(text.utf8)).first as? MKPolygon)
+        let antarctica = Geometry<SpatiaLiteQueries.Polygon>(shape)
+        #expect(isClose(antarctica.coordinates[0].map(\.latitude), [-70, -70, -85, -85, -70]))
+    }
+
     @Test func theDecoderOfMapKitGivesGeometries() throws {
         let text = """
             {"type": "GeometryCollection", "geometries": [
@@ -52,9 +77,10 @@ struct ReadingTests {
     }
 
     private func isClose(_ line: [Coordinate], _ other: [Coordinate]) -> Bool {
-        line.count == other.count
-            && zip(line, other).allSatisfy {
-                abs($0.latitude - $1.latitude) < 1e-9 && abs($0.longitude - $1.longitude) < 1e-9
-            }
+        isClose(line.map(\.latitude), other.map(\.latitude)) && isClose(line.map(\.longitude), other.map(\.longitude))
+    }
+
+    private func isClose(_ numbers: [Double], _ others: [Double]) -> Bool {
+        numbers.count == others.count && zip(numbers, others).allSatisfy { abs($0 - $1) < 1e-9 }
     }
 }

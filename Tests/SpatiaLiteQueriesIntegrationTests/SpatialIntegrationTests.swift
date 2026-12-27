@@ -373,6 +373,21 @@ extension SpatialIntegrationTests {
         #expect(elevated?.coordinates == Array(repeating: .pointZ(ElevatedCoordinate(place, elevation: 152.5)), count: 2))
     }
 
+    // MKGeoJSONDecoder gives -85° for these ones.
+    @Test func aGeoJSONFileCanGoToThePole() throws {
+        let area = #"{"type":"Polygon","coordinates":[[[0,-70],[90,-70],[90,-90],[0,-90],[0,-70]]]}"#
+        let line = #"{"type":"LineString","coordinates":[[10,86],[10,90]]}"#
+        let (shapes, lines) = try #require(
+            try database.read { db in
+                try Select(Geometry<GeometryCollection>.fromGeoJSON(area), Geometry<MultiLineString>.fromGeoJSON(line))
+                    .fetchOne(db)
+            }
+        )
+        let corners = [(-70.0, 0.0), (-70.0, 90.0), (-90.0, 90.0), (-90.0, 0.0), (-70.0, 0.0)]
+        #expect(shapes?.coordinates == [.polygon([corners.map(Coordinate.init(latitude:longitude:))])])
+        #expect(lines?.coordinates == [[86, 90].map { Coordinate(latitude: $0, longitude: 10) }])
+    }
+
     @Test(arguments: [
         features(), feature("null"), feature(#"{"type":"Point"}"#), feature(#""Point""#),
         features(#"{"type":"Point","coordinates":[2.17,41.387]}"#, #"{"type":"Point","coordinates":["a"]}"#),

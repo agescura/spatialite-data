@@ -43,6 +43,28 @@ struct MapRectTests {
         #expect(rect.minY >= -1 && rect.maxY <= MKMapSize.world.height + 1)
     }
 
+    // MapKit has the same position for all that is beyond 85°, and none beyond the poles.
+    @Test(arguments: [[90], [89.999], [86, 88], [85], [84.999], [-85], [-89.9], [-90, -89.5], [-90]] as [[Double]])
+    func thePolesAreAtTheEdgeOfTheMap(latitudes: [Double]) throws {
+        let trip = Geometry<MultiPoint>(latitudes.map { Coordinate(latitude: $0, longitude: 10) })
+        let rect = try #require(MKMapRect(containing: trip))
+        #expect(rect.height > 0)
+        #expect(rect.width > 0)
+        #expect(MKMapRect.world.contains(rect))
+        // At 85° a degree is some 11 times as high as wide.
+        #expect(rect.height < rect.width * 13)
+        let distance = latitudes[0] > 0 ? rect.minY : MKMapSize.world.height - rect.maxY
+        #expect(distance < MKMapSize.world.height * 0.002)
+    }
+
+    @Test func aRouteToThePoleKeepsItsOtherEnd() throws {
+        let trip = Geometry<LineString>([Coordinate(latitude: 60, longitude: 10), Coordinate(latitude: 90, longitude: 20)])
+        let rect = try #require(MKMapRect(containing: trip))
+        let line = MKPolyline(trip).boundingMapRect
+        #expect(abs(rect.minY - line.minY) < 1e-3)
+        #expect(abs(rect.maxY - line.maxY) < 1e-3)
+    }
+
     #if !os(watchOS)
         @MainActor @Test func aMapViewShowsTheWholeRoute() throws {
             let view = MKMapView(frame: CGRect(x: 0, y: 0, width: 300, height: 400))
