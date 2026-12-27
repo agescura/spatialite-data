@@ -132,7 +132,7 @@ struct OnTheWayView: View {
             MapPolyline(route.path)
                 .stroke(.tint, lineWidth: 5)
             ForEach(sections.flatMap(Array.init)) { place in
-                Marker(place.name, coordinate: CLLocationCoordinate2D(place.location.coordinates))
+                Marker(place.name, coordinate: place.location)
             }
         }
         .frame(height: .mapHeight)

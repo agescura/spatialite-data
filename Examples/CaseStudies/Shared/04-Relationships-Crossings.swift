@@ -261,7 +261,7 @@ struct CrossingsView: View {
             }
             ForEach(districts) { district in
                 if let position = district.namePosition {
-                    Annotation("", coordinate: CLLocationCoordinate2D(position.coordinates)) {
+                    Annotation("", coordinate: position) {
                         Text(district.name)
                             .font(.caption2.bold())
                             .foregroundStyle(.secondary)
@@ -269,7 +269,7 @@ struct CrossingsView: View {
                 }
             }
             ForEach(relations.crossings, id: \.self) { point in
-                Annotation("", coordinate: CLLocationCoordinate2D(point.coordinates)) {
+                Annotation("", coordinate: point) {
                     Circle()
                         .fill(.red)
                         .stroke(.white, lineWidth: 1)

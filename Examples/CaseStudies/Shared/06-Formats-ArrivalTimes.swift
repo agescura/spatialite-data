@@ -132,7 +132,7 @@ struct ArrivalTimesView: View {
                             .stroke(.blue, lineWidth: 5)
                     }
                     ForEach(Array(value.arrivals.enumerated()), id: \.element.id) { index, arrival in
-                        Annotation("", coordinate: CLLocationCoordinate2D(arrival.location.coordinates)) {
+                        Annotation("", coordinate: arrival.location) {
                             Image(systemName: "\(index + 1).circle.fill")
                                 .foregroundStyle(.white, .orange)
                         }

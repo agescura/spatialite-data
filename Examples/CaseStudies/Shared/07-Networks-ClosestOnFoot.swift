@@ -154,13 +154,13 @@ struct ClosestOnFootView: View {
                         MapPolyline(street.path)
                             .stroke(.gray, lineWidth: 1)
                     }
-                    Annotation("", coordinate: CLLocationCoordinate2D(place.coordinate)) {
+                    Annotation("", coordinate: place.coordinate) {
                         Image(systemName: "figure.walk.circle.fill")
                             .font(.title2)
                             .foregroundStyle(.white, .blue)
                     }
                     ForEach(Array(pharmacies.enumerated()), id: \.element.id) { index, pharmacy in
-                        Annotation("", coordinate: CLLocationCoordinate2D(pharmacy.location.coordinates)) {
+                        Annotation("", coordinate: pharmacy.location) {
                             Image(systemName: "\(index + 1).circle.fill")
                                 .font(.title3)
                                 .foregroundStyle(.white, .green)

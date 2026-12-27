@@ -117,7 +117,7 @@ struct ServiceAreasView: View {
                         }
                     }
                     ForEach(divided.areas) { area in
-                        Annotation("", coordinate: CLLocationCoordinate2D(area.place.location.coordinates)) {
+                        Annotation("", coordinate: area.place.location) {
                             Circle()
                                 .fill(color(of: area))
                                 .stroke(.white, lineWidth: 1)

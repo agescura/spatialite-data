@@ -206,10 +206,8 @@ struct GPXView: View {
                     }
                 }
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                    ForEach(contents.lines?.parts ?? [], id: \.self) { line in
-                        MapPolyline(line)
-                            .stroke(.blue, lineWidth: 4)
-                    }
+                    MapGeometry(contents.lines)
+                        .stroke(.blue, lineWidth: 4)
                 }
                 .frame(height: .mapHeight)
                 .listRowInsets(EdgeInsets())

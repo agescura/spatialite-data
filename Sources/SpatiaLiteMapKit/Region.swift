@@ -35,6 +35,26 @@ extension MKCoordinateRegion {
     }
 }
 
+extension MKMapRect {
+    /// The rectangle that shows a whole geometry, for the `setVisibleMapRect` of an `MKMapView`.
+    ///
+    /// It is the one of `MKCoordinateRegion(containing:)` without the margin, because the view has its own `edgePadding`. If
+    /// the geometry is empty, there is no rectangle.
+    public init?<Shape>(containing geometry: Geometry<Shape>) {
+        guard let region = MKCoordinateRegion(containing: geometry, margin: 0) else { return nil }
+        let halfHeight = region.span.latitudeDelta / 2
+        let halfWidth = region.span.longitudeDelta / 2
+        // It can go beyond an edge of the world, as MapKit does for what crosses the 180° meridian.
+        let northWest = mapPoint(
+            Coordinate(latitude: region.center.latitude + halfHeight, longitude: region.center.longitude - halfWidth)
+        )
+        let southEast = mapPoint(
+            Coordinate(latitude: region.center.latitude - halfHeight, longitude: region.center.longitude + halfWidth)
+        )
+        self.init(x: northWest.x, y: northWest.y, width: southEast.x - northWest.x, height: southEast.y - northWest.y)
+    }
+}
+
 extension SearchFrame {
     /// What a map shows, to load only the rows that are there.
     public static func region(_ region: MKCoordinateRegion) -> Self {

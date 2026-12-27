@@ -12,6 +12,8 @@ struct CoordinateTests {
         #expect(coordinate.longitude == 2.17)
         #expect(Coordinate(coordinate) == barcelona)
         #expect(Coordinate(CLLocationCoordinate2D(Geometry<Point>(barcelona))) == barcelona)
+        let peak = ElevatedMeasuredCoordinate(barcelona, elevation: 512, measure: 1_000)
+        #expect(Coordinate(CLLocationCoordinate2D(Geometry<PointZM>(peak))) == barcelona)
     }
 
     @Test func aPointIsWhereTheDeviceWas() {

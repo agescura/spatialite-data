@@ -137,7 +137,7 @@ struct ExistingTableView: View {
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     ForEach(cafes) { cafe in
                         if let position = cafe.position {
-                            Annotation("", coordinate: CLLocationCoordinate2D(position.coordinates)) {
+                            Annotation("", coordinate: position) {
                                 Image(systemName: cafe.isInTheIndex ? "cup.and.saucer.fill" : "questionmark")
                                     .font(.caption)
                                     .foregroundStyle(.white)

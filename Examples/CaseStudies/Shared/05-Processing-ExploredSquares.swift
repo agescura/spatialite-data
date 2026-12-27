@@ -167,11 +167,9 @@ struct ExploredSquaresView: View {
                                 .stroke(color(of: square.routeID), lineWidth: 1)
                         }
                     }
-                    ForEach(exploration.around?.parts ?? [], id: \.self) { part in
-                        MapPolygon(part)
-                            .foregroundStyle(.clear)
-                            .stroke(.primary, style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-                    }
+                    MapGeometry(exploration.around)
+                        .foregroundStyle(.clear)
+                        .stroke(.primary, style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
                     ForEach(walks) { walk in
                         MapPolyline(walk.path)
                             .stroke(color(of: walk.id), lineWidth: 2)

@@ -209,7 +209,7 @@ struct DroneFlightView: View {
                 }
                 ForEach(building.antennas?.parts ?? [], id: \.self) { antenna in
                     let isAsHigh = isInTheWay && antenna.coordinates.elevation >= elevation
-                    Annotation("", coordinate: CLLocationCoordinate2D(antenna.coordinates.coordinate)) {
+                    Annotation("", coordinate: antenna) {
                         Circle()
                             .fill(isAsHigh ? .red : .gray)
                             .stroke(.white, lineWidth: 1)

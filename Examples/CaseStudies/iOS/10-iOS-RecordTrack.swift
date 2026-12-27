@@ -147,10 +147,8 @@
                         LabeledContent("Parts", value: "\(track.path.coordinates.count)")
                         LabeledContent("Points", value: "\(track.path.coordinates.joined().count)")
                         Map {
-                            ForEach(track.path.parts, id: \.self) { part in
-                                MapPolyline(part)
-                                    .stroke(.blue, lineWidth: 5)
-                            }
+                            MapGeometry(track.path)
+                                .stroke(.blue, lineWidth: 5)
                         }
                         .frame(height: .mapHeight)
                         .listRowInsets(EdgeInsets())

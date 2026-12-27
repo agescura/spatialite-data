@@ -131,7 +131,7 @@ struct CrossedPathsView: View {
                             .stroke(hike.id == 1 ? .blue : .orange, lineWidth: 3)
                     }
                     if let place = encounters.closest?.place {
-                        Annotation("", coordinate: CLLocationCoordinate2D(place.coordinates.coordinate)) {
+                        Annotation("", coordinate: place) {
                             Image(systemName: "person.2.circle.fill")
                                 .font(.title)
                                 .foregroundStyle(.white, .green)

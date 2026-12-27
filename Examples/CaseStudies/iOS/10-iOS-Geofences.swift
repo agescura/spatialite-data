@@ -266,14 +266,11 @@
                     if let position = model.position {
                         Map {
                             ForEach(model.stops) { stop in
-                                MapCircle(
-                                    center: CLLocationCoordinate2D(stop.location),
-                                    radius: BusStop.radius
-                                )
-                                .foregroundStyle(.orange.opacity(0.3))
-                                .stroke(.orange, lineWidth: 2)
+                                MapCircle(center: stop.location, radius: BusStop.radius)
+                                    .foregroundStyle(.orange.opacity(0.3))
+                                    .stroke(.orange, lineWidth: 2)
                             }
-                            Annotation("", coordinate: CLLocationCoordinate2D(position)) {
+                            Annotation("", coordinate: position) {
                                 Circle()
                                     .fill(.blue)
                                     .stroke(.white, lineWidth: 2)

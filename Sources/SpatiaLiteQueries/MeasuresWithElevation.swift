@@ -21,7 +21,7 @@ public struct ElevatedMeasuredCoordinate: Hashable, Sendable {
 }
 
 /// One place with its elevation and its measure.
-public enum PointZM: Elevated, Measured {
+public enum PointZM: SinglePoint, Elevated, Measured {
     public typealias UnmeasuredShape = PointZ
 
     public static let _wkbType: UInt32 = 3001

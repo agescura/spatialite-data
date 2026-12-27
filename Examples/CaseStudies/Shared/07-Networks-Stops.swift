@@ -98,12 +98,10 @@ struct StopsView: View {
                         MapPolyline(street.path)
                             .stroke(.gray, lineWidth: 1)
                     }
-                    ForEach(directions.line.path?.parts ?? [], id: \.self) { line in
-                        MapPolyline(line)
-                            .stroke(.blue, lineWidth: 5)
-                    }
+                    MapGeometry(directions.line.path)
+                        .stroke(.blue, lineWidth: 5)
                     ForEach(Array(trip.stops.enumerated()), id: \.offset) { index, stop in
-                        Annotation("", coordinate: CLLocationCoordinate2D(stop.coordinate)) {
+                        Annotation("", coordinate: stop.coordinate) {
                             Image(systemName: "\(index + 1).circle.fill")
                                 .font(.title2)
                                 .foregroundStyle(.white, .orange)

@@ -154,7 +154,7 @@ struct ClosestStationView: View {
                             .stroke(.gray, lineWidth: 1)
                     }
                     ForEach(served.corners) { corner in
-                        Annotation("", coordinate: CLLocationCoordinate2D(corner.location.coordinates)) {
+                        Annotation("", coordinate: corner.location) {
                             symbol(of: corner)
                         }
                     }

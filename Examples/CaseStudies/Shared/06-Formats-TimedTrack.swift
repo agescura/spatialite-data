@@ -209,8 +209,8 @@ struct TimedTrackView: View {
                     }
                     MapPolyline(coordinates: ride.moment?.line ?? [])
                         .stroke(.blue, lineWidth: 5)
-                    if let position = ride.moment?.position?.coordinates.coordinate {
-                        Annotation("", coordinate: CLLocationCoordinate2D(position)) {
+                    if let position = ride.moment?.position {
+                        Annotation("", coordinate: position) {
                             Image(systemName: "bicycle.circle.fill")
                                 .font(.title2)
                                 .foregroundStyle(.white, .blue)

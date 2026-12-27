@@ -92,15 +92,11 @@ struct BufferAndUnionView: View {
                     LabeledContent("Inside the dashed line", value: hectares(outline.squareMeters))
                 }
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
-                    ForEach(area.covered?.parts ?? [], id: \.self) { part in
-                        MapPolygon(part)
-                            .foregroundStyle(.blue.opacity(0.4))
-                    }
-                    ForEach(area.outline?.parts ?? [], id: \.self) { part in
-                        MapPolygon(part)
-                            .foregroundStyle(.clear)
-                            .stroke(.orange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    }
+                    MapGeometry(area.covered)
+                        .foregroundStyle(.blue.opacity(0.4))
+                    MapGeometry(area.outline)
+                        .foregroundStyle(.clear)
+                        .stroke(.orange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 }
                 .frame(height: .mapHeight)
                 .listRowInsets(EdgeInsets())

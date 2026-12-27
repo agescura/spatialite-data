@@ -145,10 +145,8 @@ struct SimplifyView: View {
                         Map(initialPosition: .region(.walk), interactionModes: []) {
                             MapPolyline(recording.recorded)
                                 .stroke(.gray, lineWidth: 6)
-                            ForEach(simplified.parts, id: \.self) { line in
-                                MapPolyline(line)
-                                    .stroke(.blue, lineWidth: 2)
-                            }
+                            MapGeometry(simplified)
+                                .stroke(.blue, lineWidth: 2)
                         }
                         .frame(height: .mapHeight)
                         .listRowInsets(EdgeInsets())

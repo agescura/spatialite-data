@@ -73,10 +73,7 @@ struct VisibleRegionView: View {
             Section {
                 Map(position: $position, interactionModes: interactionModes) {
                     ForEach(places) { place in
-                        Marker(
-                            place.name,
-                            coordinate: CLLocationCoordinate2D(place.location.coordinates)
-                        )
+                        Marker(place.name, coordinate: place.location)
                     }
                 }
                 .onMapCameraChange { region = $0.region }

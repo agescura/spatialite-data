@@ -134,15 +134,10 @@
                     }
                 }
                 Map(position: .constant(.region(region)), interactionModes: []) {
-                    MapCircle(
-                        center: CLLocationCoordinate2D(model.center.coordinate),
-                        radius: model.meters
-                    )
-                    .foregroundStyle(.blue.opacity(0.15))
+                    MapCircle(center: model.center.coordinate, radius: model.meters)
+                        .foregroundStyle(.blue.opacity(0.15))
                     ForEach(model.fountains) { fountain in
-                        Annotation(
-                            "", coordinate: CLLocationCoordinate2D(fountain.location.coordinates)
-                        ) {
+                        Annotation("", coordinate: fountain.location) {
                             Image(systemName: "drop.fill")
                                 .foregroundStyle(.blue)
                         }

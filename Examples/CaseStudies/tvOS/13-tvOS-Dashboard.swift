@@ -168,10 +168,7 @@
                                 .stroke(.orange)
                         }
                         ForEach(totals.places) { place in
-                            Marker(
-                                place.name,
-                                coordinate: CLLocationCoordinate2D(place.location.coordinates)
-                            )
+                            Marker(place.name, coordinate: place.location)
                         }
                     }
                     .clipShape(.rect(cornerRadius: 24))

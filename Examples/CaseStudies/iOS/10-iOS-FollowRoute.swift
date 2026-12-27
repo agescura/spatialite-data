@@ -192,22 +192,14 @@
                     MapPolyline(left)
                         .stroke(.tint, lineWidth: 5)
                 }
-                Marker(
-                    "Start",
-                    systemImage: "figure.walk",
-                    coordinate: CLLocationCoordinate2D(progress.start.coordinates)
-                )
-                Marker(
-                    "End",
-                    systemImage: "flag",
-                    coordinate: CLLocationCoordinate2D(progress.end.coordinates)
-                )
+                Marker("Start", systemImage: "figure.walk", coordinate: progress.start)
+                Marker("End", systemImage: "flag", coordinate: progress.end)
                 if let closest = progress.closest {
-                    Annotation("", coordinate: CLLocationCoordinate2D(closest.coordinates)) {
+                    Annotation("", coordinate: closest) {
                         point(.orange)
                     }
                 }
-                Annotation("", coordinate: CLLocationCoordinate2D(position)) {
+                Annotation("", coordinate: position) {
                     point(.blue)
                 }
             }

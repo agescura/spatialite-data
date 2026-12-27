@@ -146,22 +146,13 @@
                 if let position = model.position {
                     Section("\(Int(model.meters)) m, ± \(Int(position.accuracy.rounded())) m") {
                         Map(position: .constant(.region(region(position))), interactionModes: []) {
-                            MapCircle(
-                                center: CLLocationCoordinate2D(position.coordinate),
-                                radius: model.meters + position.accuracy
-                            )
-                            .foregroundStyle(.gray.opacity(0.4))
-                            MapCircle(
-                                center: CLLocationCoordinate2D(position.coordinate),
-                                radius: max(model.meters - position.accuracy, 0)
-                            )
-                            .foregroundStyle(.green.opacity(0.3))
+                            MapCircle(center: position.coordinate, radius: model.meters + position.accuracy)
+                                .foregroundStyle(.gray.opacity(0.4))
+                            MapCircle(center: position.coordinate, radius: max(model.meters - position.accuracy, 0))
+                                .foregroundStyle(.green.opacity(0.3))
                             ForEach(model.places) { place in
-                                Marker(
-                                    place.name,
-                                    coordinate: CLLocationCoordinate2D(place.location.coordinates)
-                                )
-                                .tint(place.isSure ? .green : .orange)
+                                Marker(place.name, coordinate: place.location)
+                                    .tint(place.isSure ? .green : .orange)
                             }
                         }
                         .frame(height: .mapHeight)

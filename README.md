@@ -989,22 +989,45 @@ struct TracksMap: View {
                 MapPolygon(district.boundary)
                     .foregroundStyle(.orange.opacity(0.2))
             }
-            ForEach(tracks.flatMap(\.geometry.parts), id: \.self) { line in
-                MapPolyline(line)
+            ForEach(tracks, id: \.id) { track in
+                MapGeometry(track.geometry)
                     .stroke(.blue, lineWidth: 5)
+                Marker(track.name, coordinate: track.start)
             }
         }
     }
 }
 ```
 
-The areas have their holes. `parts` gives each line or area of a geometry with several. For an `MKMapView`, there are the
-same initializers in `MKPolyline` and `MKPolygon`.
+`MapGeometry` draws all the lines or the areas of a geometry, with their holes. It takes the optional that a function gives, as
+`union()` does, and without a geometry it draws nothing.
 
-It also converts between a map and the database:
+An `MKMapView` of UIKit or AppKit has the same:
 
-* `MKCoordinateRegion(containing:)` is what shows a whole geometry, like a route or the `extent()` of a table
-* `SearchFrame.region(_:)` searches what a map shows
+```swift
+if let covered {
+    mapView.addOverlay(MKMultiPolygon(covered)) // only one overlay, with an MKMultiPolygonRenderer
+}
+mapView.addOverlay(MKMultiPolyline(track.geometry))
+mapView.addAnnotation(MKPointAnnotation(track.start, title: track.name))
+if let rect = MKMapRect(containing: track.geometry) {
+    mapView.setVisibleMapRect(rect, edgePadding: UIEdgeInsets(top: 40, left: 40, bottom: 40, right: 40), animated: true)
+}
+```
+
+| A geometry                         | SwiftUI                                  | `MKMapView`                           |
+| ---------------------------------- | ---------------------------------------- | ------------------------------------- |
+| Lines, one or several              | `MapGeometry`, `MapPolyline` for one     | `MKMultiPolyline`, `MKPolyline`       |
+| Areas, one or several              | `MapGeometry`, `MapPolygon` for one      | `MKMultiPolygon`, `MKPolygon`         |
+| A point, or a coordinate           | `Marker`, `Annotation`                   | `MKPointAnnotation`                   |
+| What is around a point             | `MapCircle`                              | `MKCircle`                            |
+| The part of the map that it needs  | `MKCoordinateRegion(containing:)`        | `MKMapRect(containing:)`, or the same |
+
+It also converts from a map to the database:
+
+* `SearchFrame.region(_:)` searches what a map shows: the `region` of `onMapCameraChange` or of an `MKMapView`
+* `Geometry<LineString>(_:)` and `Geometry<Polygon>(_:)` read an `MKPolyline` and an `MKPolygon`, for example the `polyline`
+  of the route that `MKDirections` gives. The `Multi` shapes read an `MKMultiPolyline` and an `MKMultiPolygon`
 * It also has all of `SpatiaLiteCoreLocation`, so there is no need to import both
 
 ---

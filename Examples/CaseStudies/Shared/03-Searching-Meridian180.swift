@@ -166,7 +166,7 @@ struct Meridian180View: View {
 
     private func places(_ ports: [Port], color: Color) -> some MapContent {
         ForEach(ports) { port in
-            Annotation(port.name, coordinate: CLLocationCoordinate2D(port.location.coordinates)) {
+            Annotation(port.name, coordinate: port.location) {
                 Circle()
                     .fill(color)
                     .stroke(.white, lineWidth: 1)

@@ -18,12 +18,16 @@ public protocol _GeometryCoding {
 /// What a geometry is: a point, a line, an area, or several of them.
 public protocol GeometryShape: _GeometryCoding, Sendable {}
 
+/// Only one place, with elevation or a measure, or without them.
+public protocol SinglePoint: GeometryShape {}
+
 /// One line or more, with elevation or without it.
 public protocol Lineal: GeometryShape {
     /// The shape of its points: `PointZ` if the line has elevation.
     associatedtype PointShape: GeometryShape = Point
     /// The shape of what comes out of it, as a cut: one line or more, with elevation if the line has it.
     associatedtype PartsShape: Lineal = Curves
+    static func _lines(_ coordinates: Coordinates) -> [[Coordinate]]
 }
 
 /// A shape whose positions have an elevation in meters.
@@ -33,7 +37,9 @@ public protocol Elevated: GeometryShape {}
 public protocol SingleLine: Lineal {}
 
 /// One area or more. If it has elevation, what comes out of it does not.
-public protocol Areal: GeometryShape {}
+public protocol Areal: GeometryShape {
+    static func _areas(_ coordinates: Coordinates) -> [[[Coordinate]]]
+}
 
 /// Several points, lines or areas.
 public protocol MultiPart: GeometryShape where Coordinates == [Part.Coordinates] {
@@ -82,6 +88,27 @@ extension _GeometryCoding where Coordinates == [[ElevatedCoordinate]] {
 
 extension _GeometryCoding where Coordinates == [[[ElevatedCoordinate]]] {
     public static func _positions(_ areas: [[[ElevatedCoordinate]]]) -> [Coordinate] { areas.joined().joined().map(\.coordinate) }
+}
+
+// Each line or area, without its elevation.
+extension SingleLine {
+    public static func _lines(_ line: Coordinates) -> [[Coordinate]] { [_positions(line)] }
+}
+
+extension Lineal where Self: MultiPart {
+    public static func _lines(_ lines: Coordinates) -> [[Coordinate]] { lines.map { Part._positions($0) } }
+}
+
+extension Areal where Coordinates == [[Coordinate]] {
+    public static func _areas(_ rings: [[Coordinate]]) -> [[[Coordinate]]] { [rings] }
+}
+
+extension Areal where Coordinates == [[ElevatedCoordinate]] {
+    public static func _areas(_ rings: [[ElevatedCoordinate]]) -> [[[Coordinate]]] { [rings.map { $0.map(\.coordinate) }] }
+}
+
+extension Areal where Self: MultiPart, Part: Areal {
+    public static func _areas(_ areas: Coordinates) -> [[[Coordinate]]] { areas.flatMap { Part._areas($0) } }
 }
 
 extension _GeometryCoding {
@@ -145,7 +172,7 @@ extension _GeometryCoding {
 }
 
 /// One place.
-public enum Point: GeometryShape {
+public enum Point: SinglePoint {
     public static let _wkbType: UInt32 = 1
     public static let _geoJSONType = "Point"
 
@@ -463,7 +490,7 @@ public enum CurvesZ: Lineal, Elevated {
 }
 
 /// One place with its elevation.
-public enum PointZ: Elevated {
+public enum PointZ: SinglePoint, Elevated {
     public static let _wkbType: UInt32 = 1001
     public static let _geoJSONType = "Point"
 

@@ -119,14 +119,10 @@ struct ClippingView: View {
                         MapPolygon(clipped.boundary)
                             .foregroundStyle(.orange.opacity(0.2))
                             .stroke(.orange)
-                        ForEach(clipped.outside?.parts ?? [], id: \.self) { line in
-                            MapPolyline(line)
-                                .stroke(.gray, lineWidth: 5)
-                        }
-                        ForEach(clipped.inside?.parts ?? [], id: \.self) { line in
-                            MapPolyline(line)
-                                .stroke(.blue, lineWidth: 5)
-                        }
+                        MapGeometry(clipped.outside)
+                            .stroke(.gray, lineWidth: 5)
+                        MapGeometry(clipped.inside)
+                            .stroke(.blue, lineWidth: 5)
                     }
                     .frame(height: .mapHeight)
                     .listRowInsets(EdgeInsets())

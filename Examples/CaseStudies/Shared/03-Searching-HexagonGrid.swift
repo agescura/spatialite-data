@@ -138,7 +138,7 @@ struct HexagonGridView: View {
                     if side >= .smallestSideWithNumbers {
                         ForEach(hexagons) { hexagon in
                             if let center = hexagon.center {
-                                Annotation("", coordinate: CLLocationCoordinate2D(center.coordinates)) {
+                                Annotation("", coordinate: center) {
                                     Text("\(hexagon.photosCount)")
                                         .font(.caption2.bold())
                                 }

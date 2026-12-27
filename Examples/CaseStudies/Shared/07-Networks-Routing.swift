@@ -230,7 +230,7 @@ struct RoutingView: View {
                             .stroke(.blue, lineWidth: 5)
                     }
                     ForEach(directions.reachable, id: \.node) { corner in
-                        Annotation("", coordinate: CLLocationCoordinate2D(corner.location.coordinates)) {
+                        Annotation("", coordinate: corner.location) {
                             Circle()
                                 .fill(.orange)
                                 .frame(width: 8, height: 8)

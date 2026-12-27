@@ -8,8 +8,8 @@ extension CLLocationCoordinate2D {
     }
 
     /// The coordinate of a point, for MapKit and Core Location.
-    public init(_ point: Geometry<Point>) {
-        self.init(point.coordinates)
+    public init<Shape: SinglePoint>(_ point: Geometry<Shape>) {
+        self.init(Shape._positions(point.coordinates)[0])
     }
 }
 

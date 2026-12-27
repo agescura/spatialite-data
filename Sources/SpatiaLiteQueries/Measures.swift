@@ -21,7 +21,7 @@ public protocol Measured: GeometryShape {
 }
 
 /// One place with its measure.
-public enum PointM: Measured {
+public enum PointM: SinglePoint, Measured {
     public typealias UnmeasuredShape = Point
 
     public static let _wkbType: UInt32 = 2001

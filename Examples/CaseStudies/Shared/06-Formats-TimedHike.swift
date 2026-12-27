@@ -211,7 +211,7 @@ struct TimedHikeView: View {
             if let moment = value.moment, let position = moment.position?.coordinates {
                 MapPolyline(coordinates: moment.line.map { CLLocationCoordinate2D($0.coordinate) })
                     .stroke(.blue, lineWidth: 5)
-                Annotation("", coordinate: CLLocationCoordinate2D(position.coordinate)) {
+                Annotation("", coordinate: position) {
                     Image(systemName: "figure.hiking.circle.fill")
                         .font(.title2)
                         .foregroundStyle(.white, .blue)

@@ -162,10 +162,8 @@ struct RepairAreasView: View {
 
     private var map: some View {
         Map(initialPosition: .region(.drawings), interactionModes: []) {
-            ForEach(checked?.repaired?.parts ?? [], id: \.self) { part in
-                MapPolygon(part)
-                    .foregroundStyle(.green.opacity(0.4))
-            }
+            MapGeometry(checked?.repaired)
+                .foregroundStyle(.green.opacity(0.4))
             ForEach(drawn.area.coordinates, id: \.self) { ring in
                 MapPolyline(Geometry<LineString>(ring + ring.prefix(1)))
                     .stroke(.orange, lineWidth: 3)

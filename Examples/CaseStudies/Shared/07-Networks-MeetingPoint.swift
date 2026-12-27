@@ -136,7 +136,7 @@ struct MeetingPointView: View {
                             .stroke(.orange, lineWidth: 5)
                     }
                     if let best = meeting.points.first {
-                        Annotation("", coordinate: CLLocationCoordinate2D(best.location.coordinates)) {
+                        Annotation("", coordinate: best.location) {
                             Image(systemName: "person.2.circle.fill")
                                 .font(.title)
                                 .foregroundStyle(.white, .green)

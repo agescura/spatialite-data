@@ -101,7 +101,7 @@ struct ClustersView: View {
                 Map(position: $position, interactionModes: interactionModes) {
                     ForEach(clusters) { cluster in
                         if let center = cluster.center {
-                            Annotation("", coordinate: CLLocationCoordinate2D(center.coordinates)) {
+                            Annotation("", coordinate: center) {
                                 circle(cluster)
                             }
                         }

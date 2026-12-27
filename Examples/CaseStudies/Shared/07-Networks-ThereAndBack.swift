@@ -210,14 +210,10 @@ struct ThereAndBackView: View {
                         MapPolyline(street.path)
                             .stroke(.gray, lineWidth: 1)
                     }
-                    ForEach(ways.there?.path?.parts ?? [], id: \.self) { line in
-                        MapPolyline(line)
-                            .stroke(.blue, lineWidth: 4)
-                    }
-                    ForEach(ways.back?.path?.parts ?? [], id: \.self) { line in
-                        MapPolyline(line)
-                            .stroke(.orange, lineWidth: 4)
-                    }
+                    MapGeometry(ways.there?.path)
+                        .stroke(.blue, lineWidth: 4)
+                    MapGeometry(ways.back?.path)
+                        .stroke(.orange, lineWidth: 4)
                     marker("a.circle.fill", at: request.start)
                     marker("b.circle.fill", at: request.end)
                 }
@@ -239,7 +235,7 @@ struct ThereAndBackView: View {
     }
 
     private func marker(_ name: String, at place: WalkPlace) -> some MapContent {
-        Annotation("", coordinate: CLLocationCoordinate2D(place.coordinate)) {
+        Annotation("", coordinate: place.coordinate) {
             Image(systemName: name)
                 .font(.title2)
                 .foregroundStyle(.white, .black)
