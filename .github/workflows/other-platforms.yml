@@ -16,8 +16,33 @@ env:
 
 # One job at a time: GitHub cancels the jobs that wait too long for a Mac.
 jobs:
+  # Strict decoding, and what an update of a map costs, are only tested here.
+  macos:
+    name: macOS
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test the package
+        run: swift test
+      - name: Test the package with strict decoding
+        if: ${{ !cancelled() }}
+        run: swift test --traits StrictDecoding
+      - name: Test the case studies
+        if: ${{ !cancelled() }}
+        working-directory: Examples/CaseStudies
+        run: >
+          xcodebuild test
+          -project CaseStudies.xcodeproj
+          -scheme CaseStudies
+          -destination 'platform=macOS,arch=arm64'
+          -skipMacroValidation
+          CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
   simulators:
     name: ${{ matrix.platform }}
+    needs: macos
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 75
     strategy:

@@ -16,36 +16,11 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
-# The other platforms are in other-platforms.yml, which runs by hand: GitHub has too few Macs to test all of them in
-# every change. The jobs run one after the other, because GitHub cancels the ones that wait too long for a Mac.
-# Each job tests the package and the case studies, to wait for fewer Macs.
+# Only iOS is tested in every change, because GitHub has too few Macs. The other platforms are in other-platforms.yml, which
+# runs by hand. One job tests the package and the case studies, to wait for only one Mac.
 jobs:
-  macos:
-    name: macOS
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - name: Test the package
-        run: swift test
-      - name: Test the package with strict decoding
-        if: ${{ !cancelled() }}
-        run: swift test --traits StrictDecoding
-      - name: Test the case studies
-        if: ${{ !cancelled() }}
-        working-directory: Examples/CaseStudies
-        run: >
-          xcodebuild test
-          -project CaseStudies.xcodeproj
-          -scheme CaseStudies
-          -destination 'platform=macOS,arch=arm64'
-          -skipMacroValidation
-          CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
-
   ios:
     name: iOS
-    needs: macos
-    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
