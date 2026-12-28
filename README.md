@@ -963,7 +963,8 @@ final class RecorderViewController: UIViewController, @MainActor CLLocationManag
   have the elevation, and the ones with `M` the seconds since 1970
 * It leaves out the locations that Core Location says are not valid, and the parts that end up with less than two. With `Z`, it
   also leaves out the ones without elevation, because their altitude means nothing
-* `locations` is the way back from a line with time, for example for the route of a workout in HealthKit
+* `locations` is the way back from a line with time, for example for the route of a workout in HealthKit, or to try the
+  delegate at home with a walk that is already in the database
 * `Geometry<Point>(_:)`, `Coordinate(_:)`, `CLLocation(_:)` and `CLLocationCoordinate2D(_:)` convert one position
 
 ---
@@ -1084,7 +1085,8 @@ func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
 }
 ```
 
-With `mapViewDidChangeVisibleRegion(_:)` it also looks at the map while it moves.
+With `mapViewDidChangeVisibleRegion(_:)` it also looks at the map while it moves. Then choose a value that does not change
+with every small movement, for example the coordinate in the middle, rounded to some 10 meters.
 
 ### Maps with many geometries
 
@@ -1098,6 +1100,35 @@ a query gives the same rows again, the map stays as it is. This is what an updat
 
 A frame lasts 16 ms, or 8 ms with ProMotion. So use a `ForEach` for the rows that have a style of their own, and
 `MapGeometries` for the ones that share it.
+
+### In an app of UIKit
+
+A view controller can have the same queries as a view of SwiftUI. Since iOS 26, UIKit calls `updateProperties()` again when
+something that it reads changes, so the screen follows the database:
+
+```swift
+final class TracksViewController: UIViewController {
+    @FetchAll(Track.all, animation: .default) private var tracks
+    private let mapView = MKMapView()
+
+    override func updateProperties() {
+        super.updateProperties()
+        mapView.removeOverlays(mapView.overlays)
+        mapView.addOverlay(MKMultiPolyline(tracks.map(\.geometry)))
+    }
+}
+```
+
+Before iOS 26, use `$tracks.publisher`, and receive it on the main queue.
+
+The app of examples has four cases of UIKit:
+
+* [A map](Examples/CaseStudies/iOS/15-UIKit-MapView.swift): all the rows in one overlay, and only the points that the map shows
+* [Choose a point](Examples/CaseStudies/iOS/15-UIKit-PointPicker.swift): ask the database while the map moves, but not with
+  every movement
+* [Record a walk](Examples/CaseStudies/iOS/15-UIKit-WalkRecorder.swift): from the delegate of a `CLLocationManager` to a line
+  that the database measures
+* [A list](Examples/CaseStudies/iOS/15-UIKit-NearestList.swift): a `UICollectionView` that follows a query
 
 ### From a map to the database
 
@@ -1113,7 +1144,7 @@ A frame lasts 16 ms, or 8 ms with ProMotion. So use a `ForEach` for the rows tha
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 56 small examples, one idea each. 39 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 59 small examples, one idea each. 39 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude,
@@ -1134,7 +1165,8 @@ The others use what each platform does best:
 
 | Platform | Cases                                                                   |
 | -------- | ----------------------------------------------------------------------- |
-| iOS      | Record a track, a compass, follow a route, geofences, a map of UIKit    |
+| iOS      | Record a track, a compass, follow a route, geofences                    |
+| UIKit    | A map, choose a point, record a walk, a list that follows a query       |
 | watchOS  | Around me, a compass on the wrist, record a hike with elevation         |
 | macOS    | Import GeoJSON files, an SQL console, coordinate reference systems      |
 | tvOS     | A read-only database inside the app, a city dashboard, a guided tour    |

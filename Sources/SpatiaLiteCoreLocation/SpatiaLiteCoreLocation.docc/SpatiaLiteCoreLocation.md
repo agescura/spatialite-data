@@ -38,6 +38,14 @@ final class RecorderViewController: UIViewController, @MainActor CLLocationManag
 }
 ```
 
+To try it at home, give the delegate a walk that is already in the database. A `Geometry<LineStringZM>` has its `locations`:
+
+```swift
+for location in walk.path.locations {
+    locationManager(manager, didUpdateLocations: [location])
+}
+```
+
 ### With an asynchronous sequence
 
 ```swift

@@ -252,6 +252,11 @@ extension DependencyValues {
         migrator.registerMigration("Create buildings") { db in
             try Building.createTable(db)
         }
+        #if os(iOS)
+            migrator.registerMigration("Create recorded walks") { db in
+                try RecordedWalk.createTable(db)
+            }
+        #endif
         try migrator.migrate(database)
 
         defaultDatabase = database

@@ -76,13 +76,18 @@ work, use an iPhone.
 
 ## Cases for one platform
 
+The ones of UIKit run on an iPhone or an iPad.
+
 | Platform | Case                                                                   | What it shows                                                      |
 | -------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | iOS      | [Record a track](iOS/10-iOS-RecordTrack.swift)                         | Record where you walk, while the database measures it              |
 | iOS      | [Compass to the nearest place](iOS/10-iOS-Compass.swift)               | Point an arrow at the closest place                                |
 | iOS      | [Follow a route](iOS/10-iOS-FollowRoute.swift)                         | See how much is left, and when you leave the route                 |
 | iOS      | [Geofences without the limit of 20](iOS/10-iOS-Geofences.swift)        | Watch the closest places, out of thousands                         |
-| iOS      | [A map of UIKit](iOS/10-iOS-MapView.swift)                             | Show geometries on an `MKMapView`, and load only what it shows     |
+| UIKit    | [A map of UIKit](iOS/15-UIKit-MapView.swift)                           | Show geometries on an `MKMapView`, and load only what it shows     |
+| UIKit    | [Choose a point on the map](iOS/15-UIKit-PointPicker.swift)            | Say what is in the middle of a map while it moves                  |
+| UIKit    | [Record with a location manager](iOS/15-UIKit-WalkRecorder.swift)      | Turn the locations of a delegate into a line with time             |
+| UIKit    | [A list that follows a query](iOS/15-UIKit-NearestList.swift)          | Show the closest places in a `UICollectionView`                    |
 | watchOS  | [Around me](watchOS/11-watchOS-AroundMe.swift)                         | See what is close with a glance at the wrist                       |
 | watchOS  | [Compass to the next place](watchOS/11-watchOS-Compass.swift)          | Visit many places one after another                                |
 | watchOS  | [Record a hike](watchOS/11-watchOS-RecordHike.swift)                   | Record the elevation, and keep only the points that matter         |

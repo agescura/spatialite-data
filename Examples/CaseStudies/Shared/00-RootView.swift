@@ -150,8 +150,19 @@ struct RootView: View {
                         NavigationLink("Geofences without the limit of 20") {
                             GeofencesView()
                         }
+                    }
+                    Section("UIKit") {
                         NavigationLink("A map of UIKit") {
                             MapViewView()
+                        }
+                        NavigationLink("Choose a point on the map") {
+                            PointPickerView()
+                        }
+                        NavigationLink("Record with a location manager") {
+                            WalkRecorderView()
+                        }
+                        NavigationLink("A list that follows a query") {
+                            NearestListView()
                         }
                     }
                 #endif
