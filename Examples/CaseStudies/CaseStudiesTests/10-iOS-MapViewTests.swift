@@ -29,11 +29,14 @@
                 #expect(first.count > 20)
                 #expect(first.count < 400)
 
-                // The ones that are still on the map are the same objects, and the others are gone.
                 controller.mapView.centerCoordinate.longitude += 0.01
                 let second = try await stops(of: controller, in: database)
-                #expect(!first.isDisjoint(with: second))
-                #expect(!first.isSubset(of: second))
+                let still = Set(first.keys).intersection(second.keys)
+                #expect(!still.isEmpty)
+                #expect(still.count < first.count)
+                #expect(still.count < second.count)
+                // The ones that are still on the map are the same objects, so they do not blink.
+                #expect(still.allSatisfy { first[$0] === second[$0] })
             }
         }
 
@@ -91,14 +94,20 @@
         private func stops(
             of controller: CityMapViewController,
             in database: any DatabaseReader
-        ) async throws -> Set<ObjectIdentifier> {
+        ) async throws -> [String: MKPointAnnotation] {
             controller.mapView(controller.mapView, regionDidChangeAnimated: false)
-            await controller.loading?.value
+            // The map can say once more that it has moved, and then there is another task.
+            var loaded: Task<Void, Never>?
+            while let loading = controller.loading, loading != loaded {
+                await loading.value
+                loaded = loading
+            }
+            // Nothing can move between these two lines, because there is no await.
             let frame = SearchFrame.region(controller.mapView.region)
+            let annotations = controller.mapView.annotations.compactMap { $0 as? MKPointAnnotation }
             let ids = try await database.read { try BusStop.inside(frame).fetchAll($0) }.map(\.id)
-            let annotations = controller.mapView.annotations
-            #expect(Set(annotations.compactMap { $0.title ?? nil }) == Set(ids.map { "Bus stop \($0)" }))
-            return Set(annotations.map { ObjectIdentifier($0) })
+            #expect(Set(annotations.compactMap(\.title)) == Set(ids.map { "Bus stop \($0)" }))
+            return Dictionary(uniqueKeysWithValues: annotations.map { ($0.title ?? "", $0) })
         }
 
         private func withController(

@@ -21,11 +21,11 @@
                 MapGeometry(area).foregroundStyle(.red)
             }
             defer { window.close() }
-            let overlays = mapView.overlays.map(ObjectIdentifier.init)
+            let overlays = mapView.overlays
             #expect(overlays.count == 4)
             model.updates += 1
             await settle()
-            #expect(mapView.overlays.map(ObjectIdentifier.init) == overlays)
+            #expect(areTheSame(mapView.overlays, overlays))
         }
 
         @available(macOS 14.0, *)
@@ -35,17 +35,17 @@
                 MapGeometries(model.streets, geometry: \.path).stroke(model.color, lineWidth: 2)
             }
             defer { window.close() }
-            let overlays = mapView.overlays.map(ObjectIdentifier.init)
+            let overlays = mapView.overlays
             #expect(overlays.count == 4)
 
             // The query gives the same rows again, with another name.
             model.streets = (0..<4).map { Street(id: $0, name: "New", path: Geometry(line($0))) }
             await settle()
-            #expect(mapView.overlays.map(ObjectIdentifier.init) == overlays)
+            #expect(areTheSame(mapView.overlays, overlays))
 
             model.streets[1].path = Geometry(line(7))
             model.streets.removeLast()
-            await settle()
+            await wait { mapView.overlays.count == 3 }
             #expect(mapView.overlays.count == 3)
             #expect(mapView.overlays.contains { abs($0.coordinate.latitude - 41.45) < 1e-6 })
         }
@@ -64,7 +64,7 @@
             }
             #expect(try red() < 0.5)
             model.color = .red
-            await settle()
+            await wait { (try? red()) ?? 0 > 0.5 }
             #expect(try red() > 0.5)
         }
 
@@ -100,7 +100,7 @@
             model.frames = []
             model.cancelled = 0
             let bodies = model.bodies
-            for latitudeDelta in [0.3, 0.2, 0.02, 0.01, 0.2] {
+            for (index, latitudeDelta) in [0.3, 0.2, 0.02, 0.01, 0.2].enumerated() {
                 mapView.setRegion(
                     MKCoordinateRegion(
                         center: CLLocationCoordinate2D(latitude: 41.4, longitude: 2.17),
@@ -108,8 +108,9 @@
                     ),
                     animated: false
                 )
-                await settle()
+                await wait { model.frames.count > index && model.cancelled > index }
             }
+            await settle()
             #expect(model.answers.suffix(2) == [true, false])
             #expect(model.answers.count <= 3)
             #expect(model.frames.count == 5)
@@ -181,16 +182,27 @@
         window.isReleasedWhenClosed = false
         window.contentView = view
         window.orderFrontRegardless()
-        for _ in 0..<50 {
-            await settle()
-            if let mapView = mapView(in: view), !mapView.overlays.isEmpty { break }
-        }
+        await wait { mapView(in: view)?.overlays.isEmpty == false }
         await settle()
         return (window, try #require(mapView(in: view)))
     }
 
+    /// A moment, to see that nothing happens.
     private func settle() async {
         try? await Task.sleep(for: .milliseconds(150))
+    }
+
+    /// Until something happens. A busy computer can need some seconds, and then the test says what is missing.
+    @MainActor
+    private func wait(until isDone: () -> Bool) async {
+        for _ in 0..<500 where !isDone() {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// The test has the first overlays, so another one cannot be in the same place of the memory.
+    private func areTheSame(_ overlays: [any MKOverlay], _ others: [any MKOverlay]) -> Bool {
+        overlays.count == others.count && zip(overlays, others).allSatisfy { $0 === $1 }
     }
 
     @MainActor
