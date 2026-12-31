@@ -306,6 +306,27 @@ import Testing
         #expect(place != nil && place == there)
     }
 
+    @Test(arguments: [1, 2, 4])
+    func thePositionsHaveANumber(number: Int) throws {
+        try expectSameRows(
+            Ride.order(by: \.id).select {
+                ($0.path.position(number: number).wkt(), $0.path.position(number: number).measure(), $0.path.positionCount())
+            },
+            "SELECT AsText(ST_PointN(path, \(number))), ST_M(ST_PointN(path, \(number))), ST_NumPoints(path) FROM rides ORDER BY id",
+            in: database
+        )
+        let positions = try database.read { db in
+            try Ride.find(1).select {
+                ($0.path.position(number: $0.path.positionCount()).asGeometry(), $0.path.position(number: 0).asGeometry())
+            }
+            .fetchOne(db)
+        }
+        #expect(positions?.0?.coordinates == line.coordinates.last)
+        #expect(positions?.1 == nil)
+        let beyond = try database.read { try Ride.find(1).select { $0.path.position(number: 5).asGeometry() }.fetchOne($0) }
+        #expect(beyond == .some(nil))
+    }
+
     @Test func aStopIsInThePortion() throws {
         let path = measured("LINESTRING M(0 0 0, 10 0 10, 10 0 60, 20 0 70)")
         #expect(try text(path.portion(to: 0.5)) == "LINESTRING M(0 0 0, 10 0 10, 10 0 60)")

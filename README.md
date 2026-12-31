@@ -437,7 +437,9 @@ let repaired = try database.write { try $0.repairSpatialIndexes() } // [SpatialI
 The shape is `Point`, `LineString`, `Polygon`, one of their `Multi` versions, or `GeometryCollection` for any mix of them.
 `PointZ`, `LineStringZ`, `PolygonZ` and their `Multi` versions also store the elevation of each position. A line that is cut,
 simplified or joined keeps it, and an area does not. The distances, the lengths and the areas are the ones on the map, so
-the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down.
+the elevation does not change them. `ascent()` and `descent()` say how many meters a line goes up and down, and
+`minElevation()` and `maxElevation()` its lowest and highest position. `positionCount()` says how many positions any geometry
+has, and `byteCount()` how much it takes in the database.
 `PointM`, `LineStringM` and `MultiLineStringM` store a measure instead, for example [the time](#tracks-with-time), and
 `PointZM`, `LineStringZM` and `MultiLineStringZM` store both.
 
@@ -512,7 +514,7 @@ whole: SpatiaLite would lose some of its areas. Repair each `Polygon` on its own
 area, also on it. `closestPoint(to:)` returns the point of a line or an area that is closest to another point:
 
 ```swift
-let here = Geometry<Point>(Coordinate(latitude: 41.387, longitude: 2.17))
+let here = Coordinate(latitude: 41.387, longitude: 2.17).point // Geometry<Point>
 
 let distances = try Track
     .select { $0.geometry.distance(to: here) }
@@ -706,6 +708,8 @@ an arrow on a map:
 let end = Coordinate(latitude: 41.387, longitude: 2.17).destination(meters: 500, bearing: 90)
 ```
 
+`bearing(to:)` of a `Coordinate` gives the direction to another one without a query, and `CompassPoint(bearing:)` its name.
+
 The name of a section can also come from another table. Here it is a text, so `@FetchAll` can read it:
 
 ```swift
@@ -803,26 +807,31 @@ let (place, halfHour, time) = try Ride
     .find(1)
     .select {
         (
-            $0.path.point(atMeasure: noon).asGeometry(),
-            $0.path.portion(fromMeasure: noon, toMeasure: noon + 1_800).asGeometry(),
+            $0.path.point(at: noon).asGeometry(), // noon is a Date
+            $0.path.portion(from: noon, to: noon + 1_800).asGeometry(),
             $0.path.transform(to: zone).measure(closestTo: here.transform(to: zone)) // when somebody passed by
         )
     }
     .fetchOne(db) ?? (nil, nil, nil)
 ```
 
-* `point(atMeasure:)` calculates what is between two positions, and `portion(fromMeasure:toMeasure:)` only has the positions
-  of the line.
+* A measure is a number. For a time, it is the seconds since 1970: `MeasuredCoordinate(_:date:)` writes it, `date` reads it,
+  and `point(at:)` and `portion(from:to:)` take dates. With any other measure, use `point(atMeasure:)` and
+  `portion(fromMeasure:toMeasure:)`. The result of `measure(closestTo:)` is always a number.
+* `point(at:)` calculates what is between two positions, and `portion(from:to:)` only has the positions of the line.
 * The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
-  time, `point(atMeasure:)` is `nil`.
-* `simplify(tolerance:)`, `portion(from:to:)` and `point(at:)` also keep the measures. A simplified line only has the points
-  that say where it goes, so a stop in the middle of a straight street can disappear, and with it the time that it took.
+  time, `point(at:)` is `nil`.
+* `position(number:)` gives one of the positions as it was recorded, the first one is 1. A recursive query can go through all of
+  them, for example to find where somebody stopped.
+* `simplify(tolerance:)`, and `portion(from:to:)` and `point(at:)` with fractions, also keep the measures. A simplified line
+  only has the points that say where it goes, so a stop in the middle of a straight street can disappear, and with it the
+  time that it took.
 * The functions that cut a line where it crosses something, as `intersection(_:)`, `difference(_:)` or `union()`, give a line
   without measures: where a track crosses itself, somebody was there at two times.
 * `geoJSON()`, `kml()` and `gml()` do not write the measures. `NamedGeometry.gpx(_:)` writes them as the time of the track, and
   `fromGPX(_:)` and `fromKML(_:)` read it.
 * With `LineStringZM`, each position is an `ElevatedMeasuredCoordinate`, and the results also have the elevation:
-  `point(atMeasure:)` says where somebody was and how high, and `ascent()` works too.
+  `point(at:)` says where somebody was and how high, and `ascent()` works too.
 
 ### GeoJSON
 

@@ -14,6 +14,22 @@ public struct Coordinate: Hashable, Sendable {
 }
 
 extension Coordinate {
+    /// The point of the coordinate, for the functions of a query: `$0.location.distance(to: here.point)`.
+    public var point: Geometry<Point> {
+        Geometry(self)
+    }
+
+    /// The direction to another coordinate, in degrees from the north: the east is 90. It is `nil` if both are the same place.
+    /// It is what `bearing(to:)` gives in a query, for the coordinates that are already in memory.
+    public func bearing(to other: Coordinate) -> Double? {
+        let (start, end) = (latitude * .pi / 180, other.latitude * .pi / 180)
+        let turn = (other.longitude - longitude) * .pi / 180
+        let x = sin(turn) * cos(end)
+        let y = cos(start) * sin(end) - sin(start) * cos(end) * cos(turn)
+        guard x != 0 || y != 0 else { return nil }
+        return atan2(x, y) * 180 / .pi + (x < 0 ? 360 : 0)
+    }
+
     /// The place where somebody is after some meters in a direction, on the WGS 84 ellipsoid. For example, it is the end of an
     /// arrow on a map, or the place that somebody points at with a compass.
     ///

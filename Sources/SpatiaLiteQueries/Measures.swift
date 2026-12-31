@@ -4,7 +4,7 @@ import StructuredQueriesCore
 public struct MeasuredCoordinate: Hashable, Sendable {
     /// The position on the map.
     public var coordinate: Coordinate
-    /// The number of the position. For a time, it can be the `timeIntervalSince1970` of a `Date`.
+    /// The number of the position. For a time, it is the seconds since 1970, and `date` reads it.
     public var measure: Double
 
     public init(_ coordinate: Coordinate, measure: Double) {
