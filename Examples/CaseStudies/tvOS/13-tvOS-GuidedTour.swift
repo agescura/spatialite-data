@@ -94,7 +94,7 @@
         var heading: Double {
             guard stops.count > 1 else { return 0 }
             let start = min(step, stops.count - 2)
-            return stops[start].bearing(to: stops[start + 1])
+            return stops[start].bearing(to: stops[start + 1]) ?? 0
         }
 
         func tourChanged() async {

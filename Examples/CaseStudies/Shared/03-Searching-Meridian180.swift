@@ -25,7 +25,7 @@ private let readMe = """
 struct Port: Identifiable, Equatable {
     let id: Int
     var name = ""
-    var location: Geometry<SpatiaLiteQueries.Point>
+    var location: Geometry<Point>
 }
 
 extension Port {
@@ -56,7 +56,7 @@ extension Port {
         .execute(db)
     }
 
-    private static func point(_ latitude: Double, _ longitude: Double) -> Geometry<SpatiaLiteQueries.Point> {
+    private static func point(_ latitude: Double, _ longitude: Double) -> Geometry<Point> {
         Geometry(Coordinate(latitude: latitude, longitude: longitude))
     }
 
@@ -121,11 +121,7 @@ struct Meridian180View: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Search", selection: $search) {
-                    ForEach(PortSearch.allCases, id: \.self) { search in
-                        Text(search.rawValue)
-                    }
-                }
+                Picker("Search", selection: $search)
                 map
             }
             Section("Found") {
@@ -157,8 +153,7 @@ struct Meridian180View: View {
             places(notFound, color: .gray)
             places(found, color: .blue)
         }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
+        .mapRow()
     }
 
     private func places(_ ports: [Port], color: Color) -> some MapContent {

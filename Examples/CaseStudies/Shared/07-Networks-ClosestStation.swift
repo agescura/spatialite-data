@@ -53,7 +53,7 @@ extension Station {
 @Selection
 struct ServedCorner: Identifiable, Equatable {
     let id: Corner.ID
-    let location: Geometry<SpatiaLiteQueries.Point>
+    let location: Geometry<Point>
     let stationID: Station.ID
     let minutes: Double
     let stationInAStraightLineID: Station.ID
@@ -143,11 +143,7 @@ struct ClosestStationView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Closest station", selection: $way) {
-                    ForEach(Way.allCases, id: \.self) { way in
-                        Text(way.rawValue)
-                    }
-                }
+                Picker("Closest station", selection: $way)
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
                     MapGeometries(streets, geometry: \.path)
                         .stroke(.gray, lineWidth: 1)
@@ -157,8 +153,7 @@ struct ClosestStationView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
                 LabeledContent("Corners with another station", value: "\(differentCorners)")
             }
             Section("Stations") {
@@ -210,7 +205,7 @@ struct ClosestStationView: View {
         guard way == .onFoot, let longest = corners.map(\.minutes).max() else {
             return "\(corners.count) corners"
         }
-        return "\(corners.count) corners, \(longest.formatted(.number.precision(.fractionLength(0...1)))) min"
+        return "\(corners.count) corners, \(longest.formatted(.minutes))"
     }
 
     private func color(of id: Station.ID) -> Color {

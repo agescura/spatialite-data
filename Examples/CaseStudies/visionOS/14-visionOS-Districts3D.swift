@@ -30,7 +30,7 @@
     struct DistrictBlock: Identifiable, Equatable {
         let id: District.ID
         let name: String
-        let boundary: SpatialGeometry<SpatiaLiteQueries.Polygon, ETRS89UTM31N>
+        let boundary: SpatialGeometry<Polygon, ETRS89UTM31N>
         let value: Double
     }
 
@@ -156,11 +156,7 @@
             }
             .toolbar {
                 ToolbarItem(placement: .bottomOrnament) {
-                    Picker("Height", selection: $value) {
-                        ForEach(BlockValue.allCases, id: \.self) { value in
-                            Text(value.rawValue)
-                        }
-                    }
+                    Picker("Height", selection: $value)
                     .pickerStyle(.segmented)
                     .frame(width: 480)
                 }

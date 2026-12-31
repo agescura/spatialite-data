@@ -8,7 +8,7 @@ import SQLiteData
 struct Place: Identifiable, Equatable {
     let id: Int
     var name = ""
-    var location: Geometry<SpatiaLiteQueries.Point>
+    var location: Geometry<Point>
 }
 
 @Table
@@ -22,7 +22,7 @@ struct Route: Identifiable, Equatable {
 struct District: Identifiable, Equatable {
     let id: Int
     var name = ""
-    var boundary: Geometry<SpatiaLiteQueries.Polygon>
+    var boundary: Geometry<Polygon>
 }
 
 extension DependencyValues {

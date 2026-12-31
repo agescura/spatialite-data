@@ -146,8 +146,8 @@
                     .focusSection()
                     VStack(alignment: .leading, spacing: 20) {
                         figure("\(totals.places.count)", "places")
-                        figure("\(Int(totals.routesLength.rounded())) m", "of routes")
-                        figure("\(Int((totals.area / 10_000).rounded())) ha", "of area")
+                        figure(totals.routesLength.formatted(.meters), "of routes")
+                        figure(totals.area.formatted(.hectares), "of area")
                     }
                     .frame(width: 340, alignment: .leading)
                     VStack {

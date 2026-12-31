@@ -30,7 +30,7 @@ struct WalkStep: Equatable {
 
 @Selection
 struct ExploredSquare: Equatable {
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>?
+    let boundary: Geometry<Polygon>?
     /// The first walk that went there.
     let routeID: Route.ID
 }
@@ -150,7 +150,7 @@ struct ExploredSquaresView: View {
                 }
                 Picker("Side of each square", selection: $request.side) {
                     ForEach([100.0, 250, 500], id: \.self) { side in
-                        Text("\(side.formatted()) m")
+                        Text(side, format: .meters)
                     }
                 }
                 LabeledContent("Squares", value: "\(exploration.squares.count)")
@@ -173,8 +173,7 @@ struct ExploredSquaresView: View {
                             .stroke(color(of: walk.id), lineWidth: 2)
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             Section("New squares of each walk") {
                 ForEach(walks) { walk in

@@ -6,11 +6,13 @@ import Testing
 @testable import CaseStudies
 
 struct CrossedPathsTests {
+    private let start = TimedHike.start.timeIntervalSince1970
+
     // On the piece where they meet, the first one takes 9 minutes from the minute 13, and the second one
     // 6 minutes from the minute 20: both are at the same place after 20.8 minutes.
     @Test func theyMeetOnTheWay() throws {
         let closest = try #require(try encounters(minutesLater: 0).closest)
-        #expect(abs(closest.time - TimedHike.start - 20.8 * 60) <= Encounter.secondsInEachStep)
+        #expect(abs(closest.time - start - 20.8 * 60) <= Encounter.secondsInEachStep)
         #expect(try #require(closest.meters) < 15)
         let elevation = try #require(closest.place).coordinates.elevation
         #expect(elevation > 72 && elevation < 120)
@@ -20,7 +22,7 @@ struct CrossedPathsTests {
     // minutes later, it takes 10 for the same piece from the minute 25: they meet after 30 minutes.
     @Test func theyMeetSomewhereElseIfOneLeavesLater() throws {
         let closest = try #require(try encounters(minutesLater: 15).closest)
-        #expect(abs(closest.time - TimedHike.start - 30 * 60) <= Encounter.secondsInEachStep)
+        #expect(abs(closest.time - start - 30 * 60) <= Encounter.secondsInEachStep)
         #expect(try #require(closest.meters) < 15)
     }
 
@@ -32,8 +34,8 @@ struct CrossedPathsTests {
     @Test func theMomentsAreTheOnesWhenBothAreOnTheWay() throws {
         let encounters = try encounters(minutesLater: 0)
         #expect(encounters.count == 25 * 60 / 5 + 1)
-        #expect(encounters.first?.time == TimedHike.start + 600)
-        #expect(encounters.last?.time == TimedHike.start + 35 * 60)
+        #expect(encounters.first?.time == start + 600)
+        #expect(encounters.last?.time == start + 35 * 60)
         #expect(encounters.allSatisfy { $0.meters != nil && $0.place != nil })
     }
 

@@ -28,9 +28,9 @@
     struct RouteProgress: Equatable {
         let path: Geometry<LineString>
         let left: Geometry<LineString>?
-        let start: Geometry<SpatiaLiteQueries.Point>
-        let end: Geometry<SpatiaLiteQueries.Point>
-        let closest: Geometry<SpatiaLiteQueries.Point>?
+        let start: Geometry<Point>
+        let end: Geometry<Point>
+        let closest: Geometry<Point>?
         let distance: Double
         let fraction: Double?
         let length: Double
@@ -67,7 +67,7 @@
             along id: Route.ID,
             isReversed: Bool
         ) -> Select<RouteProgress, Route, ()> {
-            let point = Geometry<SpatiaLiteQueries.Point>(position)
+            let point = position.point
             let srid = SRID.utm(around: position)
             return Route.find(id).select {
                 let path = isReversed ? $0.path.reverse().asGeometry() : SQLQueryExpression($0.path)
@@ -165,8 +165,8 @@
                                 Text(progress.fraction ?? 0, format: .percent.precision(.fractionLength(0)))
                             }
                         }
-                        LabeledContent("Left", value: "\(Int(progress.remaining.rounded())) m")
-                        LabeledContent("From the route", value: "\(Int(progress.distance.rounded())) m")
+                        LabeledContent("Left", value: progress.remaining, format: .meters)
+                        LabeledContent("From the route", value: progress.distance, format: .meters)
                         Label(
                             progress.isOffRoute ? "You left the route" : "You are on the route",
                             systemImage: progress.isOffRoute ? "exclamationmark.triangle" : "checkmark"
@@ -201,8 +201,7 @@
                     point(.blue)
                 }
             }
-            .frame(height: .mapHeight)
-            .listRowInsets(EdgeInsets())
+            .mapRow()
         }
 
         private func point(_ color: Color) -> some View {

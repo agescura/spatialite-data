@@ -12,7 +12,7 @@ struct TimedHikeTests {
         #expect(abs(position.coordinate.latitude - 41.3698) < 0.000_001)
         #expect(abs(position.coordinate.longitude - 2.1527) < 0.000_001)
         #expect(abs(position.elevation - 62.5) < 0.001)
-        #expect(position.measure == TimedHike.start + 240)
+        #expect(position.date == TimedHike.start + 240)
     }
 
     @Test(arguments: [(1, 0.0), (1, 4), (1, 18), (1, 25), (1, 35), (1, 38), (2, 10), (2, 18), (2, 25), (2, 35)])
@@ -27,7 +27,7 @@ struct TimedHikeTests {
                 try #sql(
                     """
                     SELECT ST_X(position), ST_Y(position), ST_Z(position) FROM (
-                        SELECT ST_TrajectoryInterpolatePoint(path, \(time)) AS position
+                        SELECT ST_TrajectoryInterpolatePoint(path, \(time.timeIntervalSince1970)) AS position
                         FROM timedHikes WHERE id = \(id)
                     )
                     """,
@@ -52,7 +52,7 @@ struct TimedHikeTests {
     }
 
     @Test func theLineGrowsWithTheTime() throws {
-        let points = try [0.0, 4, 10, 18, 25, 35].map { try moment(hike: 1, minutes: $0).line.count }
+        let points = try [0.0, 4, 10, 18, 25, 35].map { try moment(hike: 1, minutes: $0).line.coordinates.count }
         #expect(points == [2, 2, 3, 4, 5, 5])
     }
 
@@ -70,8 +70,9 @@ struct TimedHikeTests {
 
     @Test func generatesTheSQLInTheComment() {
         let path = #""timedHikes"."path""#
-        let time = TimedHike.start + 60
-        let done = "ST_CollectionExtract(ST_LocateBetween(\(path), \(TimedHike.start), \(time)), 2)"
+        let start = TimedHike.start.timeIntervalSince1970
+        let time = start + 60
+        let done = "ST_CollectionExtract(ST_LocateBetween(\(path), \(start), \(time)), 2)"
         func sum(_ height: String) -> String {
             """
             (SELECT (WITH RECURSIVE "parts"("part") AS (\
@@ -80,7 +81,7 @@ struct TimedHikeTests {
             """
         }
         #expect(
-            TimedHike.moment(id: 1, time: time).query.debugDescription == """
+            TimedHike.moment(id: 1, time: TimedHike.start + 60).query.debugDescription == """
                 SELECT ST_StartPoint(\(path)) AS "start", \
                 CASE WHEN \(time) BETWEEN ST_MinM(\(path)) AND ST_MaxM(\(path)) \
                 THEN ST_TrajectoryInterpolatePoint(\(path), \(time)) END AS "position", \

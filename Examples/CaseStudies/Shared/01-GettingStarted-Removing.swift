@@ -142,11 +142,7 @@ struct RemovingView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Remove", selection: $removal.thing) {
-                    ForEach(DatabaseRemoval.Thing.allCases, id: \.self) { thing in
-                        Text(thing.rawValue)
-                    }
-                }
+                Picker("Remove", selection: $removal.thing)
                 Toggle("With only SQL", isOn: $removal.isOnlySQL)
                 if removal.isOnlySQL {
                     Text(removal.thing.onlySQL)

@@ -81,12 +81,8 @@ struct GeoJSONView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Text", selection: $sample) {
-                    ForEach(GeoJSONSample.allCases, id: \.self) { sample in
-                        Text(sample.rawValue)
-                    }
-                }
-                code(sample.text)
+                Picker("Text", selection: $sample)
+                CodeText(sample.text)
             }
             Section("Read") {
                 if let geometry = parsed.geometry {
@@ -102,10 +98,10 @@ struct GeoJSONView: View {
             }
             if let geometry = parsed.geometry, let geoJSON = parsed.geoJSON, let wkt = parsed.wkt {
                 Section("GeoJSON") {
-                    code(geoJSON)
+                    CodeText(geoJSON)
                 }
                 Section("WKT") {
-                    code(wkt)
+                    CodeText(wkt)
                 }
                 Section("WKB") {
                     LabeledContent("Size", value: "\(geometry.wkb.count) bytes")
@@ -115,14 +111,6 @@ struct GeoJSONView: View {
         .formStyle(.grouped)
         .navigationTitle("GeoJSON")
         .task(id: sample) { await sampleChanged() }
-    }
-
-    private func code(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.monospaced())
-            #if os(tvOS)
-                .focusable()
-            #endif
     }
 
     private func sampleChanged() async {

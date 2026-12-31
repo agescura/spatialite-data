@@ -8,17 +8,17 @@ struct ElevationTests {
     @Test(arguments: [(1, 174.0, 10.0, 262.0), (2, 128, 158, 173)])
     func addsUpTheClimbs(id: Hike.ID, ascent: Double, descent: Double, highest: Double) throws {
         try withDatabase { db in
-            let profile = ElevationProfile(try #require(try Hike.projectedPath(id: id).fetchOne(db)))
-            #expect(abs(profile.ascent - ascent) < 0.001)
-            #expect(abs(profile.descent - descent) < 0.001)
-            #expect(abs(profile.highest - highest) < 0.001)
+            let hike = try #require(try Hike.measured(id: id).fetchOne(db))
+            #expect(abs(hike.ascent - ascent) < 0.001)
+            #expect(abs(hike.descent - descent) < 0.001)
+            #expect(abs(hike.highest - highest) < 0.001)
         }
     }
 
     @Test(arguments: [1, 2])
     func measuresAlmostTheSameAsTheEllipsoid(id: Hike.ID) throws {
         try withDatabase { db in
-            let profile = ElevationProfile(try #require(try Hike.projectedPath(id: id).fetchOne(db)))
+            let profile = ElevationProfile(try #require(try Hike.measured(id: id).fetchOne(db)).path)
             let geodesic = try #require(
                 try Hike
                     .where { $0.id.eq(id) }
@@ -31,7 +31,7 @@ struct ElevationTests {
 
     @Test func thePauseDoesNotCount() throws {
         try withDatabase { db in
-            let profile = ElevationProfile(try #require(try Hike.projectedPath(id: 1).fetchOne(db)))
+            let profile = ElevationProfile(try #require(try Hike.measured(id: 1).fetchOne(db)).path)
             #expect(profile.samples.map(\.part) == [0, 0, 0, 1, 1, 1, 1])
             #expect(profile.samples[2].meters == profile.samples[3].meters)
         }
@@ -46,9 +46,17 @@ struct ElevationTests {
     }
 
     @Test func generatesTheSQLInTheComment() {
+        func sum(_ height: String) -> String {
+            """
+            (WITH RECURSIVE "parts"("part") AS (\
+            SELECT 1 UNION ALL SELECT "part" + 1 FROM "parts" WHERE "part" < ST_NumGeometries("hikes"."path")) \
+            SELECT sum(\(height)(ST_GeometryN("hikes"."path", "part"))) FROM "parts")
+            """
+        }
         #expect(
-            Hike.projectedPath(id: 1).query.debugDescription == """
-                SELECT ST_Transform("hikes"."path", 25831)
+            Hike.measured(id: 1).query.debugDescription == """
+                SELECT ST_Transform("hikes"."path", 25831) AS "path", \(sum("UphillHeight")) AS "ascent", \
+                \(sum("DownhillHeight")) AS "descent", ST_MaxZ("hikes"."path") AS "highest"
                 FROM "hikes"
                 WHERE (("hikes"."id") = (1))
                 """

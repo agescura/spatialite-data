@@ -38,7 +38,7 @@ enum Pace: String, CaseIterable {
 struct Arrival: Identifiable, Equatable {
     let id: Place.ID
     let name: String
-    let location: Geometry<SpatiaLiteQueries.Point>
+    let location: Geometry<Point>
     /// In seconds, from midnight.
     let time: Double?
 }
@@ -120,12 +120,8 @@ struct ArrivalTimesView: View {
                         Text(time(hour * 3_600)).tag(hour * 3_600)
                     }
                 }
-                Picker("How", selection: $request.pace) {
-                    ForEach(Pace.allCases, id: \.self) { pace in
-                        Text(pace.rawValue)
-                    }
-                }
-                LabeledContent("Length", value: kilometers(value.meters))
+                Picker("How", selection: $request.pace)
+                LabeledContent("Length", value: value.meters, format: .kilometers)
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     MapGeometry(value.path)
                         .stroke(.blue, lineWidth: 5)
@@ -136,8 +132,7 @@ struct ArrivalTimesView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             Section("Arrives at") {
                 ForEach(Array(value.arrivals.enumerated()), id: \.element.id) { index, arrival in
@@ -152,10 +147,6 @@ struct ArrivalTimesView: View {
 
     private func time(_ seconds: Double) -> String {
         Duration.seconds((seconds / 60).rounded() * 60).formatted(.time(pattern: .hourMinute))
-    }
-
-    private func kilometers(_ meters: Double) -> String {
-        "\((meters / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
     }
 
     private func requestChanged() async {

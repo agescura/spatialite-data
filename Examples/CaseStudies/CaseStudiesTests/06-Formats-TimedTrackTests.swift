@@ -1,3 +1,4 @@
+import Foundation
 import SpatiaLiteQueries
 import SQLiteData
 import Testing
@@ -10,14 +11,14 @@ struct TimedTrackTests {
         let position = try #require(try ride(minutes: 1).moment?.position).coordinates
         #expect(abs(position.coordinate.latitude - 41.385675) < 0.000_001)
         #expect(abs(position.coordinate.longitude - 2.1704) < 0.000_001)
-        #expect(position.measure == Ride.start + 60)
+        #expect(position.date == Ride.start + 60)
     }
 
     @Test(arguments: [0.0, 2, 8, 15, 22, 32])
     func isWhereThePlainSQLSays(minutes: Double) throws {
         try withDatabase { db in
             let position = try #require(try RideAtATime(minutes: minutes).fetch(db).moment?.position)
-            let time = Ride.start + minutes * 60
+            let time = (Ride.start + minutes * 60).timeIntervalSince1970
             let (longitude, latitude) = try #require(
                 try #sql(
                     """
@@ -37,7 +38,7 @@ struct TimedTrackTests {
     func thePointsThatWereRecordedUntilThen(minutes: Double, count: Int) throws {
         let done = try ride(minutes: minutes).moment?.done?.coordinates ?? []
         #expect(done.joined().count == count)
-        #expect(done.joined().allSatisfy { $0.measure <= Ride.start + minutes * 60 })
+        #expect(done.joined().allSatisfy { $0.date <= Ride.start + minutes * 60 })
     }
 
     @Test(arguments: [-1.0, 33])
@@ -48,7 +49,7 @@ struct TimedTrackTests {
     @Test func thePlacesAreInTheOrderOfTheRide() throws {
         let places = try ride(minutes: 0).places
         #expect(places.map(\.id) == [1, 2, 3, 4, 6, 7])
-        let minutes = places.map { (($0.time ?? 0) - Ride.start) / 60 }
+        let minutes = places.map { (($0.time ?? 0) - Ride.start.timeIntervalSince1970) / 60 }
         for (minute, expected) in zip(minutes, [0.0, 4, 16, 19, 27, 32]) {
             #expect(abs(minute - expected) < 0.1)
         }
@@ -63,7 +64,7 @@ struct TimedTrackTests {
                 let wrong = try #require(try RideAtATime(id: 2, minutes: minutes).fetch(db).moment)
                 #expect(!wrong.isInOrder)
                 #expect(wrong.position == nil)
-                #expect(wrong.line.isEmpty)
+                #expect(wrong.line == nil)
             }
             // La Boqueria was before the Catedral.
             #expect(try RideAtATime(id: 2).fetch(db).places.map(\.id) == [1, 3, 2, 4, 6, 7])
@@ -82,11 +83,11 @@ struct TimedTrackTests {
 
     @Test func generatesTheSQLInTheComment() {
         #expect(
-            Ride.moment(id: 1, time: 60).query.debugDescription == """
+            Ride.moment(id: 1, time: Date(timeIntervalSince1970: 60)).query.debugDescription == """
                 SELECT ST_IsValidTrajectory("rides"."path") = 1 AS "isInOrder", \
                 CASE WHEN 60.0 BETWEEN ST_MinM("rides"."path") AND ST_MaxM("rides"."path") \
                 THEN ST_TrajectoryInterpolatePoint("rides"."path", 60.0) END AS "position", \
-                ST_CollectionExtract(ST_LocateBetween("rides"."path", 0.0, 60.0), 2) AS "done"
+                ST_CollectionExtract(ST_LocateBetween("rides"."path", 1790000000.0, 60.0), 2) AS "done"
                 FROM "rides"
                 WHERE (("rides"."id") = (1))
                 """

@@ -25,13 +25,13 @@
     @Table
     struct Fountain: Identifiable, Equatable {
         let id: Int
-        var location: Geometry<SpatiaLiteQueries.Point>
+        var location: Geometry<Point>
     }
 
     @Selection
     struct NearbyFountain: Identifiable, Equatable {
         let id: Int
-        let location: Geometry<SpatiaLiteQueries.Point>
+        let location: Geometry<Point>
         let distance: Double
     }
 
@@ -54,7 +54,7 @@
             _ center: Coordinate,
             meters: Double
         ) -> Select<NearbyFountain, Fountain, ()> {
-            let point = Geometry<SpatiaLiteQueries.Point>(center)
+            let point = center.point
             return
                 Fountain
                 .where { $0.location.isWithin(meters: meters, of: center) }
@@ -112,14 +112,10 @@
                         AboutView(readMe: readMe)
                     }
                     Section {
-                        Picker("Around", selection: $model.center) {
-                            ForEach(Center.allCases, id: \.self) { center in
-                                Text(center.rawValue)
-                            }
-                        }
+                        Picker("Around", selection: $model.center)
                         Picker("Radius", selection: $model.meters) {
                             ForEach([250.0, 500, 1_000], id: \.self) { meters in
-                                Text("\(Int(meters)) m")
+                                Text(meters, format: .meters)
                             }
                         }
                     } footer: {
@@ -127,7 +123,7 @@
                             Text(
                                 """
                                 \(model.fountains.count) fountains. The closest one is \
-                                \(Int(closest.distance.rounded())) m away.
+                                \(closest.distance.formatted(.meters)) away.
                                 """
                             )
                         }

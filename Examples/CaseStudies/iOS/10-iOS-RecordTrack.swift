@@ -143,15 +143,14 @@
                 }
                 if let track = model.track {
                     Section("Track") {
-                        LabeledContent("Length", value: meters(track.length))
+                        LabeledContent("Length", value: track.length, format: .meters)
                         LabeledContent("Parts", value: "\(track.path.coordinates.count)")
                         LabeledContent("Points", value: "\(track.path.coordinates.joined().count)")
                         Map {
                             MapGeometry(track.path)
                                 .stroke(.blue, lineWidth: 5)
                         }
-                        .frame(height: .mapHeight)
-                        .listRowInsets(EdgeInsets())
+                        .mapRow()
                         Button("Delete", role: .destructive) {
                             model.deleteButtonTapped()
                         }
@@ -161,10 +160,6 @@
             .formStyle(.grouped)
             .navigationTitle("Record a track")
             .task(id: model.isRecording) { await model.recordingChanged() }
-        }
-
-        private func meters(_ length: Double) -> String {
-            "\(length.formatted(.number.precision(.fractionLength(0)))) m"
         }
     }
 

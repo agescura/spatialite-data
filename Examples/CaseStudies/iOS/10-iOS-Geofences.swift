@@ -25,7 +25,7 @@
     @Table
     struct BusStop: Identifiable, Equatable {
         let id: Int
-        var location: Geometry<SpatiaLiteQueries.Point>
+        var location: Geometry<Point>
     }
 
     extension BusStop {
@@ -277,8 +277,7 @@
                                     .frame(width: 16, height: 16)
                             }
                         }
-                        .frame(height: .mapHeight)
-                        .listRowInsets(EdgeInsets())
+                        .mapRow()
                     }
                 }
                 if !model.arrivals.isEmpty {

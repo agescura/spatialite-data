@@ -30,7 +30,7 @@ enum SampleShape: String, CaseIterable {
 
     enum Outline {
         case line(Geometry<LineString>)
-        case area(Geometry<SpatiaLiteQueries.Polygon>)
+        case area(Geometry<Polygon>)
     }
 
     var outline: Outline {
@@ -89,8 +89,8 @@ enum SampleShape: String, CaseIterable {
 struct NamedDistrict: Identifiable, Equatable {
     let id: District.ID
     let name: String
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>
-    let namePosition: Geometry<SpatiaLiteQueries.Point>?
+    let boundary: Geometry<Polygon>
+    let namePosition: Geometry<Point>?
 }
 
 extension District {
@@ -187,7 +187,7 @@ struct ShapeRelations: FetchKeyRequest {
     struct Value: Equatable, Sendable {
         var districts: [ShapeRelation] = []
         var routes: [ShapeRelation] = []
-        var crossings: [Geometry<SpatiaLiteQueries.Point>] = []
+        var crossings: [Geometry<Point>] = []
     }
 
     var shape = SampleShape.busLine
@@ -222,11 +222,7 @@ struct CrossingsView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Shape", selection: $request.shape) {
-                    ForEach(SampleShape.allCases, id: \.self) { shape in
-                        Text(shape.rawValue)
-                    }
-                }
+                Picker("Shape", selection: $request.shape)
                 map
             }
             section("Crosses", \.crosses)
@@ -273,8 +269,7 @@ struct CrossingsView: View {
                 }
             }
         }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
+        .mapRow()
     }
 
     private func section(_ title: String, _ relation: KeyPath<ShapeRelation, Bool>) -> some View {

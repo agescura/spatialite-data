@@ -88,7 +88,7 @@
             let place = UICollectionView.CellRegistration<UICollectionViewListCell, NearestPlace> { cell, _, place in
                 var content = UIListContentConfiguration.valueCell()
                 content.text = place.name
-                content.secondaryText = "\(Int(place.distance.rounded())) m"
+                content.secondaryText = place.distance.formatted(.meters)
                 cell.contentConfiguration = content
             }
             return UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] view, path, item in
@@ -122,11 +122,7 @@
                 .ignoresSafeArea()
                 .navigationTitle("The closest places")
                 .toolbar {
-                    Picker("From", selection: $center) {
-                        ForEach(Center.allCases, id: \.self) { center in
-                            Text(center.rawValue)
-                        }
-                    }
+                    Picker("From", selection: $center)
                 }
         }
     }

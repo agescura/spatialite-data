@@ -26,7 +26,7 @@ enum ETRS89UTM31N: StoredReference, MetricReference {
 @Table
 struct ProjectedDistrict: Identifiable, Equatable {
     let id: District.ID
-    var boundary: SpatialGeometry<SpatiaLiteQueries.Polygon, ETRS89UTM31N>
+    var boundary: SpatialGeometry<Polygon, ETRS89UTM31N>
 }
 
 extension ProjectedDistrict {
@@ -61,7 +61,7 @@ extension ProjectedDistrict {
 struct DistrictArea: Identifiable, Equatable {
     let id: District.ID
     let name: String
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>
+    let boundary: Geometry<Polygon>
     let ellipsoid: Double?
     let projected: Double?
     let stored: Double?
@@ -126,25 +126,21 @@ struct AreaAndProjectionView: View {
             if let district = districts.first(where: { $0.id == districtID }) {
                 Section("Area") {
                     if let ellipsoid = district.ellipsoid {
-                        LabeledContent("On the ellipsoid", value: squareMeters(ellipsoid))
+                        LabeledContent("On the ellipsoid", value: ellipsoid, format: .squareMeters)
                     }
                     if let projected = district.projected {
-                        LabeledContent("Projected to UTM", value: squareMeters(projected))
+                        LabeledContent("Projected to UTM", value: projected, format: .squareMeters)
                     }
                     if let stored = district.stored {
-                        LabeledContent("Stored in ETRS89", value: squareMeters(stored))
+                        LabeledContent("Stored in ETRS89", value: stored, format: .squareMeters)
                     }
-                    LabeledContent("In Swift", value: squareMeters(district.squareMeters))
+                    LabeledContent("In Swift", value: district.squareMeters, format: .squareMeters)
                     LabeledContent("In degrees", value: squareDegrees(district.degrees))
                 }
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Areas")
-    }
-
-    private func squareMeters(_ area: Double) -> String {
-        "\(area.formatted(.number.precision(.fractionLength(0)))) m²"
     }
 
     private func squareDegrees(_ area: Double) -> String {

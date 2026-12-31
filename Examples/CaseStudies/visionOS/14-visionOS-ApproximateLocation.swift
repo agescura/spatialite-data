@@ -25,7 +25,7 @@
     struct ProbablePlace: Identifiable, Equatable {
         let id: Place.ID
         let name: String
-        let location: Geometry<SpatiaLiteQueries.Point>
+        let location: Geometry<Point>
         let distance: Double
         let isSure: Bool
     }
@@ -50,7 +50,7 @@
             _ position: Position,
             meters: Double
         ) -> Select<ProbablePlace, Place, ()> {
-            let point = Geometry<SpatiaLiteQueries.Point>(position.coordinate)
+            let point = position.coordinate.point
             return
                 Place
                 .where {
@@ -128,14 +128,10 @@
                     AboutView(readMe: readMe)
                 }
                 Section {
-                    Picker("Position", selection: $model.source) {
-                        ForEach(ApproximateLocationModel.Source.allCases, id: \.self) { source in
-                            Text(source.rawValue)
-                        }
-                    }
+                    Picker("Position", selection: $model.source)
                     Picker("Radius", selection: $model.meters) {
                         ForEach([250.0, 500, 1_000], id: \.self) { meters in
-                            Text("\(Int(meters)) m")
+                            Text(meters, format: .meters)
                         }
                     }
                 } footer: {
@@ -144,7 +140,7 @@
                     }
                 }
                 if let position = model.position {
-                    Section("\(Int(model.meters)) m, ± \(Int(position.accuracy.rounded())) m") {
+                    Section("\(model.meters.formatted(.meters)), ± \(position.accuracy.formatted(.meters))") {
                         Map(position: .constant(.region(region(position))), interactionModes: []) {
                             MapCircle(center: position.coordinate, radius: model.meters + position.accuracy)
                                 .foregroundStyle(.gray.opacity(0.4))
@@ -158,7 +154,7 @@
                         .frame(height: .mapHeight)
                         ForEach(model.places) { place in
                             LabeledContent {
-                                Text("\(Int(place.distance.rounded())) m")
+                                Text(place.distance, format: .meters)
                             } label: {
                                 Label(
                                     place.name,

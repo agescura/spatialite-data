@@ -22,7 +22,7 @@ private let readMe = """
 struct PlaceOnTheWay: Identifiable, Equatable {
     let id: Int
     let name: String
-    let location: Geometry<SpatiaLiteQueries.Point>
+    let location: Geometry<Point>
     /// From the start of the route.
     let position: Double?
     /// From the route to the place.
@@ -105,7 +105,7 @@ struct OnTheWayView: View {
                 }
                 Picker("Not farther than", selection: $meters) {
                     ForEach([100.0, 500, 750], id: \.self) { meters in
-                        Text("\(Int(meters)) m")
+                        Text(meters, format: .meters)
                     }
                 }
             }
@@ -117,7 +117,7 @@ struct OnTheWayView: View {
             ForEach(sections) { section in
                 Section(title(of: section.name)) {
                     ForEach(section) { place in
-                        LabeledContent(place.name, value: "\(Int(place.distance.rounded())) m away")
+                        LabeledContent(place.name, value: "\(place.distance.formatted(.meters)) away")
                     }
                 }
             }
@@ -135,8 +135,7 @@ struct OnTheWayView: View {
                 Marker(place.name, coordinate: place.location)
             }
         }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
+        .mapRow()
     }
 
     private func title(of start: Double?) -> String {

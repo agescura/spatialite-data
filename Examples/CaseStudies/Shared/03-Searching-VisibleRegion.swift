@@ -44,7 +44,7 @@ extension Place {
 
     // SELECT Extent("places"."location")
     // FROM "places"
-    static var extent: Select<Geometry<SpatiaLiteQueries.Polygon>?, Place, ()> {
+    static var extent: Select<Geometry<Polygon>?, Place, ()> {
         Place.select { $0.location.extent().asGeometry() }
     }
 }
@@ -56,21 +56,13 @@ struct VisibleRegionView: View {
     @FetchOne(Place.count()) private var total = 0
     @FetchOne(Place.extent) private var extent
 
-    private var interactionModes: MapInteractionModes {
-        #if os(tvOS) || os(watchOS)
-            []
-        #else
-            .all
-        #endif
-    }
-
     var body: some View {
         Form {
             Section {
                 AboutView(readMe: readMe)
             }
             Section {
-                Map(position: $position, interactionModes: interactionModes) {
+                Map(position: $position, interactionModes: .ofThisDevice) {
                     ForEach(places) { place in
                         Marker(place.name, coordinate: place.location)
                     }
@@ -78,8 +70,7 @@ struct VisibleRegionView: View {
                 }
                 .onSearchFrameChange { await load($0) }
                 .onMapCameraChange(for: Bool.self) { $0.region.isClose } action: { isClose = $0 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
                 ForEach(Center.allCases, id: \.self) { center in
                     Button(center.rawValue) {
                         withAnimation { position = .region(center.region) }

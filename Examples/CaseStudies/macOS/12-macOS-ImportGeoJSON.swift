@@ -276,10 +276,10 @@
                 Table(model.shapes, sortOrder: $model.order) {
                     TableColumn("Name", value: \.name)
                     TableColumn("Length", value: \.length) { shape in
-                        Text(shape.length == 0 ? "–" : "\(Int(shape.length.rounded())) m")
+                        Text(shape.length == 0 ? "–" : shape.length.formatted(.meters))
                     }
                     TableColumn("Area", value: \.area) { shape in
-                        Text(shape.area == 0 ? "–" : "\(Int(shape.area.rounded())) m²")
+                        Text(shape.area == 0 ? "–" : shape.area.formatted(.squareMeters))
                     }
                 }
                 .contextMenu(forSelectionType: MeasuredShape.ID.self) { ids in

@@ -138,14 +138,13 @@ struct CrossedPathsView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             if let closest = encounters.closest, let meters = closest.meters {
                 Section("Closest") {
                     LabeledContent("Time", value: time(closest.time))
-                    LabeledContent("Between them", value: text(meters))
-                    LabeledContent("Elevation", value: text(closest.place?.coordinates.elevation ?? 0))
+                    LabeledContent("Between them", value: meters, format: .meters)
+                    LabeledContent("Elevation", value: closest.place?.coordinates.elevation ?? 0, format: .meters)
                 }
                 Section("Meters between them") {
                     Chart(encounters, id: \.time) { encounter in
@@ -156,9 +155,7 @@ struct CrossedPathsView: View {
                     }
                     .frame(height: .mapHeight / 2)
                     .padding(.vertical)
-                    #if os(tvOS)
-                        .focusable()
-                    #endif
+                    .focusableOnTV()
                 }
             } else {
                 Section {
@@ -174,10 +171,6 @@ struct CrossedPathsView: View {
 
     private func time(_ seconds: Double) -> String {
         Date(timeIntervalSince1970: seconds).formatted(date: .omitted, time: .standard)
-    }
-
-    private func text(_ meters: Double) -> String {
-        "\(meters.formatted(.number.precision(.fractionLength(0)))) m"
     }
 
     private func minutesLaterChanged() async {

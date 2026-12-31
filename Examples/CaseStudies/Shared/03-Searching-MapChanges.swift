@@ -29,14 +29,6 @@ struct MapChangesView: View {
     @State private var updates = 0
     @State private var movements = Movements()
 
-    private var interactionModes: MapInteractionModes {
-        #if os(tvOS) || os(watchOS)
-            []
-        #else
-            .all
-        #endif
-    }
-
     var body: some View {
         Form {
             Section {
@@ -71,7 +63,7 @@ struct MapChangesView: View {
     private func map(of route: Route) -> some View {
         // It is the same for all the movements, so it is calculated before them.
         let rect = MKMapRect(containing: route.path) ?? .null
-        return Map(position: $position, interactionModes: interactionModes) {
+        return Map(position: $position, interactionModes: .ofThisDevice) {
             MapGeometry(route.path)
                 .stroke(.blue, lineWidth: 5)
         }
@@ -82,8 +74,7 @@ struct MapChangesView: View {
             updates += 1
         }
         .onMapCameraChange(frequency: .continuous) { movements.count += 1 }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
+        .mapRow()
     }
 
     private func times(_ count: Int) -> String {

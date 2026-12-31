@@ -35,7 +35,7 @@
         // FROM "districts"
         // WHERE (ST_Intersects("districts"."boundary", MakePoint(2.17, 41.387, 4326)) = 1)
         static func around(_ point: Coordinate) -> Where<District> {
-            District.where { $0.boundary.covers(Geometry<SpatiaLiteQueries.Point>(point)) }
+            District.where { $0.boundary.covers(point.point) }
         }
     }
 
@@ -107,7 +107,7 @@
                 pointLabel.text = district
                 return
             }
-            pointLabel.text = "\(district)\n\(place.name), \(Int(place.distance.rounded())) m"
+            pointLabel.text = "\(district)\n\(place.name), \(place.distance.formatted(.meters))"
             mapView.addOverlay(MKCircle(center: center, radius: place.distance))
         }
 

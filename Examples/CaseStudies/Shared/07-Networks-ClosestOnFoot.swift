@@ -25,7 +25,7 @@ struct Pharmacy: Identifiable, Equatable {
     let id: Int
     var name = ""
     var cornerID: Corner.ID
-    var location: Geometry<SpatiaLiteQueries.Point>
+    var location: Geometry<Point>
 }
 
 extension Pharmacy {
@@ -67,7 +67,7 @@ extension Pharmacy {
 struct PharmacyOnFoot: Identifiable, Equatable {
     let id: Pharmacy.ID
     let name: String
-    let location: Geometry<SpatiaLiteQueries.Point>
+    let location: Geometry<Point>
     let meters: Double
     /// It is `nil` if no street goes there.
     let minutes: Double?
@@ -104,7 +104,7 @@ extension Pharmacy {
                     id: $0.id,
                     name: $0.name,
                     location: $0.location,
-                    meters: $0.location.distance(to: Geometry<SpatiaLiteQueries.Point>(here)),
+                    meters: $0.location.distance(to: here.point),
                     minutes: #sql(
                         """
                         CASE WHEN \($0.cornerID) = (\(corner)) THEN 0.0 \
@@ -132,21 +132,13 @@ struct ClosestOnFootView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("From", selection: $place) {
-                    ForEach(WalkPlace.allCases, id: \.self) { place in
-                        Text(place.rawValue)
-                    }
-                }
-                Picker("Closest", selection: $order) {
-                    ForEach(PharmacyOrder.allCases, id: \.self) { order in
-                        Text(order.rawValue)
-                    }
-                }
+                Picker("From", selection: $place)
+                Picker("Closest", selection: $order)
             }
             Section("Pharmacies") {
                 ForEach(Array(pharmacies.enumerated()), id: \.element.id) { index, pharmacy in
                     LabeledContent("\(index + 1). \(pharmacy.name)") {
-                        Text("\(minutes(pharmacy.minutes)), \(meters(pharmacy.meters))")
+                        Text("\(pharmacy.minutes?.formatted(.minutes) ?? "No route"), \(pharmacy.meters.formatted(.meters))")
                     }
                 }
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
@@ -165,22 +157,12 @@ struct ClosestOnFootView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Closest on foot")
         .task(id: query.query) { await queryChanged() }
-    }
-
-    private func minutes(_ minutes: Double?) -> String {
-        guard let minutes else { return "No route" }
-        return "\(minutes.formatted(.number.precision(.fractionLength(0...1)))) min"
-    }
-
-    private func meters(_ meters: Double) -> String {
-        "\(meters.formatted(.number.precision(.fractionLength(0)))) m"
     }
 
     private func queryChanged() async {

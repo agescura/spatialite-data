@@ -27,7 +27,7 @@ enum DrawnArea: String, CaseIterable {
     case flat = "Everything on one line"
     case good = "A good one"
 
-    var area: Geometry<SpatiaLiteQueries.Polygon> {
+    var area: Geometry<Polygon> {
         switch self {
         case .wrongOrder:
             Geometry([
@@ -128,11 +128,7 @@ struct RepairAreasView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Drawing", selection: $drawn) {
-                    ForEach(DrawnArea.allCases, id: \.self) { drawn in
-                        Text(drawn.rawValue)
-                    }
-                }
+                Picker("Drawing", selection: $drawn)
                 map
             }
             if let checked {
@@ -142,12 +138,12 @@ struct RepairAreasView: View {
                         LabeledContent("What is wrong", value: reason)
                     }
                     LabeledContent("The edge crosses itself", value: yesOrNo(!checked.isEdgeSimple))
-                    LabeledContent("Area", value: squareMeters(checked.squareMeters))
+                    LabeledContent("Area", value: checked.squareMeters ?? 0, format: .squareMeters)
                 }
                 Section("Repaired") {
                     if let repaired = checked.repaired {
                         LabeledContent("Parts", value: "\(repaired.parts.count)")
-                        LabeledContent("Area", value: squareMeters(checked.repairedSquareMeters))
+                        LabeledContent("Area", value: checked.repairedSquareMeters ?? 0, format: .squareMeters)
                     } else {
                         Text("Nothing is left")
                             .foregroundStyle(.secondary)
@@ -168,16 +164,11 @@ struct RepairAreasView: View {
             MapGeometry(Geometry<MultiLineString>(drawn.area.coordinates.map { $0 + $0.prefix(1) }))
                 .stroke(.orange, lineWidth: 3)
         }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
+        .mapRow()
     }
 
     private func yesOrNo(_ value: Bool) -> String {
         value ? "Yes" : "No"
-    }
-
-    private func squareMeters(_ area: Double?) -> String {
-        "\((area ?? 0).formatted(.number.precision(.fractionLength(0)))) m²"
     }
 
     private func drawnChanged() async {
