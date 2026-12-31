@@ -51,6 +51,7 @@ work, use an iPhone.
 | [What is on the way?](Shared/03-Searching-OnTheWay.swift)                    | Find the places near a route, in the order of the route          |
 | [Which place serves each area?](Shared/03-Searching-ServiceAreas.swift)      | Divide a map by the closest place                                |
 | [Which route is it?](Shared/03-Searching-SimilarRoutes.swift)                | Know which route somebody followed, from their track             |
+| [What is in front of me?](Shared/03-Searching-FieldOfView.swift)             | Find the places that a camera or a person sees                   |
 | [Contain, cover, touch, intersect](Shared/04-Relationships-Predicates.swift) | Compare the spatial relationships                                |
 | [Cross, overlap, equal, disjoint](Shared/04-Relationships-Crossings.swift)   | Compare shapes with the other relationships                      |
 | [The area you have walked](Shared/05-Processing-BufferAndUnion.swift)        | Turn routes into the area that they cover                        |
@@ -58,6 +59,7 @@ work, use an iPhone.
 | [Clip a route with a district](Shared/05-Processing-Clipping.swift)          | Cut a route with a border                                        |
 | [Simplify and compress](Shared/05-Processing-Simplify.swift)                 | Make a recorded route smaller                                    |
 | [Repair a drawn area](Shared/05-Processing-RepairAreas.swift)                | Find what is wrong in an area, and repair it                     |
+| [What has changed?](Shared/05-Processing-Changes.swift)                      | Compare two versions of an area, and what they gain and lose     |
 | [Read and write GeoJSON](Shared/06-Formats-GeoJSON.swift)                    | Read GeoJSON with any geometry, and write it again               |
 | [Read and write KML and GML](Shared/06-Formats-KML.swift)                    | Read files of Google Earth, and write the places for it          |
 | [Import a GPX file](Shared/06-Formats-GPX.swift)                             | Save each track of a file in a row, with its name                |
@@ -67,12 +69,15 @@ work, use an iPhone.
 | [Where, when and how high](Shared/06-Formats-TimedHike.swift)                | Store the elevation and the time of each point together          |
 | [Did we cross paths?](Shared/06-Formats-CrossedPaths.swift)                  | Know when two people were closest to each other                  |
 | [When will I arrive?](Shared/06-Formats-ArrivalTimes.swift)                  | Know at what time a ride will pass by each place                 |
+| [Where did it stop?](Shared/06-Formats-Pauses.swift)                         | Find the stops of a recorded track, and its speed                |
+| [Share a hike](Shared/06-Formats-Sharing.swift)                              | Write a GPX file and a short text, without where you live        |
 | [Find a route](Shared/07-Networks-Routing.swift)                             | Find the way in a network of streets, without a server           |
 | [Closest on foot](Shared/07-Networks-ClosestOnFoot.swift)                    | Sort places by the minutes that it takes to walk there           |
 | [Where do we meet?](Shared/07-Networks-MeetingPoint.swift)                   | Find the best corner for two people to meet                      |
 | [Which station is the closest?](Shared/07-Networks-ClosestStation.swift)     | Divide a city between its stations, along the streets            |
 | [A route with stops](Shared/07-Networks-Stops.swift)                         | Visit several places, and draw the walk as one line              |
 | [By car or on foot](Shared/07-Networks-ThereAndBack.swift)                   | Have two networks of the same streets, with their directions     |
+| [How far can I walk?](Shared/07-Networks-WalkingArea.swift)                  | Draw the area where you can walk in 5, 10 and 15 minutes         |
 
 ## Cases for one platform
 

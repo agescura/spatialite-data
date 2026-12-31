@@ -822,7 +822,7 @@ let (place, halfHour, time) = try Ride
 * The measures have to go up from each position to the next one: `isTrajectory()` checks it. With two positions at the same
   time, `point(at:)` is `nil`.
 * `position(number:)` gives one of the positions as it was recorded, the first one is 1. A recursive query can go through all of
-  them, for example to find where somebody stopped.
+  them, for example [to find where somebody stopped](Examples/CaseStudies/Shared/06-Formats-Pauses.swift).
 * `simplify(tolerance:)`, and `portion(from:to:)` and `point(at:)` with fractions, also keep the measures. A simplified line
   only has the points that say where it goes, so a stop in the middle of a straight street can disappear, and with it the
   time that it took.
@@ -1153,7 +1153,7 @@ The app of examples has four cases of UIKit:
 
 ## Case Studies
 
-[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 59 small examples, one idea each. 39 of them run on
+[Examples/CaseStudies](Examples/CaseStudies/README.md) is an app with 64 small examples, one idea each. 44 of them run on
 every platform:
 
 * **Getting started**: set up the database, store geometries, a table that already has the latitude and the longitude,
@@ -1161,14 +1161,16 @@ every platform:
 * **Measuring**: distances, lengths, areas and coordinate systems
 * **Searching**: places inside a radius, in sections, the nearest ones, the ones that a map shows, when a route leaves the
   map, groups on a map, a heat map, the ones near a route, the area that is closest to each one, the route that a track
-  follows, both sides of the 180° meridian
+  follows, both sides of the 180° meridian, what somebody has in front of them
 * **Relationships**: contain, cover, touch, intersect, cross, overlap, equal, disjoint
 * **Processing**: buffer and union, clipping, simplifying, the squares of a grid that somebody has explored, an area that
-  was drawn wrong
+  was drawn wrong, what changes between two versions of an area
 * **Formats**: GeoJSON, KML and GML, import a GPX file, elevation, roofs and antennas with their elevation, tracks with
-  time, both together, if two people met, the time of arrival at each place
+  time, both together, if two people met, the time of arrival at each place, where a track stopped, share a hike without
+  saying where you live
 * **Networks**: a route in a network of streets, the places that are closest on foot, where two people can meet, the
-  closest station, a route with stops, a network for cars and another one on foot
+  closest station, a route with stops, a network for cars and another one on foot, the area where you can walk in some
+  minutes
 
 The others use what each platform does best:
 

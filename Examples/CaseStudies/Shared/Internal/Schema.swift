@@ -257,6 +257,9 @@ extension DependencyValues {
                 try RecordedWalk.createTable(db)
             }
         #endif
+        migrator.registerMigration("Create deliveries") { db in
+            try Delivery.createTable(db)
+        }
         try migrator.migrate(database)
 
         defaultDatabase = database
