@@ -63,6 +63,17 @@ for try await update in CLLocationUpdate.liveUpdates(.fitness) {
 
 A single line with less than two positions stays as it is, and the database throws a `GeometryEncodingError`.
 
+### Ask for a moment
+
+The time of a location is the measure of its position, so a query can take a date:
+
+```swift
+let halfHour = try Hike
+    .find(1)
+    .select { $0.path.portion(from: noon, to: noon + 1_800).asGeometry() } // noon is a Date
+    .fetchOne(db)
+```
+
 ### The way back
 
 A line with time gives its `locations`, for example for the route of a workout in HealthKit:

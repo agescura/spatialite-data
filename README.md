@@ -123,7 +123,7 @@ Add the package dependency:
 dependencies: [
     .package(
         url: "https://github.com/agescura/spatialite-data.git",
-        from: "0.8.1"
+        from: "0.8.2"
     )
 ]
 ```
@@ -141,6 +141,19 @@ Then add the product to your target:
     ]
 )
 ```
+
+### Products
+
+Add only the ones that your app needs:
+
+| Product                  | What it is for                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| `SpatiaLiteData`         | [Open a database](#getting-started) with the functions and the tables of SpatiaLite      |
+| `SpatiaLiteQueries`      | [Geometries and spatial functions](#typed-spatial-queries) in Swift, and not in SQL      |
+| `SpatiaLiteCoreLocation` | [The locations of the device](#locations-of-the-device) as geometries, and the other way |
+| `SpatiaLiteMapKit`       | [Geometries on a map](#geometries-on-a-map) of SwiftUI, UIKit or AppKit                  |
+
+`SpatiaLiteMapKit` already has all of `SpatiaLiteCoreLocation`.
 
 ---
 
@@ -1253,8 +1266,8 @@ xcodebuild test \
 
 The SQL snapshot tests do not run on visionOS and watchOS, because swift-snapshot-testing does not build there.
 
-Every pull request is tested on macOS and iOS. tvOS, visionOS and watchOS are tested by hand before a release, with the
-`Other platforms` workflow.
+Every pull request is tested on iOS. macOS, tvOS, visionOS and watchOS, and the `StrictDecoding` trait, are tested before a
+release, on a Mac or with the `Other platforms` workflow.
 
 ### Native library
 
@@ -1310,7 +1323,7 @@ SpatiaLiteData follows [Semantic Versioning](https://semver.org/).
 
 ### Current version
 
-**0.8.1**
+**0.8.2**
 
 The project is currently in the `0.x` development phase. APIs and package structure may evolve before a `1.0.0` release.
 
