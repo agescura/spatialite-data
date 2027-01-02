@@ -67,7 +67,7 @@ struct AroundMeView: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text("\(Int(model.meters)) m")
+            Text(model.meters, format: .meters)
                 .font(.title2)
                 .foregroundStyle(.orange)
             if model.isDenied {
@@ -78,7 +78,7 @@ struct AroundMeView: View {
                 Text("There is nothing so close.")
             } else {
                 ForEach(model.places.prefix(3)) { place in
-                    LabeledContent(place.name, value: "\(Int(place.distance.rounded())) m")
+                    LabeledContent(place.name, value: place.distance, format: .meters)
                         .lineLimit(1)
                 }
                 if model.places.count > 3 {

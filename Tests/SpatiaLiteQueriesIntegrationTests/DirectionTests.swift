@@ -89,6 +89,27 @@ import Testing
         #expect(abs((try #require(bearing) - degrees).remainder(dividingBy: 360)) < 0.01)
     }
 
+    // Without a query, the direction is the same. The fountains go all the way around, and the others are far away.
+    @Test func aCoordinateHasTheBearingOfTheQuery() throws {
+        let rows = try database.read { db in
+            try Fountain.order(by: \.id).select { ($0.location, center.bearing(to: $0.location)) }.fetchAll(db)
+        }
+        #expect(rows.count == 36)
+        for (location, bearing) in rows {
+            let here = try #require(center.coordinates.bearing(to: location.coordinates))
+            #expect(abs(here - (try #require(bearing))) < 1e-9)
+        }
+        for (start, end) in [((35.0, 45.0), (35.0, 135.0)), ((0, -179.9), (0, 179.9)), ((41.387, 2.17), (-90, 0))] {
+            let start = Coordinate(latitude: start.0, longitude: start.1)
+            let end = Coordinate(latitude: end.0, longitude: end.1)
+            let bearing = try database.read { db in
+                try #sql("SELECT \(start.point.bearing(to: end.point))", as: Double?.self).fetchOne(db) ?? nil
+            }
+            #expect(abs(try #require(start.bearing(to: end)) - (try #require(bearing))) < 1e-9)
+        }
+        #expect(center.coordinates.bearing(to: center.coordinates) == nil)
+    }
+
     @Test func thereIsNoDirectionToTheSamePlace() throws {
         let missing = SQLQueryExpression<Geometry<Point>?>("NULL")
         let (bearing, compassPoint, missingBearing, missingCompassPoint) = try #require(
@@ -138,5 +159,20 @@ import Testing
                 .fetchAll(db)
         }
         #expect(ids == [120, 130, 140, 150])
+    }
+
+    @Test(arguments: [
+        (0.0, CompassPoint.north), (22.4, .north), (22.6, .northeast), (90, .east), (337.4, .northwest), (337.6, .north),
+        (350, .north), (-10, .north), (-90, .west), (720 + 180, .south),
+    ])
+    func aCompassPointComesFromAnyBearing(bearing: Double, expected: CompassPoint) {
+        #expect(CompassPoint(bearing: bearing) == expected)
+    }
+
+    @Test func aCompassPointHasItsBearing() {
+        #expect(CompassPoint.allCases.map(\.bearing) == [0, 45, 90, 135, 180, 225, 270, 315])
+        #expect(CompassPoint.allCases.map { CompassPoint(bearing: $0.bearing) } == CompassPoint.allCases)
+        #expect(CompassPoint(bearing: .nan) == nil)
+        #expect(CompassPoint(bearing: .infinity) == nil)
     }
 }

@@ -13,9 +13,10 @@ private let readMe = """
     paused: what happens during the pause does not count.
 
     To accomplish this, the column stores a `MultiLineStringZ`, and each of its points is an \
-    `ElevatedCoordinate`. A `LineStringZ` is the same with only one line. The query projects the \
-    hike to a system in meters, which does not change the elevation. That way the distance \
-    between two points is a subtraction, and Swift can add up the profile.
+    `ElevatedCoordinate`. A `LineStringZ` is the same with only one line. `ascent()`, `descent()` \
+    and `maxElevation()` measure the hike in the database. The query also projects it to a system \
+    in meters, which does not change the elevation. That way the distance between two points is a \
+    subtraction, and Swift can draw the profile.
     """
 
 @Table
@@ -80,21 +81,39 @@ extension Hike {
     ) -> ElevatedCoordinate {
         ElevatedCoordinate(Coordinate(latitude: latitude, longitude: longitude), elevation: elevation)
     }
+}
 
-    // The SQL for the first hike:
+@Selection
+struct MeasuredHike: Equatable {
+    let path: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>
+    let ascent: Double
+    let descent: Double
+    let highest: Double
+}
+
+extension Hike {
+    // The SQL for the first hike, where `ascent` and `descent` add up the UphillHeight and the
+    // DownhillHeight of each part:
     //
-    // SELECT ST_Transform("hikes"."path", 25831)
+    // SELECT ST_Transform("hikes"."path", 25831) AS "path", ascent AS "ascent", descent AS "descent",
+    //   ST_MaxZ("hikes"."path") AS "highest"
     // FROM "hikes"
     // WHERE (("hikes"."id") = (1))
-    static func projectedPath(
-        id: Hike.ID
-    ) -> Select<SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>, Hike, ()> {
+    static func measured(id: Hike.ID) -> Select<MeasuredHike, Hike, ()> {
         Hike
             .where { $0.id.eq(id) }
-            .select { $0.path.transform(to: ETRS89UTM31N.self).asGeometry() }
+            .select {
+                MeasuredHike.Columns(
+                    path: $0.path.transform(to: ETRS89UTM31N.self).asGeometry(),
+                    ascent: $0.path.ascent(),
+                    descent: $0.path.descent(),
+                    highest: $0.path.maxElevation()
+                )
+            }
     }
 }
 
+/// How high the hike is at each distance from its start, for a chart.
 struct ElevationProfile: Equatable {
     struct Sample: Equatable, Identifiable {
         let id: Int
@@ -104,11 +123,8 @@ struct ElevationProfile: Equatable {
     }
 
     var samples: [Sample] = []
-    var ascent = 0.0
-    var descent = 0.0
 
     var meters: Double { samples.last?.meters ?? 0 }
-    var highest: Double { samples.map(\.elevation).max() ?? 0 }
 
     init(_ path: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>) {
         var meters = 0.0
@@ -121,9 +137,6 @@ struct ElevationProfile: Equatable {
                         point.coordinate.longitude - previous.coordinate.longitude,
                         point.coordinate.latitude - previous.coordinate.latitude
                     )
-                    let climb = point.elevation - previous.elevation
-                    ascent += max(climb, 0)
-                    descent += max(-climb, 0)
                 }
                 samples.append(
                     Sample(id: samples.count, part: part, meters: meters, elevation: point.elevation)
@@ -137,7 +150,7 @@ struct ElevationProfile: Equatable {
 struct ElevationView: View {
     @State private var hikeID: Hike.ID = 1
     @FetchAll(Hike.order(by: \.id)) private var hikes
-    @FetchOne private var path: SpatialGeometry<MultiLineStringZ, ETRS89UTM31N>?
+    @FetchOne private var hike: MeasuredHike?
 
     var body: some View {
         Form {
@@ -151,13 +164,13 @@ struct ElevationView: View {
                     }
                 }
             }
-            if let path {
-                let profile = ElevationProfile(path)
+            if let hike {
+                let profile = ElevationProfile(hike.path)
                 Section("Profile") {
-                    LabeledContent("Distance", value: meters(profile.meters))
-                    LabeledContent("Up", value: meters(profile.ascent))
-                    LabeledContent("Down", value: meters(profile.descent))
-                    LabeledContent("Highest point", value: meters(profile.highest))
+                    LabeledContent("Distance", value: profile.meters, format: .meters)
+                    LabeledContent("Up", value: hike.ascent, format: .meters)
+                    LabeledContent("Down", value: hike.descent, format: .meters)
+                    LabeledContent("Highest point", value: hike.highest, format: .meters)
                     Chart(profile.samples) { sample in
                         LineMark(
                             x: .value("Distance", sample.meters),
@@ -171,9 +184,7 @@ struct ElevationView: View {
                     }
                     .frame(height: .mapHeight)
                     .padding(.vertical)
-                    #if os(tvOS)
-                        .focusable()
-                    #endif
+                    .focusableOnTV()
                 }
             }
         }
@@ -182,13 +193,9 @@ struct ElevationView: View {
         .task(id: hikeID) { await hikeChanged() }
     }
 
-    private func meters(_ length: Double) -> String {
-        "\(length.formatted(.number.precision(.fractionLength(0)))) m"
-    }
-
     private func hikeChanged() async {
         await withErrorReporting {
-            _ = try await $path.load(Hike.projectedPath(id: hikeID), animation: .default)
+            _ = try await $hike.load(Hike.measured(id: hikeID), animation: .default)
         }
     }
 }

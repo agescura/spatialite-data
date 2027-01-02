@@ -67,7 +67,7 @@
         let distance: Double?
         let distanceOnTheGround: Double
         /// The `longitude` has the meters to the east, and the `latitude` the meters to the north.
-        let official: SpatialGeometry<SpatiaLiteQueries.Point, ETRS89UTM31N>
+        let official: SpatialGeometry<Point, ETRS89UTM31N>
     }
 
     extension Place {

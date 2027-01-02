@@ -42,6 +42,9 @@ import Testing
         Coordinate(latitude: 41.38, longitude: 2.163), Coordinate(latitude: 41.38, longitude: 2.19),
         Coordinate(latitude: 41.387, longitude: 2.19), Coordinate(latitude: 41.387, longitude: 2.163),
     ]])
+    private let farAway = Geometry<Polygon>([[
+        Coordinate(latitude: 10, longitude: 10), Coordinate(latitude: 10, longitude: 11), Coordinate(latitude: 11, longitude: 11),
+    ]])
     private let plainPark = """
         GeomFromText('POLYGON((2.163 41.38, 2.19 41.38, 2.19 41.387, 2.163 41.387, 2.163 41.38))', 4326)
         """
@@ -199,6 +202,35 @@ import Testing
             try Tour.where { $0.path.ascent() > 100 }.order { $0.path.ascent().desc() }.select(\.id).fetchAll(db)
         }
         #expect(highestFirst == [2])
+    }
+
+    // The two tours and the two hikes have the same first line, and the second tour goes up to 200 meters.
+    @Test func findsTheLowestAndTheHighestPosition() throws {
+        try expectSameRows(
+            Tour.order(by: \.id).select { ($0.path.minElevation(), $0.path.maxElevation()) },
+            "SELECT ST_MinZ(path), ST_MaxZ(path) FROM tours ORDER BY id",
+            in: database
+        )
+        try expectSameRows(
+            Tour.order(by: \.id).select { ($0.path.minElevation(), $0.path.maxElevation()) },
+            "SELECT column1, column2 FROM (VALUES (10.0, 62.0), (10.0, 200.0))",
+            in: database
+        )
+        try expectSameRows(
+            Hike.order(by: \.id).select { ($0.path.minElevation(), $0.path.maxElevation()) },
+            "SELECT column1, column2 FROM (VALUES (10.0, 62.0), (5.0, 62.0))",
+            in: database
+        )
+        try database.read { db in
+            let peaks = try Peak.order { $0.location.maxElevation().desc() }.select(\.id).fetchAll(db)
+            #expect(peaks == [1, 2])
+            let roof = try Roof.select { $0.outline.maxElevation() }.fetchOne(db)
+            #expect(roof == 3)
+            let inside = try Tour.find(1).select { $0.path.intersection(park).maxElevation() }.fetchOne(db)
+            #expect(inside == 62)
+            let outside = try Tour.find(1).select { $0.path.intersection(farAway).maxElevation() }.fetchOne(db)
+            #expect(outside == .some(nil))
+        }
     }
 
     @Test func pointsWithElevationCanBeSavedAndSearched() throws {

@@ -23,7 +23,7 @@ private let readMe = """
 struct MeetingPoint: Identifiable, Equatable {
     let id: Corner.ID
     let streets: String
-    let location: Geometry<SpatiaLiteQueries.Point>
+    let location: Geometry<Point>
     let firstMinutes: Double
     let secondMinutes: Double
 
@@ -116,12 +116,8 @@ struct MeetingPointView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("You are at", selection: $request.first) {
-                    places
-                }
-                Picker("Your friend is at", selection: $request.second) {
-                    places
-                }
+                Picker("You are at", selection: $request.first)
+                Picker("Your friend is at", selection: $request.second)
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
                     MapGeometries(streets, geometry: \.path)
                         .stroke(.gray, lineWidth: 1)
@@ -137,29 +133,18 @@ struct MeetingPointView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             ForEach(meeting.points) { point in
                 Section(point.streets) {
-                    LabeledContent("You", value: text(point.firstMinutes))
-                    LabeledContent("Your friend", value: text(point.secondMinutes))
+                    LabeledContent("You", value: point.firstMinutes, format: .minutes)
+                    LabeledContent("Your friend", value: point.secondMinutes, format: .minutes)
                 }
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Meeting point")
         .task(id: request) { await requestChanged() }
-    }
-
-    private var places: some View {
-        ForEach(WalkPlace.allCases, id: \.self) { place in
-            Text(place.rawValue)
-        }
-    }
-
-    private func text(_ minutes: Double) -> String {
-        "\(minutes.formatted(.number.precision(.fractionLength(0...1)))) min"
     }
 
     private func requestChanged() async {

@@ -59,11 +59,7 @@ struct DistanceAndLengthView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Show", selection: $measure) {
-                    ForEach(Measure.allCases, id: \.self) { measure in
-                        Text(measure.rawValue)
-                    }
-                }
+                Picker("Show", selection: $measure)
             }
             Section("Routes") {
                 ForEach(routes) { route in
@@ -85,9 +81,9 @@ enum Measure: String, CaseIterable {
 extension RouteMeasurement {
     fileprivate func text(_ measure: Measure) -> String {
         switch measure {
-        case .length: "\(Int(length.rounded())) m"
+        case .length: length.formatted(.meters)
         case .degrees: "\(degrees.formatted(.number.precision(.fractionLength(4))))°"
-        case .distance: "\(Int(distance.rounded())) m"
+        case .distance: distance.formatted(.meters)
         }
     }
 }

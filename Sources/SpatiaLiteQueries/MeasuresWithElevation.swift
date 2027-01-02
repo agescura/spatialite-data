@@ -6,7 +6,7 @@ public struct ElevatedMeasuredCoordinate: Hashable, Sendable {
     public var coordinate: Coordinate
     /// The elevation in meters.
     public var elevation: Double
-    /// The number of the position. For a time, it can be the `timeIntervalSince1970` of a `Date`.
+    /// The number of the position. For a time, it is the seconds since 1970, and `date` reads it.
     public var measure: Double
 
     public init(_ coordinate: Coordinate, elevation: Double, measure: Double) {

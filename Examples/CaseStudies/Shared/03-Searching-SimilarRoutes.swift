@@ -118,11 +118,7 @@ struct SimilarRoutesView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Track", selection: $track) {
-                    ForEach(SampleTrack.allCases, id: \.self) { track in
-                        Text(track.rawValue)
-                    }
-                }
+                Picker("Track", selection: $track)
                 LabeledContent("Route", value: routes.first { $0.isTheSame }?.name ?? "None")
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     ForEach(routes) { route in
@@ -132,24 +128,18 @@ struct SimilarRoutesView: View {
                     MapGeometry(track.path)
                         .stroke(.blue, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             ForEach(routes) { route in
                 Section(route.name) {
-                    LabeledContent("Walked together", value: meters(route.apart))
-                    LabeledContent("Only the lines", value: meters(route.apartInAnyDirection))
+                    LabeledContent("Walked together", value: route.apart?.formatted(.meters) ?? "Too long")
+                    LabeledContent("Only the lines", value: route.apartInAnyDirection?.formatted(.meters) ?? "Too long")
                 }
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Similar routes")
         .task(id: track) { await trackChanged() }
-    }
-
-    private func meters(_ length: Double?) -> String {
-        guard let length else { return "Too long" }
-        return "\(length.formatted(.number.precision(.fractionLength(0)))) m"
     }
 
     private func trackChanged() async {

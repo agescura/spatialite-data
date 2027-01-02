@@ -28,7 +28,7 @@ struct Cafe: Identifiable, Equatable {
     var districtID: District.ID
     var latitude = 0.0
     var longitude = 0.0
-    var location: Geometry<SpatiaLiteQueries.Point>?
+    var location: Geometry<Point>?
 }
 
 extension Cafe {
@@ -75,7 +75,7 @@ extension Cafe {
         Cafe
             .where { $0.latitude.neq(0) || $0.longitude.neq(0) }
             .update {
-                let point = Geometry<SpatiaLiteQueries.Point>.make(latitude: $0.latitude, longitude: $0.longitude)
+                let point = Geometry<Point>.make(latitude: $0.latitude, longitude: $0.longitude)
                 // The column can be empty, and a point that is made never is.
                 $0.location = #sql("\(point)")
             }
@@ -87,7 +87,7 @@ struct CafeOnTheMap: Identifiable, Equatable {
     let id: Cafe.ID
     let name: String
     let district: String
-    let position: Geometry<SpatiaLiteQueries.Point>?
+    let position: Geometry<Point>?
     let isInTheIndex: Bool
 }
 
@@ -147,8 +147,7 @@ struct ExistingTableView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             Section("Cafés") {
                 ForEach(cafes) { cafe in
@@ -159,11 +158,7 @@ struct ExistingTableView: View {
                 }
             }
             Section("Less than 1 km away") {
-                Picker("Center", selection: $center) {
-                    ForEach(Center.allCases, id: \.self) { center in
-                        Text(center.rawValue)
-                    }
-                }
+                Picker("Center", selection: $center)
                 if found.isEmpty {
                     Text("None")
                         .foregroundStyle(.secondary)

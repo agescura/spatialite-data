@@ -194,17 +194,9 @@ struct ThereAndBackView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("From", selection: $request.start) {
-                    places
-                }
-                Picker("To", selection: $request.end) {
-                    places
-                }
-                Picker("How", selection: $request.transport) {
-                    ForEach(Transport.allCases, id: \.self) { transport in
-                        Text(transport.rawValue)
-                    }
-                }
+                Picker("From", selection: $request.start)
+                Picker("To", selection: $request.end)
+                Picker("How", selection: $request.transport)
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
                     MapGeometries(streets, geometry: \.path)
                         .stroke(.gray, lineWidth: 1)
@@ -215,8 +207,7 @@ struct ThereAndBackView: View {
                     marker("a.circle.fill", at: request.start)
                     marker("b.circle.fill", at: request.end)
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             section("There", color: .blue, way: ways.there, streets: ways.streetsThere)
             section("Back", color: .orange, way: ways.back, streets: ways.streetsBack)
@@ -224,12 +215,6 @@ struct ThereAndBackView: View {
         .formStyle(.grouped)
         .navigationTitle("There and back")
         .task(id: request) { await requestChanged() }
-    }
-
-    private var places: some View {
-        ForEach(WalkPlace.allCases, id: \.self) { place in
-            Text(place.rawValue)
-        }
     }
 
     private func marker(_ name: String, at place: WalkPlace) -> some MapContent {
@@ -244,9 +229,9 @@ struct ThereAndBackView: View {
         Section(title) {
             if let way {
                 ForEach(Array(streets.enumerated()), id: \.offset) { _, street in
-                    LabeledContent(street.street, value: text(street.minutes))
+                    LabeledContent(street.street, value: street.minutes, format: .minutes)
                 }
-                LabeledContent("Total", value: text(way.minutes))
+                LabeledContent("Total", value: way.minutes, format: .minutes)
                     .bold()
                     .foregroundStyle(color)
             } else {
@@ -254,10 +239,6 @@ struct ThereAndBackView: View {
                     .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func text(_ minutes: Double) -> String {
-        "\(minutes.formatted(.number.precision(.fractionLength(0...1)))) min"
     }
 
     private func requestChanged() async {

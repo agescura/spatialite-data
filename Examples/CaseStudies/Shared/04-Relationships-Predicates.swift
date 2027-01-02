@@ -27,7 +27,7 @@ enum Relationship: String, CaseIterable {
     case intersects = "Intersects"
 
     func holds<Shape: GeometryShape>(
-        between area: some QueryExpression<Geometry<SpatiaLiteQueries.Polygon>>,
+        between area: some QueryExpression<Geometry<Polygon>>,
         and other: some QueryExpression<Geometry<Shape>>
     ) -> SQLQueryExpression<Bool> {
         switch self {
@@ -152,11 +152,7 @@ struct PredicatesView: View {
                         Text(district.name)
                     }
                 }
-                Picker("Relationship", selection: $request.relationship) {
-                    ForEach(Relationship.allCases, id: \.self) { relationship in
-                        Text(relationship.rawValue)
-                    }
-                }
+                Picker("Relationship", selection: $request.relationship)
             }
             Section("Places") {
                 names(related.places.map(\.name))

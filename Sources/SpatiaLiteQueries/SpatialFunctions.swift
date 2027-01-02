@@ -491,6 +491,18 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Sing
     }
 }
 
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: SingleLine {
+    /// One of the positions of the line, as it was recorded: the first one is 1, and the last one is `positionCount()`. A
+    /// recursive query can go through all of them, for example to know the speed of each piece of a track. It is `NULL` if the
+    /// line has no position with that number.
+    public func position<Number: QueryExpression>(
+        number: Number
+    ) -> SQLQueryExpression<Spatial<QueryValue.Shape.PointShape, QueryValue.Reference, Nullable>>
+    where Number.QueryValue: _OptionalPromotable, Number.QueryValue._Optionalized == Int? {
+        SQLQueryExpression("ST_PointN(\(self), \(number))")
+    }
+}
+
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Lineal {
     /// Where the first line starts.
     public func startPoint() -> SQLQueryExpression<
@@ -541,6 +553,18 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Line
             SELECT sum(\(height)(ST_GeometryN(\(line), "part"))) FROM "parts")
             """
         }
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Shape: Elevated {
+    /// The elevation of the lowest position, in meters.
+    public func minElevation() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("ST_MinZ(\(self))")
+    }
+
+    /// The elevation of the highest position, in meters.
+    public func maxElevation() -> SQLQueryExpression<QueryValue.Nullability.Number> {
+        SQLQueryExpression("ST_MaxZ(\(self))")
     }
 }
 
@@ -775,6 +799,25 @@ extension QueryExpression where QueryValue: SpatialValue, QueryValue.Nullability
     /// How many bytes the geometry takes in the database.
     public func byteCount() -> SQLQueryExpression<Int> {
         SQLQueryExpression("length(\(self))")
+    }
+
+    /// How many positions the geometry has, for example to know how many of them `simplify(tolerance:)` leaves out. The first
+    /// one of each ring of an area is also the last one, and counts twice.
+    public func positionCount() -> SQLQueryExpression<Int> {
+        SQLQueryExpression("ST_NPoints(\(self))")
+    }
+}
+
+extension QueryExpression where QueryValue: SpatialValue, QueryValue.Nullability == Nullable {
+    /// How many bytes the geometry takes in the database. It is `NULL` if there is no geometry.
+    public func byteCount() -> SQLQueryExpression<Int?> {
+        SQLQueryExpression("length(\(self))")
+    }
+
+    /// How many positions the geometry has, for example to know how many of them `simplify(tolerance:)` leaves out. The first
+    /// one of each ring of an area is also the last one, and counts twice. It is `NULL` if there is no geometry.
+    public func positionCount() -> SQLQueryExpression<Int?> {
+        SQLQueryExpression("ST_NPoints(\(self))")
     }
 }
 

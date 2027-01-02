@@ -29,7 +29,7 @@ struct DividedMap: Equatable {
 
 struct ServiceArea: Identifiable, Equatable {
     let place: Place
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>
+    let boundary: Geometry<Polygon>
     let squareMeters: Double
 
     var id: Place.ID { place.id }
@@ -59,7 +59,7 @@ extension Place {
 struct ServiceAreas: FetchKeyRequest {
     struct Value: Equatable, Sendable {
         var areas: [ServiceArea] = []
-        var triangles: [Geometry<SpatiaLiteQueries.Polygon>] = []
+        var triangles: [Geometry<Polygon>] = []
     }
 
     var margin = 1_000.0
@@ -96,11 +96,7 @@ struct ServiceAreasView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Show", selection: $division) {
-                    ForEach(Division.allCases, id: \.self) { division in
-                        Text(division.rawValue)
-                    }
-                }
+                Picker("Show", selection: $division)
                 Map(initialPosition: .region(.places), interactionModes: []) {
                     switch division {
                     case .areas:
@@ -123,13 +119,12 @@ struct ServiceAreasView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             Section("From the biggest area") {
                 ForEach(divided.areas) { area in
                     LabeledContent {
-                        Text(hectares(area.squareMeters))
+                        Text(area.squareMeters, format: .hectares)
                     } label: {
                         Label {
                             Text(area.place.name)
@@ -148,10 +143,6 @@ struct ServiceAreasView: View {
     private func color(of area: ServiceArea) -> Color {
         let colors: [Color] = [.red, .blue, .green, .orange, .purple, .teal, .brown, .pink]
         return colors[area.id % colors.count]
-    }
-
-    private func hectares(_ squareMeters: Double) -> String {
-        "\((squareMeters / 10_000).formatted(.number.precision(.fractionLength(0)))) ha"
     }
 }
 

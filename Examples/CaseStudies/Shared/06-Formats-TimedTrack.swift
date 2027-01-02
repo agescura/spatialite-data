@@ -16,12 +16,12 @@ private let readMe = """
     there, so nobody knows where the bicycle was, and La Boqueria is after the Catedral.
 
     To accomplish this, the column stores a `LineStringM`, and each of its points is a \
-    `MeasuredCoordinate`: a coordinate with a number, which here is the time in seconds. \
-    `point(atMeasure:)` calculates the position between two points, and \
-    `portion(fromMeasure:toMeasure:)` gives the points that were recorded until a time. \
+    `MeasuredCoordinate`: a coordinate with a number, which here is the time in seconds, or its \
+    `date`. `point(at:)` calculates the position between two points, and `portion(from:to:)` gives \
+    the points that were recorded until a time. \
     `measure(closestTo:)` says when the track passed by a place, and needs meters, so \
     `transform(to:)` projects both. `isTrajectory()` checks that each time is later than the one \
-    before. If it is false, there is no `point(atMeasure:)`.
+    before. If it is false, there is no `point(at:)`.
     """
 
 @Table
@@ -32,7 +32,7 @@ struct Ride: Identifiable, Equatable {
 }
 
 extension Ride {
-    static let start = 1_790_000_000.0
+    static let start = Date(timeIntervalSince1970: 1_790_000_000)
 
     static func createTable(_ db: Database) throws {
         try #sql(
@@ -84,10 +84,7 @@ extension Ride {
     }
 
     private static func point(_ latitude: Double, _ longitude: Double, minutes: Double) -> MeasuredCoordinate {
-        MeasuredCoordinate(
-            Coordinate(latitude: latitude, longitude: longitude),
-            measure: start + minutes * 60
-        )
+        MeasuredCoordinate(Coordinate(latitude: latitude, longitude: longitude), date: start + minutes * 60)
     }
 }
 
@@ -97,11 +94,10 @@ struct RideMoment: Equatable {
     let position: Geometry<PointM>?
     let done: Geometry<CurvesM>?
 
-    // The recorded points, and the last piece until the position.
-    var line: [CLLocationCoordinate2D] {
-        guard let position else { return [] }
-        let positions = (done?.coordinates.flatMap(\.self) ?? []) + [position.coordinates]
-        return positions.map { CLLocationCoordinate2D($0.coordinate) }
+    /// The recorded points, and the last piece until the position.
+    var line: Geometry<LineStringM>? {
+        guard let position else { return nil }
+        return Geometry((done?.coordinates.flatMap(\.self) ?? []) + [position.coordinates])
     }
 }
 
@@ -133,22 +129,22 @@ struct RideAtATime: FetchKeyRequest {
 }
 
 extension Ride {
-    // The SQL, where `time` is the number of seconds:
+    // The SQL, where `start` and `time` are the seconds since 1970:
     //
     // SELECT ST_IsValidTrajectory("rides"."path") = 1 AS "isInOrder",
     //   CASE WHEN time BETWEEN ST_MinM("rides"."path") AND ST_MaxM("rides"."path")
     //     THEN ST_TrajectoryInterpolatePoint("rides"."path", time) END AS "position",
-    //   ST_CollectionExtract(ST_LocateBetween("rides"."path", 0.0, time), 2) AS "done"
+    //   ST_CollectionExtract(ST_LocateBetween("rides"."path", start, time), 2) AS "done"
     // FROM "rides"
     // WHERE (("rides"."id") = (1))
-    static func moment(id: Ride.ID, time: Double) -> Select<RideMoment, Ride, ()> {
+    static func moment(id: Ride.ID, time: Date) -> Select<RideMoment, Ride, ()> {
         Ride
             .where { $0.id.eq(id) }
             .select {
                 RideMoment.Columns(
                     isInOrder: $0.path.isTrajectory(),
-                    position: $0.path.point(atMeasure: time).asGeometry(),
-                    done: $0.path.portion(fromMeasure: 0.0, toMeasure: time).asGeometry()
+                    position: $0.path.point(at: time).asGeometry(),
+                    done: $0.path.portion(from: start, to: time).asGeometry()
                 )
             }
     }
@@ -199,13 +195,13 @@ struct TimedTrackView: View {
                 }
                 Picker("Time", selection: $request.minutes) {
                     ForEach([0.0, 2, 8, 15, 22, 32], id: \.self) { minutes in
-                        Text(time(Ride.start + minutes * 60))
+                        Text(Ride.start + minutes * 60, format: .dateTime.hour().minute())
                     }
                 }
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     MapGeometry(ride.ride?.path)
                         .stroke(.gray.opacity(0.6), lineWidth: 5)
-                    MapPolyline(coordinates: ride.moment?.line ?? [])
+                    MapGeometry(ride.moment?.line)
                         .stroke(.blue, lineWidth: 5)
                     if let position = ride.moment?.position {
                         Annotation("", coordinate: position) {
@@ -215,15 +211,14 @@ struct TimedTrackView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
                 if let moment = ride.moment {
                     LabeledContent("The times are in order", value: moment.isInOrder ? "Yes" : "No")
                 }
             }
             Section("Passed by") {
                 ForEach(ride.places) { place in
-                    LabeledContent(place.name, value: place.time.map(time) ?? "")
+                    LabeledContent(place.name, value: place.time.map { time(Date(timeIntervalSince1970: $0)) } ?? "")
                 }
             }
         }
@@ -232,8 +227,8 @@ struct TimedTrackView: View {
         .task(id: request) { await requestChanged() }
     }
 
-    private func time(_ seconds: Double) -> String {
-        Date(timeIntervalSince1970: seconds).formatted(date: .omitted, time: .shortened)
+    private func time(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
     }
 
     private func requestChanged() async {

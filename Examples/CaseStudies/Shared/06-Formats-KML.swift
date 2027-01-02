@@ -102,12 +102,8 @@ struct KMLView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("File", selection: $sample) {
-                    ForEach(XMLSample.allCases, id: \.self) { sample in
-                        Text(sample.rawValue)
-                    }
-                }
-                code(sample.text)
+                Picker("File", selection: $sample)
+                CodeText(sample.text)
             }
             Section("Read") {
                 if let geometry = parsed.geometry {
@@ -123,27 +119,19 @@ struct KMLView: View {
             }
             if let kml = parsed.kml, let gml = parsed.gml {
                 Section("KML") {
-                    code(kml)
+                    CodeText(kml)
                 }
                 Section("GML") {
-                    code(gml)
+                    CodeText(gml)
                 }
             }
             Section("The places of the app") {
-                code(Place.kmlFile(placemarks))
+                CodeText(Place.kmlFile(placemarks))
             }
         }
         .formStyle(.grouped)
         .navigationTitle("KML and GML")
         .task(id: sample) { await sampleChanged() }
-    }
-
-    private func code(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.monospaced())
-            #if os(tvOS)
-                .focusable()
-            #endif
     }
 
     private func sampleChanged() async {

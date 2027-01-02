@@ -19,7 +19,7 @@ private let readMe = """
 struct SavedPlace: Identifiable, Equatable {
     let id: Int
     var name = ""
-    var location: Geometry<SpatiaLiteQueries.Point>
+    var location: Geometry<Point>
 }
 
 extension SavedPlace {
@@ -76,11 +76,7 @@ struct GeometryColumnsView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Place", selection: $landmark) {
-                    ForEach(Landmark.allCases, id: \.self) { landmark in
-                        Text(landmark.rawValue)
-                    }
-                }
+                Picker("Place", selection: $landmark)
                 Button("Save") { saveButtonTapped() }
             }
             if !places.isEmpty {

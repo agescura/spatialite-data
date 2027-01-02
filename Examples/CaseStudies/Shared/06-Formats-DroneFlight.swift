@@ -154,7 +154,7 @@ extension Building {
                     roofs: $0.roofs,
                     antennas: $0.antennas,
                     meters: $0.roofs.distance(to: flight),
-                    highest: #sql("max(ST_MaxZ(\($0.roofs)), ifnull(ST_MaxZ(\($0.antennas)), 0))")
+                    highest: #sql("max(\($0.roofs.maxElevation()), ifnull(\($0.antennas.maxElevation()), 0))")
                 )
             }
     }
@@ -178,7 +178,7 @@ struct DroneFlightView: View {
             Section {
                 Picker("Elevation of the drone", selection: $elevation) {
                     ForEach([45.0, 50, 60, 90, 100], id: \.self) { elevation in
-                        Text(meters(elevation))
+                        Text(elevation, format: .meters)
                     }
                 }
                 map
@@ -187,7 +187,7 @@ struct DroneFlightView: View {
                 ForEach(buildings) { building in
                     LabeledContent(
                         building.name,
-                        value: "\(meters(building.meters)) away, up to \(meters(building.highest))"
+                        value: "\(building.meters.formatted(.meters)) away, up to \(building.highest.formatted(.meters))"
                     )
                     .foregroundStyle(building.isInTheWay(at: elevation) ? .red : .primary)
                 }
@@ -220,12 +220,7 @@ struct DroneFlightView: View {
             MapGeometry(Building.flight)
                 .stroke(.blue, lineWidth: 4)
         }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
-    }
-
-    private func meters(_ length: Double) -> String {
-        "\(length.formatted(.number.precision(.fractionLength(0)))) m"
+        .mapRow()
     }
 }
 

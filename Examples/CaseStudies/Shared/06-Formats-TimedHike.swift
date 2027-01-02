@@ -16,9 +16,9 @@ private let readMe = """
 
     To accomplish this, the column stores a `LineStringZM`, and each of its points is an \
     `ElevatedMeasuredCoordinate`: a coordinate with its elevation, and a number that here is the \
-    time in seconds. `point(atMeasure:)` calculates the position and the elevation between two \
-    points. `portion(fromMeasure:toMeasure:)` gives the points that were recorded until then, and \
-    `ascent()` and `descent()` add up what they go up and down.
+    time in seconds, or its `date`. `point(at:)` calculates the position and the elevation between \
+    two points. `portion(from:to:)` gives the points that were recorded until then, and `ascent()` \
+    and `descent()` add up what they go up and down.
     """
 
 @Table
@@ -29,7 +29,7 @@ struct TimedHike: Identifiable, Equatable {
 }
 
 extension TimedHike {
-    static let start = 1_790_000_000.0
+    static let start = Date(timeIntervalSince1970: 1_790_000_000)
 
     static func createTable(_ db: Database) throws {
         try #sql(
@@ -76,7 +76,7 @@ extension TimedHike {
         ElevatedMeasuredCoordinate(
             Coordinate(latitude: latitude, longitude: longitude),
             elevation: elevation,
-            measure: start + minutes * 60
+            date: start + minutes * 60
         )
     }
 }
@@ -98,8 +98,8 @@ extension HikeMoment {
     }
 
     /// The recorded points, and the last piece until the position.
-    var line: [ElevatedMeasuredCoordinate] {
-        recorded + [position?.coordinates].compactMap(\.self)
+    var line: Geometry<LineStringZM> {
+        Geometry(recorded + [position?.coordinates].compactMap(\.self))
     }
 
     // The query adds up the recorded points, so the last piece is missing.
@@ -113,7 +113,7 @@ extension HikeMoment {
 }
 
 extension TimedHike {
-    // The SQL, where `start` and `time` are the number of seconds, `path` is "timedHikes"."path", and
+    // The SQL, where `start` and `time` are the seconds since 1970, `path` is "timedHikes"."path", and
     // `done` is ST_CollectionExtract(ST_LocateBetween(path, start, time), 2):
     //
     // SELECT ST_StartPoint(path) AS "start", CASE WHEN time BETWEEN ST_MinM(path) AND ST_MaxM(path)
@@ -123,14 +123,14 @@ extension TimedHike {
     // WHERE (("timedHikes"."id") = (1))
     //
     // `ascent` and `descent` add up the UphillHeight and the DownhillHeight of each part of `done`.
-    static func moment(id: TimedHike.ID, time: Double) -> Select<HikeMoment, TimedHike, ()> {
+    static func moment(id: TimedHike.ID, time: Date) -> Select<HikeMoment, TimedHike, ()> {
         TimedHike
             .where { $0.id.eq(id) }
             .select {
-                let done = $0.path.portion(fromMeasure: start, toMeasure: time)
+                let done = $0.path.portion(from: start, to: time)
                 return HikeMoment.Columns(
                     start: $0.path.startPoint().asGeometry(),
-                    position: $0.path.point(atMeasure: time).asGeometry(),
+                    position: $0.path.point(at: time).asGeometry(),
                     done: done.asGeometry(),
                     ascent: done.ascent(),
                     descent: done.descent()
@@ -174,16 +174,16 @@ struct TimedHikeView: View {
                 }
                 Picker("Time", selection: $request.minutes) {
                     ForEach([0.0, 4, 10, 18, 25, 35], id: \.self) { minutes in
-                        Text(time(TimedHike.start + minutes * 60))
+                        Text(TimedHike.start + minutes * 60, format: .dateTime.hour().minute())
                     }
                 }
                 map
             }
             if let moment = value.moment, let position = moment.position?.coordinates {
-                Section("At \(time(position.measure))") {
-                    LabeledContent("Elevation", value: meters(position.elevation))
-                    LabeledContent("Up until then", value: meters(moment.metersUp))
-                    LabeledContent("Down until then", value: meters(moment.metersDown))
+                Section("At \(position.date.formatted(date: .omitted, time: .shortened))") {
+                    LabeledContent("Elevation", value: position.elevation, format: .meters)
+                    LabeledContent("Up until then", value: moment.metersUp, format: .meters)
+                    LabeledContent("Down until then", value: moment.metersDown, format: .meters)
                 }
             } else {
                 Section {
@@ -207,7 +207,7 @@ struct TimedHikeView: View {
             MapGeometry(value.hike?.path)
                 .stroke(.gray.opacity(0.6), lineWidth: 5)
             if let moment = value.moment, let position = moment.position?.coordinates {
-                MapPolyline(coordinates: moment.line.map { CLLocationCoordinate2D($0.coordinate) })
+                MapGeometry(moment.line)
                     .stroke(.blue, lineWidth: 5)
                 Annotation("", coordinate: position) {
                     Image(systemName: "figure.hiking.circle.fill")
@@ -216,22 +216,21 @@ struct TimedHikeView: View {
                 }
             }
         }
-        .frame(height: .mapHeight)
-        .listRowInsets(EdgeInsets())
+        .mapRow()
     }
 
     private func chart(of hike: TimedHike) -> some View {
         Chart {
             ForEach(hike.path.coordinates, id: \.measure) { point in
                 LineMark(
-                    x: .value("Time", Date(timeIntervalSince1970: point.measure)),
+                    x: .value("Time", point.date),
                     y: .value("Elevation", point.elevation)
                 )
                 .foregroundStyle(.gray)
             }
             if let position = value.moment?.position?.coordinates {
                 PointMark(
-                    x: .value("Time", Date(timeIntervalSince1970: position.measure)),
+                    x: .value("Time", position.date),
                     y: .value("Elevation", position.elevation)
                 )
                 .symbolSize(120)
@@ -240,17 +239,7 @@ struct TimedHikeView: View {
         }
         .frame(height: .mapHeight / 2)
         .padding(.vertical)
-        #if os(tvOS)
-            .focusable()
-        #endif
-    }
-
-    private func time(_ seconds: Double) -> String {
-        Date(timeIntervalSince1970: seconds).formatted(date: .omitted, time: .shortened)
-    }
-
-    private func meters(_ length: Double) -> String {
-        "\(length.formatted(.number.precision(.fractionLength(0)))) m"
+        .focusableOnTV()
     }
 
     private func requestChanged() async {

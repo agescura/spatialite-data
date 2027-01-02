@@ -42,12 +42,12 @@ extension Place {
     ) -> some SelectStatement<NearbyPlace, Place, ()> {
         Place
             .where { $0.location.isWithin(meters: meters, of: center) }
-            .order { $0.location.distance(to: Geometry<SpatiaLiteQueries.Point>(center)) }
+            .order { $0.location.distance(to: center.point) }
             .select {
                 NearbyPlace.Columns(
                     id: $0.id,
                     name: $0.name,
-                    distance: $0.location.distance(to: Geometry<SpatiaLiteQueries.Point>(center))
+                    distance: $0.location.distance(to: center.point)
                 )
             }
     }
@@ -68,20 +68,16 @@ struct NearbyView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("From", selection: $center) {
-                    ForEach(Center.allCases, id: \.self) { center in
-                        Text(center.rawValue)
-                    }
-                }
+                Picker("From", selection: $center)
                 Picker("Radius", selection: $meters) {
                     ForEach([250.0, 500, 1_000], id: \.self) { meters in
-                        Text("\(Int(meters)) m")
+                        Text(meters, format: .meters)
                     }
                 }
             }
             Section("Places") {
                 ForEach(places) { place in
-                    LabeledContent(place.name, value: "\(Int(place.distance.rounded())) m")
+                    LabeledContent(place.name, value: place.distance, format: .meters)
                 }
             }
         }

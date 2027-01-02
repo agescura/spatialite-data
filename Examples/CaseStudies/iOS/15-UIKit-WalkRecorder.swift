@@ -115,7 +115,7 @@
                 if isDenied {
                     "Allow the location of this app in Settings, or simulate a walk."
                 } else if let walk {
-                    "\(Int(walk.length.rounded())) m, and \(Int(walk.ascent.rounded())) m up"
+                    "\(walk.length.formatted(.meters)), and \(walk.ascent.formatted(.meters)) up"
                 } else {
                     "No walk yet"
                 }

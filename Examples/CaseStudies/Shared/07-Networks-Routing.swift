@@ -23,7 +23,7 @@ private let readMe = """
 @Table
 struct Corner: Identifiable, Equatable {
     let id: Int
-    var location: Geometry<SpatiaLiteQueries.Point>
+    var location: Geometry<Point>
 }
 
 @Table
@@ -197,24 +197,20 @@ struct RoutingView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("From", selection: $request.start) {
-                    places
-                }
-                Picker("To", selection: $request.end) {
-                    places
-                }
+                Picker("From", selection: $request.start)
+                Picker("To", selection: $request.end)
                 Picker("Reachable in", selection: $request.minutes) {
                     ForEach([5.0, 10, 15], id: \.self) { minutes in
-                        Text(text(minutes))
+                        Text(minutes, format: .minutes)
                     }
                 }
             }
             Section("Route") {
                 if let route = directions.route {
                     ForEach(Array(directions.steps.legs.enumerated()), id: \.offset) { _, leg in
-                        LabeledContent(leg.street, value: text(leg.minutes))
+                        LabeledContent(leg.street, value: leg.minutes, format: .minutes)
                     }
-                    LabeledContent("Total", value: text(route.cost))
+                    LabeledContent("Total", value: route.cost, format: .minutes)
                         .bold()
                 } else {
                     Text("You are already there")
@@ -233,23 +229,12 @@ struct RoutingView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Find a route")
         .task(id: request) { await requestChanged() }
-    }
-
-    private var places: some View {
-        ForEach(WalkPlace.allCases, id: \.self) { place in
-            Text(place.rawValue)
-        }
-    }
-
-    private func text(_ minutes: Double) -> String {
-        "\(minutes.formatted(.number.precision(.fractionLength(0...1)))) min"
     }
 
     private func requestChanged() async {

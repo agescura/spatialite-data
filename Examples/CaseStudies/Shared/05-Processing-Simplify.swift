@@ -102,7 +102,7 @@ extension Recording {
                 compressedBytes: $0.path.compressed().byteCount(),
                 simplified: simplified.transformToWGS84().asGeometry(),
                 simplifiedLength: simplified.transformToWGS84().length(),
-                simplifiedBytes: #sql("length(\(simplified.transformToWGS84().compressed()))"),
+                simplifiedBytes: simplified.transformToWGS84().compressed().byteCount(),
                 deviation: projected.hausdorffDistance(to: simplified)
             )
         }
@@ -125,31 +125,30 @@ struct SimplifyView: View {
             Section {
                 Picker("Tolerance", selection: $tolerance) {
                     ForEach([1.0, 5, 10, 25], id: \.self) { tolerance in
-                        Text(meters(tolerance))
+                        Text(tolerance, format: .meters.decimals(0...1))
                     }
                 }
             }
             if let recording {
                 Section("Recorded") {
                     LabeledContent("Points", value: "\(recording.recorded.coordinates.count)")
-                    LabeledContent("Length", value: meters(recording.recordedLength))
+                    LabeledContent("Length", value: recording.recordedLength, format: .meters.decimals(0...1))
                     LabeledContent("Size", value: bytes(recording.recordedBytes))
                     LabeledContent("Compressed", value: bytes(recording.compressedBytes))
                 }
                 if let simplified = recording.simplified {
                     Section("Simplified") {
                         LabeledContent("Points", value: "\(simplified.coordinates.joined().count)")
-                        LabeledContent("Length", value: meters(recording.simplifiedLength ?? 0))
+                        LabeledContent("Length", value: recording.simplifiedLength ?? 0, format: .meters.decimals(0...1))
                         LabeledContent("Compressed", value: bytes(recording.simplifiedBytes ?? 0))
-                        LabeledContent("Largest deviation", value: meters(recording.deviation ?? 0))
+                        LabeledContent("Largest deviation", value: recording.deviation ?? 0, format: .meters.decimals(0...1))
                         Map(initialPosition: .region(.walk), interactionModes: []) {
                             MapGeometry(recording.recorded)
                                 .stroke(.gray, lineWidth: 6)
                             MapGeometry(simplified)
                                 .stroke(.blue, lineWidth: 2)
                         }
-                        .frame(height: .mapHeight)
-                        .listRowInsets(EdgeInsets())
+                        .mapRow()
                     }
                 }
             }
@@ -157,10 +156,6 @@ struct SimplifyView: View {
         .formStyle(.grouped)
         .navigationTitle("Simplify")
         .task(id: query.query) { await queryChanged() }
-    }
-
-    private func meters(_ length: Double) -> String {
-        "\(length.formatted(.number.precision(.fractionLength(0...1)))) m"
     }
 
     private func bytes(_ count: Int) -> String {

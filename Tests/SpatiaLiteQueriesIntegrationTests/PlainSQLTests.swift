@@ -377,6 +377,30 @@ struct PlainSQLTests {
             },
             "SELECT AsGeoJSON(geometry, 2), length(geometry), length(CompressGeometry(geometry)) FROM tracks ORDER BY id"
         )
+        // A line has NumPoints, and an area has the ones of its rings, with the first one again at the end.
+        try expectSameRows(
+            Track.order(by: \.id).select {
+                let simpler = $0.geometry.simplify(degrees: 0.01)
+                return ($0.geometry.positionCount(), simpler.positionCount(), simpler.byteCount())
+            },
+            """
+            SELECT ST_NPoints(geometry), ST_NPoints(ST_SimplifyPreserveTopology(geometry, 0.01)),
+                length(ST_SimplifyPreserveTopology(geometry, 0.01))
+            FROM tracks ORDER BY id
+            """
+        )
+        let triangle = Geometry<Polygon>([[
+            Coordinate(latitude: 0, longitude: 0), Coordinate(latitude: 0, longitude: 1), Coordinate(latitude: 1, longitude: 0),
+        ]])
+        let missing = SQLQueryExpression<Geometry<Polygon>?>("NULL")
+        let (positions, noPositions, noBytes) = try #require(
+            try database.read { db in
+                try Select(triangle.positionCount(), missing.positionCount(), missing.byteCount()).fetchOne(db)
+            }
+        )
+        #expect(positions == 4)
+        #expect(noPositions == nil)
+        #expect(noBytes == nil)
 
         let line = #"{"type":"LineString","coordinates":[[2.17,41.387],[2.17,41.39]]}"#
         let mixed = #"{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[2.17,41.387]},\#(line)]}"#

@@ -76,20 +76,20 @@ struct BufferAndUnionView: View {
                 }
                 Picker("On each side", selection: $meters) {
                     ForEach([25.0, 100, 250, 500], id: \.self) { meters in
-                        Text("\(meters.formatted()) m")
+                        Text(meters, format: .meters)
                     }
                 }
             }
             Section("Area") {
                 if let covered = area.covered, let squareMeters = area.squareMeters {
-                    LabeledContent("Covered", value: hectares(squareMeters))
+                    LabeledContent("Covered", value: squareMeters, format: .hectares)
                     LabeledContent("Separate areas", value: "\(covered.coordinates.count)")
                 } else {
                     Text("None")
                         .foregroundStyle(.secondary)
                 }
                 if let outline = area.outline {
-                    LabeledContent("Inside the dashed line", value: hectares(outline.squareMeters))
+                    LabeledContent("Inside the dashed line", value: outline.squareMeters, format: .hectares)
                 }
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     MapGeometry(area.covered)
@@ -98,17 +98,12 @@ struct BufferAndUnionView: View {
                         .foregroundStyle(.clear)
                         .stroke(.orange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Covered area")
         .task(id: query.query) { await queryChanged() }
-    }
-
-    private func hectares(_ squareMeters: Double) -> String {
-        "\((squareMeters / 10_000).formatted(.number.precision(.fractionLength(1)))) ha"
     }
 
     private func queryChanged() async {

@@ -50,7 +50,7 @@
         // ORDER BY ST_Distance("places"."location", point, 1)
         // LIMIT 1
         static func destination(from position: Coordinate) -> Select<Destination, Place, ()> {
-            let point = Geometry<SpatiaLiteQueries.Point>(position)
+            let point = position.point
             return Place
                 .nearest(1, to: position, within: 5_000, by: \.location)
                 .select {
@@ -148,7 +148,7 @@
                             .padding(.vertical, 40)
                             .accessibilityHidden(true)
                         LabeledContent("Closest place", value: destination.name)
-                        LabeledContent("Distance", value: "\(Int(destination.distance.rounded())) m")
+                        LabeledContent("Distance", value: destination.distance, format: .meters)
                         LabeledContent("Direction from the north", value: "\(Int(bearing.rounded()))°")
                     } footer: {
                         if !model.isSimulated, model.measuredHeading == nil {

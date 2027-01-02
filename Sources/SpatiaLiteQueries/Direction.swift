@@ -10,6 +10,17 @@ public enum CompassPoint: Int, CaseIterable, Sendable, QueryBindable {
     case southwest
     case west
     case northwest
+
+    /// The one that is closest to a direction in degrees, for example the heading of a compass: 350 is the north, and so is
+    /// -10. It is `nil` if the number is not finite.
+    public init?(bearing: Double) {
+        guard bearing.isFinite else { return nil }
+        let turn = bearing.truncatingRemainder(dividingBy: 360)
+        self.init(rawValue: Int(((turn < 0 ? turn + 360 : turn) / 45).rounded()) % 8)
+    }
+
+    /// Its degrees: the north is 0, and the east is 90.
+    public var bearing: Double { Double(rawValue) * 45 }
 }
 
 extension QueryExpression where QueryValue: SpatialValue, QueryValue.Reference == WGS84, QueryValue.Shape == Point {

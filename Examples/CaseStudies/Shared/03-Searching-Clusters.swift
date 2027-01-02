@@ -24,7 +24,7 @@ private let readMe = """
 struct PhotoCluster: Identifiable, Equatable {
     let id: Photo.ID
     let count: Int
-    let center: Geometry<SpatiaLiteQueries.Point>?
+    let center: Geometry<Point>?
 }
 
 extension Photo {
@@ -80,14 +80,6 @@ struct ClustersView: View {
     @State private var region = MKCoordinateRegion.barcelona
     @FetchAll private var clusters: [PhotoCluster]
 
-    private var interactionModes: MapInteractionModes {
-        #if os(tvOS) || os(watchOS)
-            []
-        #else
-            .all
-        #endif
-    }
-
     private var query: Select<PhotoCluster, Photo, ()> {
         Photo.clusters(in: .region(region), cell: region.cellSize)
     }
@@ -98,7 +90,7 @@ struct ClustersView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Map(position: $position, interactionModes: interactionModes) {
+                Map(position: $position, interactionModes: .ofThisDevice) {
                     ForEach(clusters) { cluster in
                         if let center = cluster.center {
                             Annotation("", coordinate: center) {
@@ -108,8 +100,7 @@ struct ClustersView: View {
                     }
                 }
                 .onMapCameraChange { region = $0.region }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
                 Button("Zoom in", systemImage: "plus.magnifyingglass") {
                     move(to: region.zoomed(by: 2))
                 }

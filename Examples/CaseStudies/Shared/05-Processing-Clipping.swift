@@ -20,7 +20,7 @@ private let readMe = """
 
 @Selection
 struct ClippedRoute: Equatable {
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>
+    let boundary: Geometry<Polygon>
     let inside: Geometry<Curves>?
     let outside: Geometry<Curves>?
     let total: Double
@@ -112,9 +112,9 @@ struct ClippingView: View {
             }
             if let clipped {
                 Section("Length") {
-                    LabeledContent("Inside", value: meters(clipped.metersInside))
-                    LabeledContent("Outside", value: meters(clipped.metersOutside))
-                    LabeledContent("Total", value: meters(clipped.total))
+                    LabeledContent("Inside", value: clipped.metersInside ?? 0, format: .meters)
+                    LabeledContent("Outside", value: clipped.metersOutside ?? 0, format: .meters)
+                    LabeledContent("Total", value: clipped.total, format: .meters)
                     Map(initialPosition: .region(.barcelona), interactionModes: []) {
                         MapGeometry(clipped.boundary)
                             .foregroundStyle(.orange.opacity(0.2))
@@ -124,18 +124,13 @@ struct ClippingView: View {
                         MapGeometry(clipped.inside)
                             .stroke(.blue, lineWidth: 5)
                     }
-                    .frame(height: .mapHeight)
-                    .listRowInsets(EdgeInsets())
+                    .mapRow()
                 }
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Clipping")
         .task(id: query.query) { await queryChanged() }
-    }
-
-    private func meters(_ length: Double?) -> String {
-        "\((length ?? 0).formatted(.number.precision(.fractionLength(0)))) m"
     }
 
     private func queryChanged() async {

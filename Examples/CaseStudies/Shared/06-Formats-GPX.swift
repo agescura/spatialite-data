@@ -200,17 +200,12 @@ struct GPXView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("File", selection: $file) {
-                    ForEach(TrackFile.allCases, id: \.self) { file in
-                        Text(file.rawValue)
-                    }
-                }
+                Picker("File", selection: $file)
                 Map(initialPosition: .region(.barcelona), interactionModes: []) {
                     MapGeometry(contents.lines)
                         .stroke(.blue, lineWidth: 4)
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             Section("Tracks of the file") {
                 if let tracks = file.tracks, !tracks.isEmpty {
@@ -242,7 +237,7 @@ struct GPXView: View {
     private func text(_ track: TrackSummary) -> String {
         let day = Date(timeIntervalSince1970: track.start).formatted(date: .abbreviated, time: .omitted)
         let minutes = Duration.seconds(track.end - track.start).formatted(.units(allowed: [.minutes]))
-        return "\(day), \(minutes), \(Int(track.meters.rounded())) m, \(Int(track.ascent.rounded())) m up"
+        return "\(day), \(minutes), \(track.meters.formatted(.meters)), \(track.ascent.formatted(.meters)) up"
     }
 
     private func importButtonTapped(_ tracks: [NamedGeometry<MultiLineStringZM>]) {

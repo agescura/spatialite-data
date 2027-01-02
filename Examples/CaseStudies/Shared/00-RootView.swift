@@ -61,6 +61,9 @@ struct RootView: View {
                     NavigationLink("Which route is it?") {
                         SimilarRoutesView()
                     }
+                    NavigationLink("What is in front of me?") {
+                        FieldOfViewView()
+                    }
                 }
                 Section("Relationships") {
                     NavigationLink("Contain, cover, touch, intersect") {
@@ -85,6 +88,9 @@ struct RootView: View {
                     }
                     NavigationLink("Repair a drawn area") {
                         RepairAreasView()
+                    }
+                    NavigationLink("What has changed?") {
+                        ChangesView()
                     }
                 }
                 Section("Formats") {
@@ -115,6 +121,12 @@ struct RootView: View {
                     NavigationLink("When will I arrive?") {
                         ArrivalTimesView()
                     }
+                    NavigationLink("Where did it stop?") {
+                        PausesView()
+                    }
+                    NavigationLink("Share a hike") {
+                        SharingView()
+                    }
                 }
                 Section("Networks") {
                     NavigationLink("Find a route") {
@@ -134,6 +146,9 @@ struct RootView: View {
                     }
                     NavigationLink("By car or on foot") {
                         ThereAndBackView()
+                    }
+                    NavigationLink("How far can I walk?") {
+                        WalkingAreaView()
                     }
                 }
                 #if os(iOS)

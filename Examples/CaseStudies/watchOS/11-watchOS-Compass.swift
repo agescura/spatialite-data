@@ -51,7 +51,7 @@ extension Place {
     // ORDER BY ST_Distance("places"."location", point, 1)
     // LIMIT 1
     static func next(from position: Coordinate, visited: [Place.ID]) -> Select<NextPlace, Place, ()> {
-        let point = Geometry<SpatiaLiteQueries.Point>(position)
+        let point = position.point
         return Place
             .where { !$0.id.in(visited) }
             .nearest(1, to: position, within: 5_000, by: \.location)
@@ -139,7 +139,7 @@ struct WristCompassView: View {
                     .foregroundStyle(.orange)
                     .rotationEffect(.degrees(arrow))
                     .accessibilityHidden(true)
-                Text("\(Int(next.distance.rounded())) m")
+                Text(next.distance, format: .meters)
                     .monospacedDigit()
             } else if model.position == nil {
                 ProgressView()

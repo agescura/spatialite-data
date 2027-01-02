@@ -55,7 +55,7 @@ struct PlaceSections: FetchKeyRequest {
     // ) AND "districts"."rowid" IS NOT NULL)) AND (ST_Intersects("districts"."boundary", "places"."location") = 1)
     // ORDER BY "districts"."name" ASC NULLS LAST, distance
     func fetch(_ db: Database) throws -> [PlaceSection] {
-        let center = Geometry<SpatiaLiteQueries.Point>(center)
+        let center = center.point
         let places = Place
             .order { $0.location.distance(to: center) }
             .select {
@@ -119,21 +119,13 @@ struct SectionsView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Sections", selection: $grouping) {
-                    ForEach(PlaceSections.Grouping.allCases, id: \.self) { grouping in
-                        Text(grouping.rawValue)
-                    }
-                }
-                Picker("From", selection: $center) {
-                    ForEach(Center.allCases, id: \.self) { center in
-                        Text(center.rawValue)
-                    }
-                }
+                Picker("Sections", selection: $grouping)
+                Picker("From", selection: $center)
             }
             ForEach(sections) { section in
                 Section(section.title) {
                     ForEach(section.places) { place in
-                        LabeledContent(place.name, value: "\(Int(place.distance.rounded())) m")
+                        LabeledContent(place.name, value: place.distance, format: .meters)
                     }
                 }
             }

@@ -92,7 +92,7 @@ struct StopsView: View {
                 picker("From", at: 0)
                 picker("Stop", at: 1)
                 picker("To", at: 2)
-                LabeledContent("Total", value: text(directions.line.minutes ?? 0))
+                LabeledContent("Total", value: directions.line.minutes ?? 0, format: .minutes)
                 Map(initialPosition: .region(.eixample), interactionModes: []) {
                     MapGeometries(streets, geometry: \.path)
                         .stroke(.gray, lineWidth: 1)
@@ -106,13 +106,12 @@ struct StopsView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
             ForEach(directions.legs) { leg in
-                Section("To \(leg.end.rawValue), \(text(leg.minutes))") {
+                Section("To \(leg.end.rawValue), \(leg.minutes.formatted(.minutes))") {
                     ForEach(Array(leg.streets.enumerated()), id: \.offset) { _, street in
-                        LabeledContent(street.street, value: text(street.minutes))
+                        LabeledContent(street.street, value: street.minutes, format: .minutes)
                     }
                 }
             }
@@ -123,15 +122,7 @@ struct StopsView: View {
     }
 
     private func picker(_ title: String, at index: Int) -> some View {
-        Picker(title, selection: $trip.stops[index]) {
-            ForEach(WalkPlace.allCases, id: \.self) { place in
-                Text(place.rawValue)
-            }
-        }
-    }
-
-    private func text(_ minutes: Double) -> String {
-        "\(minutes.formatted(.number.precision(.fractionLength(0...1)))) min"
+        Picker(title, selection: $trip.stops[index])
     }
 
     private func tripChanged() async {

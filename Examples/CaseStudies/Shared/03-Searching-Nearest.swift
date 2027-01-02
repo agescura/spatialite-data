@@ -49,7 +49,7 @@ extension Place {
                 NearestPlace.Columns(
                     id: $0.id,
                     name: $0.name,
-                    distance: $0.location.distance(to: Geometry<SpatiaLiteQueries.Point>(center))
+                    distance: $0.location.distance(to: center.point)
                 )
             }
     }
@@ -70,11 +70,7 @@ struct NearestView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("From", selection: $center) {
-                    ForEach(Center.allCases, id: \.self) { center in
-                        Text(center.rawValue)
-                    }
-                }
+                Picker("From", selection: $center)
                 Picker("How many", selection: $limit) {
                     ForEach([1, 3, 5], id: \.self) { limit in
                         Text("\(limit)")
@@ -83,7 +79,7 @@ struct NearestView: View {
             }
             Section("Places") {
                 ForEach(places) { place in
-                    LabeledContent(place.name, value: "\(Int(place.distance.rounded())) m")
+                    LabeledContent(place.name, value: place.distance, format: .meters)
                 }
             }
         }

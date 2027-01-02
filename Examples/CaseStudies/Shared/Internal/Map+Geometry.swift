@@ -1,4 +1,5 @@
 import MapKit
+import SwiftUI
 
 extension MKCoordinateRegion {
     static let barcelona = MKCoordinateRegion(
@@ -16,5 +17,24 @@ extension CGFloat {
         #else
             300
         #endif
+    }
+}
+
+extension MapInteractionModes {
+    /// The remote of an Apple TV and the crown of an Apple Watch move the form, so the map stays where it is.
+    static var ofThisDevice: MapInteractionModes {
+        #if os(tvOS) || os(watchOS)
+            []
+        #else
+            .all
+        #endif
+    }
+}
+
+extension View {
+    /// A map that takes all the width of its row in a form.
+    func mapRow(height: CGFloat = .mapHeight) -> some View {
+        frame(height: height)
+            .listRowInsets(EdgeInsets())
     }
 }

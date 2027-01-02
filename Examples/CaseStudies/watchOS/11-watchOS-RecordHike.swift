@@ -95,7 +95,7 @@ extension RecordedHike {
                     ascent: $0.ascent,
                     length: $0.path.length(),
                     recordedPointsCount: $0.recordedPointsCount,
-                    savedPointsCount: #sql("ST_NPoints(\($0.path))")
+                    savedPointsCount: $0.path.positionCount()
                 )
             }
     }
@@ -212,8 +212,8 @@ struct RecordHikeView: View {
                 Toggle("Simulate a hike", isOn: $model.isSimulated)
                     .disabled(model.isRecording)
                 if model.isRecording {
-                    LabeledContent("Elevation", value: meters(model.points.last?.elevation ?? 0))
-                    LabeledContent("Up", value: meters(model.points.ascent))
+                    LabeledContent("Elevation", value: model.points.last?.elevation ?? 0, format: .meters)
+                    LabeledContent("Up", value: model.points.ascent, format: .meters)
                 }
             } footer: {
                 if model.isDenied {
@@ -222,8 +222,8 @@ struct RecordHikeView: View {
             }
             ForEach(model.hikes) { hike in
                 Section("Hike \(hike.id)") {
-                    LabeledContent("Length", value: meters(hike.length))
-                    LabeledContent("Up", value: meters(hike.ascent))
+                    LabeledContent("Length", value: hike.length, format: .meters)
+                    LabeledContent("Up", value: hike.ascent, format: .meters)
                     LabeledContent(
                         "Points",
                         value: "\(hike.recordedPointsCount) → \(hike.savedPointsCount)"
@@ -233,10 +233,6 @@ struct RecordHikeView: View {
         }
         .navigationTitle("Record a hike")
         .task(id: model.isRecording) { await model.recordingChanged() }
-    }
-
-    private func meters(_ value: Double) -> String {
-        "\(Int(value.rounded())) m"
     }
 }
 

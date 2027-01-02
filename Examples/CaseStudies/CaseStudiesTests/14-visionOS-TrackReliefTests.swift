@@ -26,7 +26,7 @@
 
         @Test func keepsTheDistances() throws {
             try withDatabase { db in
-                let path = try #require(try Hike.projectedPath(id: 2).fetchOne(db))
+                let path = try #require(try Hike.measured(id: 2).fetchOne(db)).path
                 let line = try #require(TrackRelief(path).lines.first)
                 let meters = zip(line, line.dropFirst())
                     .map { start, end in length(SIMD2(end.x - start.x, end.z - start.z)) }

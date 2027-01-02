@@ -70,11 +70,7 @@ struct SetupView: View {
                 AboutView(readMe: readMe)
             }
             Section {
-                Picker("Open with", selection: $setup.opening) {
-                    ForEach(DatabaseSetup.Opening.allCases, id: \.self) { opening in
-                        Text(opening.rawValue)
-                    }
-                }
+                Picker("Open with", selection: $setup.opening)
                 Toggle("Create the metadata", isOn: $setup.createsMetadata)
             }
             if let status {

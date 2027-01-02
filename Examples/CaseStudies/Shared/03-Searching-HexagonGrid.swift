@@ -23,7 +23,7 @@ private let readMe = """
 @Table
 struct Photo: Identifiable, Equatable {
     let id: Int
-    var location: Geometry<SpatiaLiteQueries.Point>
+    var location: Geometry<Point>
 }
 
 extension Photo {
@@ -71,8 +71,8 @@ extension Photo {
 @Selection
 struct Hexagon: Identifiable, Equatable {
     let id: Photo.ID
-    let boundary: Geometry<SpatiaLiteQueries.Polygon>?
-    let center: Geometry<SpatiaLiteQueries.Point>?
+    let boundary: Geometry<Polygon>?
+    let center: Geometry<Point>?
     let photosCount: Int
 }
 
@@ -119,7 +119,7 @@ struct HexagonGridView: View {
             Section {
                 Picker("Side of each hexagon", selection: $side) {
                     ForEach([150.0, 250, 500], id: \.self) { side in
-                        Text("\(side.formatted()) m")
+                        Text(side, format: .meters)
                     }
                 }
             }
@@ -144,8 +144,7 @@ struct HexagonGridView: View {
                         }
                     }
                 }
-                .frame(height: .mapHeight)
-                .listRowInsets(EdgeInsets())
+                .mapRow()
             }
         }
         .formStyle(.grouped)

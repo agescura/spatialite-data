@@ -162,7 +162,7 @@
                     .fixedSize()
                     Picker("Simplify", selection: $tolerance) {
                         ForEach([0.0, 30, 100, 400], id: \.self) { tolerance in
-                            Text(tolerance == 0 ? "All the points" : "Simplify \(Int(tolerance)) m")
+                            Text(tolerance == 0 ? "All the points" : "Simplify \(tolerance.formatted(.meters))")
                         }
                     }
                     .fixedSize()
